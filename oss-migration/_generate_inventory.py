@@ -319,6 +319,26 @@ def write_html():
     .badge.Do {{ background: #dcfce7; color: var(--do); }}
     .badge.Dont {{ background: #fee2e2; color: var(--dont); }}
     .badge.Maybe {{ background: #fef9c3; color: var(--maybe); }}
+    tr.row-changed {{ background: #fffbeb; }}
+    .rec-toggle {{
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.25rem;
+      margin-bottom: 0.35rem;
+    }}
+    .rec-btn {{
+      font-size: 0.75rem;
+      padding: 0.25rem 0.5rem;
+      border-radius: 4px;
+      border: 1px solid var(--border);
+      background: #fff;
+      cursor: pointer;
+      font-weight: 600;
+    }}
+    .rec-btn.active[data-val="Do"] {{ background: #dcfce7; color: var(--do); border-color: #86efac; }}
+    .rec-btn.active[data-val="Don't"] {{ background: #fee2e2; color: var(--dont); border-color: #fca5a5; }}
+    .rec-btn.active[data-val="Maybe"] {{ background: #fef9c3; color: var(--maybe); border-color: #fde047; }}
+    .rec-default {{ margin: 0; font-size: 0.75rem; color: var(--muted); }}
     textarea.comment {{
       width: 100%;
       min-height: 3.5rem;
@@ -349,7 +369,7 @@ def write_html():
 <body>
   <header>
     <h1>SpotiQueue SaaS to OSS migration checklist</h1>
-    <p>Review each row, add owner notes, then export and send back for revision.</p>
+    <p>Toggle Do / Don't / Maybe where you disagree, add comments, then export <strong>changes only</strong> and send back for revision.</p>
     <div class="toolbar">
       <input type="search" id="search" placeholder="Search feature, paths, rationale…" aria-label="Search" />
       <select id="filterRec" aria-label="Filter by recommendation">
@@ -361,8 +381,8 @@ def write_html():
       <select id="filterCat" aria-label="Filter by category">
         <option value="">All categories</option>
       </select>
-      <button type="button" class="primary" id="exportTxt">Export .txt</button>
-      <button type="button" id="exportCsv">Export .csv</button>
+      <button type="button" class="primary" id="exportTxt">Export changes (.txt)</button>
+      <button type="button" id="exportCsv">Export changes (.csv)</button>
     </div>
   </header>
   <main>
@@ -398,16 +418,67 @@ def write_html():
       filterCat.appendChild(o);
     }});
 
-    function badgeClass(rec) {{
-      if (rec === "Don't") return 'Dont';
-      return rec.replace(/[^A-Za-z]/g, '') || rec;
+    const REC_OPTIONS = ['Do', "Don't", 'Maybe'];
+
+    function getCurrentRec(rowId) {{
+      const tr = tbody.querySelector('tr[data-id="' + rowId + '"]');
+      if (!tr) return '';
+      const active = tr.querySelector('.rec-btn.active');
+      return active ? active.dataset.val : tr.dataset.defaultRec;
+    }}
+
+    function rowIsChanged(row) {{
+      const tr = tbody.querySelector('tr[data-id="' + row.id + '"]');
+      if (!tr) return false;
+      const ta = tr.querySelector('textarea.comment');
+      const comment = ta ? ta.value.trim() : '';
+      return comment.length > 0 || getCurrentRec(row.id) !== row.recommendation;
+    }}
+
+    function refreshRowState(tr) {{
+      const id = Number(tr.dataset.id);
+      const row = ROWS.find(r => r.id === id);
+      if (!row) return;
+      tr.classList.toggle('row-changed', rowIsChanged(row));
+      tr.dataset.rec = getCurrentRec(row.id);
+    }}
+
+    function buildRecToggle(row) {{
+      const wrap = document.createElement('div');
+      const group = document.createElement('div');
+      group.className = 'rec-toggle';
+      group.setAttribute('role', 'group');
+      group.setAttribute('aria-label', 'Recommendation for ' + row.feature);
+      REC_OPTIONS.forEach(val => {{
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'rec-btn' + (val === row.recommendation ? ' active' : '');
+        btn.dataset.val = val;
+        btn.textContent = val;
+        btn.addEventListener('click', () => {{
+          group.querySelectorAll('.rec-btn').forEach(b => b.classList.remove('active'));
+          btn.classList.add('active');
+          const rowTr = group.closest('tr');
+          if (rowTr) refreshRowState(rowTr);
+          applyFilters();
+          updateChangeCount();
+        }});
+        group.appendChild(btn);
+      }});
+      const hint = document.createElement('p');
+      hint.className = 'rec-default';
+      hint.textContent = 'Default: ' + row.recommendation;
+      wrap.appendChild(group);
+      wrap.appendChild(hint);
+      return wrap;
     }}
 
     function render() {{
       tbody.innerHTML = '';
       ROWS.forEach(row => {{
         const tr = document.createElement('tr');
-        tr.dataset.id = row.id;
+        tr.dataset.id = String(row.id);
+        tr.dataset.defaultRec = row.recommendation;
         tr.dataset.rec = row.recommendation;
         tr.dataset.cat = row.category;
         tr.dataset.searchBlob = (
@@ -418,7 +489,7 @@ def write_html():
         const cells = [
           ['Category', row.category],
           ['Feature', '<strong>' + escapeHtml(row.feature) + '</strong><br><span style="color:#52525b;font-size:0.82rem">' + escapeHtml(row.description) + '</span>'],
-          ['Recommendation', '<span class="badge ' + badgeClass(row.recommendation) + '">' + escapeHtml(row.recommendation) + '</span>'],
+          ['Recommendation', null],
           ['Rationale', escapeHtml(row.rationale)],
           ['Key files', '<span class="paths">' + escapeHtml(row.paths) + '</span><br><span style="font-size:0.8rem;color:#52525b">Apps: ' + escapeHtml(row.apps) + ' · ' + escapeHtml(row.complexity) + '</span>'],
           ['Comment', '<textarea class="comment" data-comment-id="' + row.id + '" aria-label="Comment for ' + escapeHtml(row.feature) + '"></textarea>']
@@ -426,12 +497,19 @@ def write_html():
         cells.forEach(([label, html]) => {{
           const td = document.createElement('td');
           td.dataset.label = label;
-          td.innerHTML = html;
+          if (label === 'Recommendation') td.appendChild(buildRecToggle(row));
+          else td.innerHTML = html;
           tr.appendChild(td);
+        }});
+        const ta = tr.querySelector('textarea.comment');
+        ta.addEventListener('input', () => {{
+          refreshRowState(tr);
+          updateChangeCount();
         }});
         tbody.appendChild(tr);
       }});
       applyFilters();
+      updateChangeCount();
     }}
 
     function escapeHtml(s) {{
@@ -453,14 +531,26 @@ def write_html():
         tr.classList.toggle('hidden', !show);
         if (show) visible++;
       }});
-      rowCount.textContent = 'Showing ' + visible + ' of ' + ROWS.length + ' rows';
+      const changed = ROWS.filter(row => rowIsChanged(row)).length;
+      rowCount.textContent = 'Showing ' + visible + ' of ' + ROWS.length + ' rows · ' + changed + ' changed (ready to export)';
     }}
 
-    function collectExportRows() {{
-      return ROWS.map(row => {{
+    function updateChangeCount() {{
+      applyFilters();
+    }}
+
+    function collectChangedRows() {{
+      return ROWS.filter(row => rowIsChanged(row)).map(row => {{
         const ta = tbody.querySelector('textarea[data-comment-id="' + row.id + '"]');
         const comment = ta ? ta.value : '';
-        return {{ ...row, comment }};
+        const ownerRec = getCurrentRec(row.id);
+        return {{
+          ...row,
+          default_recommendation: row.recommendation,
+          owner_recommendation: ownerRec,
+          recommendation_changed: ownerRec !== row.recommendation,
+          comment
+        }};
       }});
     }}
 
@@ -474,12 +564,24 @@ def write_html():
     }}
 
     document.getElementById('exportTxt').addEventListener('click', () => {{
-      const lines = ['SpotiQueue SaaS to OSS checklist export', 'Generated: ' + new Date().toISOString(), ''];
-      collectExportRows().forEach((r, i) => {{
-        lines.push('--- Row ' + (i + 1) + ' ---');
+      const changed = collectChangedRows();
+      if (!changed.length) {{
+        window.alert('No changes to export. Add a comment or change a recommendation toggle.');
+        return;
+      }}
+      const lines = [
+        'SpotiQueue SaaS to OSS checklist changes export',
+        'Generated: ' + new Date().toISOString(),
+        'Rows: ' + changed.length + ' (comments and/or toggled recommendations only)',
+        ''
+      ];
+      changed.forEach((r, i) => {{
+        lines.push('--- Change ' + (i + 1) + ' ---');
         lines.push('Category: ' + r.category);
         lines.push('Feature: ' + r.feature);
-        lines.push('Recommendation: ' + r.recommendation);
+        lines.push('Default recommendation: ' + r.default_recommendation);
+        lines.push('Your recommendation: ' + r.owner_recommendation);
+        lines.push('Recommendation changed: ' + (r.recommendation_changed ? 'yes' : 'no'));
         lines.push('Rationale: ' + r.rationale);
         lines.push('Key files: ' + r.paths);
         lines.push('Apps: ' + r.apps);
@@ -488,23 +590,34 @@ def write_html():
         lines.push('Owner comment: ' + (r.comment || '(empty)'));
         lines.push('');
       }});
-      download('spotiqueue-oss-checklist-comments.txt', lines.join('\\n'), 'text/plain;charset=utf-8');
+      download('spotiqueue-oss-checklist-changes.txt', lines.join('\\n'), 'text/plain;charset=utf-8');
     }});
 
     document.getElementById('exportCsv').addEventListener('click', () => {{
-      const headers = ['category','feature','recommendation','rationale','key_files_routes','apps','complexity','description','owner_comment'];
+      const changed = collectChangedRows();
+      if (!changed.length) {{
+        window.alert('No changes to export. Add a comment or change a recommendation toggle.');
+        return;
+      }}
+      const headers = [
+        'category', 'feature', 'default_recommendation', 'owner_recommendation',
+        'recommendation_changed', 'rationale', 'key_files_routes', 'apps', 'complexity',
+        'description', 'owner_comment'
+      ];
       const escCsv = v => {{
         const s = String(v ?? '');
         if (/[",\\n]/.test(s)) return '"' + s.replace(/"/g, '""') + '"';
         return s;
       }};
       const lines = [headers.join(',')];
-      collectExportRows().forEach(r => {{
+      changed.forEach(r => {{
         lines.push([
-          r.category, r.feature, r.recommendation, r.rationale, r.paths, r.apps, r.complexity, r.description, r.comment
+          r.category, r.feature, r.default_recommendation, r.owner_recommendation,
+          r.recommendation_changed ? 'yes' : 'no', r.rationale, r.paths, r.apps, r.complexity,
+          r.description, r.comment
         ].map(escCsv).join(','));
       }});
-      download('spotiqueue-oss-checklist-comments.csv', lines.join('\\n'), 'text/csv;charset=utf-8');
+      download('spotiqueue-oss-checklist-changes.csv', lines.join('\\n'), 'text/csv;charset=utf-8');
     }});
 
     search.addEventListener('input', applyFilters);
@@ -536,8 +649,9 @@ This folder inventories production SaaS features (`StroepWafel/SpotiQueue---prod
 1. Open `checklist.html` locally (double-click or `python3 -m http.server` from this folder).
 2. Read each row. Use **Search** and the **Category** / **Recommendation** filters to narrow the list.
 3. Enter owner notes in the **Owner comment** textarea on each row.
-4. Click **Export .txt** or **Export .csv** to download comments plus row metadata.
-5. Send the export back for a revised inventory pass (update `FEATURE_INVENTORY.md` and regenerate seed/checklist if needed).
+4. Toggle **Do / Don't / Maybe** when you disagree with the default; add comments on rows you want to discuss.
+5. Click **Export changes (.txt)** or **Export changes (.csv)**. Only rows with a comment and/or a changed toggle are included.
+6. Send the export back for a revised inventory pass (update `FEATURE_INVENTORY.md` and regenerate seed/checklist if needed).
 
 ## Review workflow
 
