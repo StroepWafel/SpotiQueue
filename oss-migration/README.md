@@ -15,8 +15,9 @@ This folder inventories production SaaS features (`StroepWafel/SpotiQueue---prod
 1. Open `checklist.html` locally (double-click or `python3 -m http.server` from this folder).
 2. Read each row. Use **Search** and the **Category** / **Recommendation** filters to narrow the list.
 3. Enter owner notes in the **Owner comment** textarea on each row.
-4. Click **Export .txt** or **Export .csv** to download comments plus row metadata.
-5. Send the export back for a revised inventory pass (update `FEATURE_INVENTORY.md` and regenerate seed/checklist if needed).
+4. Toggle **Do / Don't / Maybe** when you disagree with the default; add comments on rows you want to discuss.
+5. Click **Export changes (.txt)** or **Export changes (.csv)**. Only rows with a comment and/or a changed toggle are included.
+6. Send the export back for a revised inventory pass (update `FEATURE_INVENTORY.md` and regenerate seed/checklist if needed).
 
 ## Review workflow
 
