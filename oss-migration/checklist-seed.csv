@@ -13,17 +13,17 @@ Guest queue,Song whitelist search filter,Do,SaaS guest_whitelist + song lists.,s
 Guest queue,Rate-limit redirect to admin,Do,Small UX feature.,"instance config, client App",client,Low
 Guest queue,Custom rate-limit message,Do,Ship enabled in OSS.,rate_limit_custom_message_* config,"admin, client",Low
 Guest queue,Queue time estimates,Do,Pro-gated in SaaS; enable in OSS.,guest_show_* bigscreen_show_* config,client,Medium
-Guest queue,Guest footer legal + contact,Maybe,Self-hosters need policies; contact may be env-specific.,client footer,client,Low
+Guest queue,Guest footer legal + contact,Don't,Self-hosters need policies; contact may be env-specific.,client footer,client,Low
 Guest queue,Mobile ad slots (free tier),Don't,SaaS monetization; not for self-host OSS.,client AdSlot,client,N/A
-Guest queue,Demo mode (/demo),Maybe,Useful for GH pages demo; optional in self-host.,client/src/demo/,client,Low
+Guest queue,Demo mode (/demo),Do,Useful for GH pages demo; optional in self-host.,client/src/demo/,client,Low
 Guest auth,Device fingerprinting,Do,In OSS today.,server/routes/fingerprint.js,server,Low
 Guest auth,Require username,Do,In OSS.,"fingerprint generate, App.jsx","client, server",Low
 Guest auth,Google guest OAuth,Do,OSS has google-auth; SaaS uses guest_oauth_states.,"server/routes/google-auth.js, guest OAuth flows",server,Medium
 Guest auth,GitHub guest OAuth,Do,Include in OSS without plan gate.,"server guest github, lib/guestAuthModes","server, client",Medium
 Guest auth,Discord guest OAuth,Do,Include in OSS without plan gate.,server guest discord,"server, client",Medium
 Guest auth,Platform session autofill,Maybe,Single-user OSS may skip; multi-user dash may keep.,guest bridge in ACCESS_FLOWS §8,"auth, client",Medium
-Guest auth,OAuth link consent,Maybe,Only if platform accounts exist in OSS fork.,auth /oauth/link-consent,"auth, client",Medium
-Guest auth,Hosted guest-auth handoff page,Maybe,Only if Public API ships in OSS.,"client GuestAuthHandoffPage, guest-auth routes","client, server",High
+Guest auth,OAuth link consent,Do,Only if platform accounts exist in OSS fork.,auth /oauth/link-consent,"auth, client",Medium
+Guest auth,Hosted guest-auth handoff page,Don't,Only if Public API ships in OSS.,"client GuestAuthHandoffPage, guest-auth routes","client, server",High
 Instance admin,Admin shell + tab navigation,Do,OSS uses separate port + password; SaaS uses platform session.,admin/src/AdminRoot.jsx,admin,High (auth model)
 Instance admin,Spotify connect tab,Do,OSS: admin SpotifyConnect + env tokens.,"admin SpotifyConnect, server/routes/auth.js","admin, server",Medium
 Instance admin,Live queue management,Do,Not in OSS workspace.,admin LiveQueue.jsx,"admin, server",High
@@ -35,27 +35,27 @@ Instance admin,Banned tracks,Do,In OSS BannedTracks.,BannedTracks,"admin, server
 Instance admin,Song lists (whitelist/blacklist/requests),Do,Major SaaS surface; absent OSS.,"admin SongLists, song_playlists tables","admin, server",High
 Instance admin,Queue theming,Do,Pro-gated in SaaS; core brand experience.,"admin ?p=theme, lib/queueTheme","admin, client",High
 Instance admin,Configuration panel,Do,OSS Configuration.jsx subset.,"Configuration.jsx, server/config","admin, server",Medium
-Instance admin,Identity + vanity URL,Maybe,OSS: single instance; vanity optional.,PATCH /api/platform/instances,"auth, admin",Medium
+Instance admin,Identity + vanity URL,Do,OSS: single instance; vanity optional.,PATCH /api/platform/instances,"auth, admin",Medium
 Instance admin,Statistics dashboard,Do,OSS has Stats; SaaS splits Free/Pro depth.,"Stats.jsx, /api/admin/stats",admin,Medium
-Instance admin,Danger zone / delete queue,Maybe,OSS reset-all-data; delete instance is SaaS multi-tenant.,"admin danger, platform instances API","admin, server",Medium
+Instance admin,Danger zone / delete queue,Do,OSS reset-all-data; delete instance is SaaS multi-tenant.,"admin danger, platform instances API","admin, server",Medium
 Instance admin,Admin product tour,Do,SaaS tours; valuable for OSS onboarding.,"lib/productTour, admin",admin,Medium
-Instance admin,Legacy admin password login,Maybe,May remain for single-tenant; SaaS uses platform session.,server admin login (OSS),"admin, server",Low
-Host account,Email signup + verification,Maybe,OSS may use single admin password instead.,"auth /signup, platform-auth","auth, server",High
-Host account,Email login + remember me,Maybe,Optional if dash SPA omitted.,auth /login,auth,Medium
-Host account,Google platform login/signup,Maybe,Optional for self-host.,platform google OAuth,"auth, server",Medium
-Host account,GitHub platform login/signup,Maybe,Optional for self-host.,platform github OAuth,"auth, server",Medium
-Host account,TOTP 2FA (account),Maybe,Good for exposed dash hosts.,auth security panel,"auth, server",Medium
-Host account,WebAuthn security keys,Maybe,Optional hardening.,auth webauthn routes,"auth, server",Medium
-Host account,Password reset / change,Maybe,With email SMTP configured.,auth forgot/reset,"auth, server",Medium
-Host account,Dashboard (multi-queue),Maybe,OSS typically one queue; could simplify.,auth /dashboard,auth,High
-Host account,Create queue wizard,Maybe,Merge into first-run for single-tenant.,auth queues/new,auth,Medium
-Host account,Account hub overview,Maybe,Strip billing/plan; keep export optional.,auth /account?p=overview,auth,Medium
+Instance admin,Legacy admin password login,Do,May remain for single-tenant; SaaS uses platform session.,server admin login (OSS),"admin, server",Low
+Host account,Email signup + verification,Don't,OSS may use single admin password instead.,"auth /signup, platform-auth","auth, server",High
+Host account,Email login + remember me,Do,Optional if dash SPA omitted.,auth /login,auth,Medium
+Host account,Google platform login/signup,Do,Optional for self-host.,platform google OAuth,"auth, server",Medium
+Host account,GitHub platform login/signup,Do,Optional for self-host.,platform github OAuth,"auth, server",Medium
+Host account,TOTP 2FA (account),Do,Good for exposed dash hosts.,auth security panel,"auth, server",Medium
+Host account,WebAuthn security keys,Do,Optional hardening.,auth webauthn routes,"auth, server",Medium
+Host account,Password reset / change,Do,With email SMTP configured.,auth forgot/reset,"auth, server",Medium
+Host account,Dashboard (multi-queue),Do,OSS typically one queue; could simplify.,auth /dashboard,auth,High
+Host account,Create queue wizard,Do,Merge into first-run for single-tenant.,auth queues/new,auth,Medium
+Host account,Account hub overview,Don't,Strip billing/plan; keep export optional.,auth /account?p=overview,auth,Medium
 Host account,Account Spotify BYOK,Do,SaaS model; OSS uses .env today.,account spotify credentials,"auth, server",Medium
 Host account,Linked services,Maybe,If platform accounts kept.,account linked-services,auth,Medium
-Host account,Session management,Maybe,If dash auth retained.,account sessions,"auth, server",Low
-Host account,Account deletion,Maybe,Less critical for self-host single user.,account delete,"auth, server",Low
+Host account,Session management,Do,If dash auth retained.,account sessions,"auth, server",Low
+Host account,Account deletion,Don't,Less critical for self-host single user.,account delete,"auth, server",Low
 Host account,Account product tour,Do,If dash SPA ships in OSS.,account tour status,auth,Medium
-Host account,Release notes (account),Maybe,Webhook SaaS-specific; reading notes optional.,auth /release-notes,"auth, server",Low
+Host account,Release notes (account),Do,Webhook SaaS-specific; reading notes optional.,auth /release-notes,"auth, server",Low
 Host account,Feedback form,Don't,Sends to SpotiQueue ops; self-hosters use own channels.,auth dashboard footer,"auth, server",N/A
 Host account,Signup/signup waitlist gates,Don't,Platform operator control.,"signupGate.js, signup-waitlist",server,N/A
 Billing & plans,Stripe checkout + portal,Don't,SaaS revenue.,"/api/platform/billing/*, webhooks","auth, server",N/A
@@ -66,10 +66,10 @@ Billing & plans,Pro/Business waitlist,Don't,SaaS.,POST /api/platform/waitlist,"c
 Billing & plans,Pricing + plan compare pages,Don't,SaaS marketing.,client marketing routes,client,N/A
 Billing & plans,Over-cap queue lockout,Don't,Multi-tenant billing enforcement.,plan_queue_limit,"server, admin",N/A
 Billing & plans,Priority support threads,Don't,Operator-to-customer SaaS support.,pro-support routes,"auth, server",N/A
-Public API,REST v1 guest-equivalent API,Maybe,Product feature for integrators; heavy scope.,server/routes/public-api-v1.js,server,High
-Public API,API key management UI,Maybe,Depends on Public API in OSS.,auth developer-api panel,auth,High
-Public API,Hosted guest-auth for integrators,Maybe,Coupled to Public API.,guest-auth public-api routes,"server, client",High
-Public API,Integrator docs site,Maybe,Ship if API ships.,"client PublicApiDocsPage, docs/public-api","client, docs",Medium
+Public API,REST v1 guest-equivalent API,Don't,Product feature for integrators; heavy scope.,server/routes/public-api-v1.js,server,High
+Public API,API key management UI,Don't,Depends on Public API in OSS.,auth developer-api panel,auth,High
+Public API,Hosted guest-auth for integrators,Don't,Coupled to Public API.,guest-auth public-api routes,"server, client",High
+Public API,Integrator docs site,Don't,Ship if API ships.,"client PublicApiDocsPage, docs/public-api","client, docs",Medium
 Spotify integration,"Search, add to queue, now playing",Do,Core; in OSS.,"server/utils/spotify.js, routes/queue.js",server,Low
 Spotify integration,Synced lyrics (LRCLIB),Do,In OSS.,server/utils/lyrics.js,server,Low
 Spotify integration,Album art proxy,Do,SaaS security hardening.,GET /{slug}/api/album-art,server,Low
@@ -78,14 +78,14 @@ Spotify integration,Max song duration filter,Do,Instance config.,instance config
 Spotify integration,Explicit content filter,Do,In OSS.,config,admin,Low
 Spotify integration,Account-level encrypted BYOK,Maybe,OSS uses .env; Postgres encryption for multi-user.,server/utils/encryption.js,server,Medium
 Spotify integration,Shared platform Spotify credentials,Don't,SaaS operator convenience.,platform settings spotify,server,N/A
-Legal & policies,Terms of Service page,Do,Adapt for self-host; source in legal-files-policies.,"legal-files-policies, client /terms",client,Low (copy edit)
-Legal & policies,Privacy policy page,Do,Self-hosters must publish.,legal-files-policies,client,Low
-Legal & policies,Data retention policy,Do,Self-host disclosure.,legal-files-policies,client,Low
-Legal & policies,Hosting provider policy,Do,Explains host responsibilities.,legal-files-policies,client,Low
+Legal & policies,Terms of Service page,Don't,Adapt for self-host; source in legal-files-policies.,"legal-files-policies, client /terms",client,Low (copy edit)
+Legal & policies,Privacy policy page,Don't,Self-hosters must publish.,legal-files-policies,client,Low
+Legal & policies,Data retention policy,Don't,Self-host disclosure.,legal-files-policies,client,Low
+Legal & policies,Hosting provider policy,Don't,Explains host responsibilities.,legal-files-policies,client,Low
 Legal & policies,Policy change blast email,Don't,SaaS operator broadcast.,platform-admin policy-notify,platform-admin,N/A
 Marketing site,Landing + core marketing SPA,Don't,Promotes spotiqueue.com SaaS.,client/src/marketing/,client,N/A
 Marketing site,Long-form SEO articles,Don't,SaaS acquisition; OSS uses README/docs.,marketing-pages/,client,N/A
-Marketing site,Gallery from CDN index,Maybe,Could become docs only.,client/public/gallery/,client,Low
+Marketing site,Gallery from CDN index,Don't,Could become docs only.,client/public/gallery/,client,Low
 Marketing site,Landing queue count stat,Don't,SaaS social proof.,landingQueueStats.js,server,N/A
 Marketing site,Service shutdown notice,Don't,SaaS operator.,serviceShutdown,"server, client",N/A
 Platform admin,Platform-admin SPA,Don't,Multi-tenant ops.,platform-admin/,platform-admin,N/A
@@ -96,15 +96,15 @@ Platform admin,Pro support inbox,Don't,Operator only.,platform-admin /pro-suppor
 Platform admin,Release notes publisher,Don't,SaaS comms; OSS uses CHANGELOG.,platform-admin /release-notes,platform-admin,N/A
 Platform admin,Product settings,Don't,SaaS product ops.,settings/product,platform-admin,N/A
 Platform admin,Signup allowlist + invites,Don't,SaaS gating.,settings/access,platform-admin,N/A
-Platform admin,SMTP / OAuth platform settings UI,Maybe,Self-host uses env files instead.,"settings/email, settings/oauth",platform-admin,Medium
+Platform admin,SMTP / OAuth platform settings UI,Do,Self-host uses env files instead.,"settings/email, settings/oauth",platform-admin,Medium
 Platform admin,Device-trusted admin login,Don't,Operator security model.,platform-admin login chain,platform-admin,N/A
 Infrastructure,Multi-tenant Postgres + migrations,Maybe,OSS today: SQLite single-tenant; migration is major.,server/db/migrations/,server,Very high
 Infrastructure,Host-based routing (apex/dash/admin),Maybe,OSS: simple ports or single host.,server/utils/domains.js,server,High
 Infrastructure,Instance slug resolver,Maybe,OSS can use fixed path or single slug.,instanceResolver,server,High
-Infrastructure,Vanity alias redirects,Maybe,Nice-to-have self-host.,instance_aliases,server,Medium
-Infrastructure,GET /api/status dependency probes,Maybe,Useful for self-host monitoring; strip billing.,server status route,server,Low
-Infrastructure,Maintenance mode,Maybe,Optional env for self-host.,maintenance.js,server,Low
-Infrastructure,Transactional email (SMTP),Maybe,Only if dash accounts enabled.,server/utils/email.js,server,Medium
+Infrastructure,Vanity alias redirects,Don't,Nice-to-have self-host.,instance_aliases,server,Medium
+Infrastructure,GET /api/status dependency probes,Do,Useful for self-host monitoring; strip billing.,server status route,server,Low
+Infrastructure,Maintenance mode,Do,Optional env for self-host.,maintenance.js,server,Low
+Infrastructure,Transactional email (SMTP),Don't,Only if dash accounts enabled.,server/utils/email.js,server,Medium
 Infrastructure,Env variables admin UI,Do,Present in OSS admin.,admin EnvVariables,admin,Low
 Infrastructure,Docker / compose / deploy docs,Do,In OSS repo.,"Dockerfile, DEPLOYMENT.md",docs,Low
 Infrastructure,Cloudflare tunnel guide,Do,OSS doc CLOUDFLARE_TUNNEL.md.,CLOUDFLARE_TUNNEL.md,docs,Low
@@ -114,9 +114,11 @@ Future (SaaS plans),Per-queue custom CSS,Maybe,Could merge with theme system.,fu
 Future (SaaS plans),Business tier + Soundtrack.io,Don't,SaaS product line.,future features/business-tier-soundtrack.md,n/a,N/A
 Future (SaaS plans),Advertising architecture,Don't,SaaS monetization.,future features/advertising-free-tier.md,client,N/A
 Theming & UX,SpotiQueue default theme + built-ins,Do,Brand experience for self-hosters.,"lib/queueTheme, admin theme tab","admin, client",Medium
-Theming & UX,Account-synced light/dark/compact,Maybe,OSS: local theme toggle only today.,"PUT /api/platform/theme, compact-mode","auth, client",Medium
+Theming & UX,Account-synced light/dark/compact,Do,OSS: local theme toggle only today.,"PUT /api/platform/theme, compact-mode","auth, client",Medium
 Theming & UX,Immersive aura mode,Do,Pro-gated in SaaS.,"aura_enabled, useAuraColor",client,Low
 Theming & UX,Lyrics delay offset,Do,Instance config lyrics_delay_seconds.,"config, Display",client,Low
 Documentation,ACCESS_FLOWS + API reference,Maybe,Adapt for OSS topology; valuable for contributors.,"docs/ACCESS_FLOWS.md, docs/API.md",docs,Medium (rewrite)
 Documentation,OAUTH redirect matrix doc,Do,Self-hosters need exact URIs.,docs/OAUTH.md,docs,Low
-Documentation,ARCHITECTURE.md multi-app layout,Maybe,OSS may document two SPAs only.,docs/ARCHITECTURE.md,docs,Low
+Documentation,ARCHITECTURE.md multi-app layout,Don't,OSS may document two SPAs only.,docs/ARCHITECTURE.md,docs,Low
+OSS enhancements (owner ideas),WebSockets for live guest/admin UI,Maybe,"Worth it long term but a separate chunk from SaaS parity: WS hub on Node, per-room subscribe, reconnect, and fallback polling. Server still needs Spotify reads on a timer (no Spotify push for queue state). Touches guest, display, admin live views.","client/src/lib/pollIntervals.js, GuestQueueContext.jsx, server/index.js","client, admin, server",High
+OSS enhancements (owner ideas),Multiple queue instances on one self-host,Maybe,Owner flagged for discussion in checklist export. Overlaps Postgres multi-tenant + auth dash rows; bigger than polling swap.,"auth /dashboard, instances table, instanceResolver, server/db","auth, server, admin",Very high

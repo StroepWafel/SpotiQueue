@@ -33,3 +33,15 @@ This folder inventories SpotiQueue Prod SaaS features against what self-hosters 
 - OSS workspace: `client/`, `admin/`, `server/` on `main`
 
 `_generate_inventory.py` can rebuild `FEATURE_INVENTORY.md`, `checklist-seed.csv`, and `checklist.html` after row edits.
+
+## Migration plan (locked decisions)
+
+Implementation plan: [`plans/SAAS_TO_OSS_MIGRATION.md`](../plans/SAAS_TO_OSS_MIGRATION.md). Owner decisions digest: [`OWNER_DECISIONS.md`](OWNER_DECISIONS.md).
+
+## Commit attribution (ports from SaaS)
+
+When committing ported SaaS functionality into OSS, include in the **commit message body** (three lines):
+
+Ported with AI assistance from Production SpotiQueue into this OSS tree.
+AI was used to adapt features here from the human code faster than a full manual port.
+This was done as a majority of the SaaS code was incompatible with the OSS code, since the program underwent a major rewrite

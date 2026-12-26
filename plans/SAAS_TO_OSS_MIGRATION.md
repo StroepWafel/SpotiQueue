@@ -1,0 +1,146 @@
+# SaaS to OSS migration (StroepWafel decisions)
+
+**Status:** Planning locked from checklist export (2026-12-26).  
+**Sources:** `oss-migration/FEATURE_INVENTORY.md`, owner export `spotiqueue-oss-checklist-changes.csv` (43 rows).  
+**Production reference:** SpotiQueue Prod (private SaaS codebase). **Target:** `stroepwafel/spotiqueue` (OSS).
+
+## Goals
+
+1. Replicate the **paying-customer queue experience** (guest queue, bigscreen, instance admin, Spotify, lists, themes, voting, tours) without SaaS billing, marketing funnel, or platform-operator tooling.
+2. **OSS host model:** Friends-and-family self-host, not a commercial hosted product. No public legal policy suite required on the guest UI.
+3. **Multi-queue on one deploy:** Dashboard to create/list/delete instances; account-level vs instance-level settings like SaaS (BYOK, env, theme sync). Postgres migrations only if SQLite cannot support this model cleanly.
+4. **Path-based single origin** on one `<domain>` (no dash/admin subdomains):
+   - `<domain>/account` — host account (dashboard, settings, auth).
+   - `<domain>/<QueueID>` — guest queue for that instance.
+   - `<domain>/<QueueID>/admin` — instance admin for that queue.
+   - **QueueID** is the permanent public id: any URL-safe string the owner chooses at create time. It is **not** replaced by numeric ids, hashed tokens, or vanity redirects when the page loads. What you pick is what stays in the URL.
+   - Guest queue shows a **small admin control** (desktop + mobile) linking to `/<QueueID>/admin` only when this device has an authenticated **host/admin session** for that queue. Otherwise hidden.
+   - Skip separate vanity-alias redirect layer (no 302 from "pretty" slug to another id).
+5. **Donation CTAs** throughout guest/admin (see inventory "New for OSS").
+6. **No Public API v1** or integrator guest-auth handoff in OSS; self-hosters own the frontend.
+7. **Release awareness + updates:** GitHub release/check UI, optional one-click update, optional track `main` with webhook, not SaaS release-note webhooks.
+8. **Demo mode** only for GitHub Pages static demo (`client/src/demo/`), not default self-host.
+
+## Commit attribution (required on migration commits)
+
+Migration commits that port or adapt SpotiQueue Prod code must state in the **commit message body**:
+
+```text
+Ported with AI assistance from Production SpotiQueue into this OSS tree.
+AI was used to adapt features here from the human code faster than a full manual port.
+This was done as a majority of the SaaS code was incompatible with the OSS code, since the program underwent a major rewrite
+```
+
+Use a short subject line as usual; keep the body disclaimer on each substantive port commit (not on typo-only or doc-only edits unless requested).
+
+## Locked exclusions (owner: Don't)
+
+| Area | Feature | Note |
+|------|---------|------|
+| Guest queue | Footer legal + contact | Non-commercial self-host |
+| Guest auth | Hosted guest-auth handoff | Self-hosters edit their own UI |
+| Public API | REST v1, keys UI, integrator guest-auth, docs site | Entire integrator surface out |
+| Legal | Terms, privacy, retention, hosting policy pages | Friends/family, not commercial |
+| Marketing | Gallery CDN index | Images live in GitHub repo |
+| Host account | Email signup + verification | Use login/OAuth path instead |
+| Host account | Account hub overview / DSAR | DB export is operator's job |
+| Host account | Account deletion flow | Out of scope |
+| Infrastructure | Transactional email (SMTP) | Owner set Don't (no verify/reset email) |
+| Infrastructure | Vanity alias redirects | Change primary slug instead |
+| Documentation | ARCHITECTURE.md four-SPA layout doc | Don't ship that doc shape |
+| ACCESS_FLOWS | Full topology explorer UI | Minimal link list file only |
+
+## Locked inclusions (owner flipped to Do or confirmed Do)
+
+| Area | Feature | Owner notes |
+|------|---------|-------------|
+| Guest queue | Demo `/demo` | GH Pages demo only |
+| Guest auth | OAuth link consent | Optional **local guest username/password** if no SSO |
+| Instance admin | Spotify connect | BYOK in **account settings**, not only `.env` |
+| Instance admin | Identity / display name | Part of **multi-instance** model |
+| Instance admin | Danger zone / delete queue | Required with multi-instance |
+| Instance admin | Legacy admin password + TOTP | Keep for instance admin |
+| Host account | Email login, Google/GitHub OAuth | Full dash auth without signup gate |
+| Host account | TOTP, WebAuthn, password reset/change | Hardening for exposed hosts |
+| Host account | Dashboard + create queue wizard | Multi-queue |
+| Host account | Session management | With dash |
+| Host account | Release notes panel | **GitHub releases** since last update; UI update button; optional auto-update; optional follow `main` + webhook |
+| Host account | Linked services | Tied to guest account story |
+| Platform settings | SMTP / OAuth UI | Port as **account/settings** UI, not platform-admin |
+| Infrastructure | `/api/status` probes | Strip billing probes |
+| Infrastructure | Maintenance mode | Env/UI flag |
+| Infrastructure | Env variables admin UI | Move to **account settings** |
+| Theming | Account-synced light/dark/compact | Sync admin + guest across devices; **smooth** theme transition |
+| Future | Per-queue custom CSS | Deferred ("to do later") |
+
+## Architecture decisions (Maybe, owner comments)
+
+| Topic | Decision |
+|-------|----------|
+| Postgres + migrations | **Default: Postgres** when porting Prod multi-instance schema (see DB section below). SQLite only if you intentionally ship a reduced single-file deploy and accept extra rewrite. |
+| Host routing | **Locked:** `/account`, `/<QueueID>`, `/<QueueID>/admin`; stable QueueID strings (see goal 4). |
+| ACCESS_FLOWS + API.md | **Minimal** rewrite: routes/links file, no interactive explorer |
+| WebSockets / multi-instance ideas | See `oss-migration` rows "OSS enhancements (owner ideas)"; WS post-parity |
+
+## Phased implementation
+
+### Database (owner question: SQLite vs Postgres)
+
+**Recommendation: Postgres** for this migration.
+
+- You are porting SpotiQueue Prod’s **multi-instance + account** model, not bolting queues onto today’s single-tenant SQLite OSS. Prod migrations, queries, and types are already Postgres-shaped; staying on SQLite means re-deriving schema and re-testing concurrency paths you already solved on Prod.
+- Friends-and-family scale still fits one small Postgres container (Compose: app + Postgres). Ops cost is modest; port cost is much lower.
+- **When SQLite is better:** a deliberate “one binary, one `.sqlite` file, no database service” SKU with a **narrower** feature set and no promise of Prod parity. That is a different product slice, not the plan you locked in the checklist.
+
+**Decision for implementation (owner confirmed):** **Postgres** with Prod-style `users` / `instances` / `instance_config` (billing columns stripped). SQLite is out of scope for this migration. Keep legacy SQLite OSS docs only as historical reference unless you later ship a lite edition.
+
+### Phase 0: Foundation
+
+- [x] Document target URL map (`/account`, `/<QueueID>`, `/<QueueID>/admin`, stable QueueID, conditional admin chip on guest).
+- [x] Choose DB: **Postgres** for multi-queue port (rationale above).
+- [ ] Add `COMMIT_ATTRIBUTION.md` pointer in `oss-migration/README.md` (this section).
+- [ ] Regenerate `oss-migration/checklist.html` defaults from `_generate_inventory.py` after row updates.
+
+### Phase 1: Auth + multi-instance data model
+
+- [ ] Port `users`, `instances`, `instance_config` model from production (trim billing columns).
+- [ ] Auth dash: login (email, Google, GitHub), sessions, TOTP, WebAuthn, password change (no signup verification flow, no SMTP).
+- [ ] Dashboard: list/create/rename/delete instances; create queue wizard with Spotify authorize.
+- [ ] Account settings: BYOK Spotify app credentials, env editor (from admin EnvVariables), OAuth app config UI (from platform-admin settings pattern).
+- [ ] **Checkpoint:** Create second instance, open admin for each, no billing calls.
+
+### Phase 2: Instance admin + guest parity (core product)
+
+- [ ] Port SaaS admin tabs: live queue, song lists, allow/block, theme tab, configuration, stats, device management, prequeue, QR, tours.
+- [ ] Guest queue + bigscreen with queue themes and donation banners.
+- [ ] Guest auth: fingerprint, optional OAuth, oauth link consent; design **local guest login** option.
+- [ ] Legacy instance admin password + TOTP retained alongside platform session where needed.
+- [ ] **Checkpoint:** `npm run test:unit`; smoke guest add/vote and admin skip.
+
+### Phase 3: OSS-specific product
+
+- [ ] Donation CTAs (inventory rows).
+- [ ] Release checker: poll GitHub releases/API; notify in account UI.
+- [ ] Update flow: documented manual update + optional UI trigger (scripted pull/restart); optional webhook/auto-update behind toggles.
+- [ ] Demo mode build target for GH Pages only.
+- [ ] Account-synced theme with smooth CSS transition across guest/admin.
+- [ ] **Checkpoint:** Update check shows fake/newer release in dev; theme persists across browser.
+
+### Phase 4: Docs and cleanup
+
+- [ ] Minimal ACCESS_FLOWS/API route list for OSS topology.
+- [ ] Remove or gate legal routes on guest footer.
+- [ ] Drop Public API routes and marketing gallery from default build.
+- [ ] README/QUICKSTART for self-host path layout and donation link.
+
+## Verification (ongoing)
+
+- Every new/changed `server/routes/*` async handler: try/catch per `never-crash-on-request.mdc`.
+- `npm run test:unit` and extend smoke when adding client-callable routes.
+- No em dash in new UI copy (`no-ai-writing.mdc`).
+
+## Related files
+
+- `oss-migration/OWNER_DECISIONS.md` (export digest)
+- `oss-migration/checklist.html` (interactive checklist)
+- `cursor/stores/.../uploads/spotiqueue-oss-checklist-changes.csv` (canonical export archive)
