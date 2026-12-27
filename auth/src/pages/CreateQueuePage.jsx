@@ -7,7 +7,6 @@ import { useSession } from '@/lib/session'
 import AuthLayout from '@/components/AuthLayout'
 import Field, { useFieldErrors } from '@/components/Field'
 import Notice from '@/components/Notice'
-import { useLogout } from '@/components/ProductHeader'
 
 function slugify(value) {
   return value.toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 32)
@@ -23,7 +22,6 @@ function slugError(slug) {
 export default function CreateQueuePage() {
   usePageTitle('Create queue')
   const { refresh } = useSession()
-  const logout = useLogout()
   const [displayName, setDisplayName] = useState('')
   const [slug, setSlug] = useState('')
   const [slugTouched, setSlugTouched] = useState(false)
@@ -105,13 +103,7 @@ export default function CreateQueuePage() {
       brandSize="sm"
       title="Create a queue"
       description={<>Name your room and choose the URL guests will use, like <code className="whitespace-nowrap text-fg/80">/friday-party</code>.</>}
-      footer={
-        <span className="flex items-center justify-center gap-4">
-          <Link to="/dashboard" className="hover:text-fg">Back to dashboard</Link>
-          <span className="text-fg/20" aria-hidden>·</span>
-          <button type="button" className="hover:text-fg" onClick={logout.request}>Log out</button>
-        </span>
-      }
+      footer={<Link to="/dashboard" className="hover:text-fg">Back to dashboard</Link>}
     >
       {missingCreds ? (
         <Notice variant="ink" tone="warning" className="mb-4">
@@ -160,7 +152,6 @@ export default function CreateQueuePage() {
           {loading ? 'Creating…' : 'Create queue'}
         </button>
       </form>
-      {logout.dialog}
     </AuthLayout>
   )
 }
