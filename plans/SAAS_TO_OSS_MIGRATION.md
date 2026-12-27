@@ -16,10 +16,9 @@
    - **QueueID** is the permanent public id: any URL-safe string the owner chooses at create time. It is **not** replaced by numeric ids, hashed tokens, or vanity redirects when the page loads. What you pick is what stays in the URL.
    - Guest queue shows a **small admin control** (desktop + mobile) linking to `/<QueueID>/admin` only when this device has an authenticated **host/admin session** for that queue. Otherwise hidden.
    - Skip separate vanity-alias redirect layer (no 302 from "pretty" slug to another id).
-5. **Donation CTAs** throughout guest/admin (see inventory "New for OSS").
-6. **No Public API v1** or integrator guest-auth handoff in OSS; self-hosters own the frontend.
-7. **Release awareness + updates:** GitHub release/check UI, optional one-click update, optional track `main` with webhook, not SaaS release-note webhooks.
-8. **Demo mode** only for GitHub Pages static demo (`client/src/demo/`), not default self-host.
+5. **No Public API v1** or integrator guest-auth handoff in OSS; self-hosters own the frontend.
+6. **Release awareness + updates:** GitHub release/check UI, optional one-click update, optional track `main` with webhook, not SaaS release-note webhooks.
+7. **Demo mode** only for GitHub Pages static demo (`client/src/demo/`), not default self-host.
 
 ## Commit attribution (required on migration commits)
 
@@ -112,14 +111,13 @@ Use a short subject line as usual; keep the body disclaimer on each substantive 
 ### Phase 2: Instance admin + guest parity (core product)
 
 - [x] Port SaaS admin tabs: live queue, song lists, allow/block, theme tab, configuration, stats, device management, prequeue, QR, tours.
-- [x] Guest queue + bigscreen with queue themes and donation banners.
+- [x] Guest queue + bigscreen with queue themes.
 - [x] Guest auth: fingerprint, optional OAuth, oauth link consent; design **local guest login** option.
 - [x] Legacy instance admin password + TOTP retained alongside platform session where needed.
 - [x] **Checkpoint:** `npm run test:unit`; smoke guest add/vote and admin skip.
 
 ### Phase 3: OSS-specific product
 
-- [x] Donation CTAs (inventory rows).
 - [x] Release checker: poll GitHub releases/API; notify in account UI.
 - [x] Update flow: documented manual update + optional UI trigger (scripted pull/restart); optional webhook/auto-update behind toggles.
 - [x] Demo mode build target for GH Pages only.
@@ -131,7 +129,7 @@ Use a short subject line as usual; keep the body disclaimer on each substantive 
 - [x] Minimal ACCESS_FLOWS/API route list for OSS topology.
 - [x] Remove or gate legal routes on guest footer.
 - [x] Drop Public API routes and marketing gallery from default build.
-- [x] README/QUICKSTART for self-host path layout and donation link.
+- [x] README/QUICKSTART for self-host path layout.
 
 ## Verification (ongoing)
 

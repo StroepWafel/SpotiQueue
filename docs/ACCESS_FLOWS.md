@@ -25,7 +25,7 @@ Platform session APIs live under `{origin}/api/platform/*` (see [API.md](./API.m
 
 Instance APIs: `{origin}/{slug}/api/*`.
 
-Guest footer in the default OSS build shows optional donation link and GitHub only. Terms, privacy, and contact mailto links are not shipped (`OSS_GUEST_LEGAL_FOOTER` is off by default).
+Guest footer in the default OSS build shows GitHub only. Terms, privacy, and contact mailto links are not shipped (`OSS_GUEST_LEGAL_FOOTER` is off by default).
 
 When this device has an authenticated **host session** for `{slug}`, the guest shell shows a small control linking to `{origin}/{slug}/admin`. Otherwise it stays hidden.
 

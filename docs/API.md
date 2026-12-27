@@ -46,7 +46,7 @@ Mounted under `/{slug}/api` after `instanceResolver`.
 |--------|------|---------|
 | POST | `/fingerprint/generate` | Device id + cooldown state |
 | POST | `/fingerprint/validate` | Validate fingerprint |
-| GET | `/config/public` | Public config, themes, donation flags |
+| GET | `/config/public` | Public config and themes |
 | GET | `/queue/current` | Queue snapshot |
 | POST | `/queue/search` | Spotify search |
 | POST | `/queue/add` | Add track (grace period flows) |

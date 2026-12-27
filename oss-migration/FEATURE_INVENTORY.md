@@ -6,38 +6,6 @@ Legend: **Complexity** is migration effort into the public OSS repo (Low / Mediu
 
 ## Move to OSS (DO)
 
-### Donation banner (guest queue)
-- **Category:** New for OSS
-- **Description:** Persistent on-brand banner on guest queue linking to sponsor/donate URL; configurable dismiss per session.
-- **Key paths / routes:** client guest shell
-- **Apps:** client
-- **Migration complexity:** Low
-- **Notes:** OSS product goal: visible support CTAs without spam patterns.
-
-### Donation footer (bigscreen + guest)
-- **Category:** New for OSS
-- **Description:** Footer row on /display and guest queue with short donate copy + external link.
-- **Key paths / routes:** client/src/components/Display.jsx, App.jsx
-- **Apps:** client
-- **Migration complexity:** Low
-- **Notes:** Owner-requested prominent donation surfacing.
-
-### Donation nudge in instance admin
-- **Category:** New for OSS
-- **Description:** Settings panel section: link to support project; optional reminder after config save.
-- **Key paths / routes:** admin Configuration
-- **Apps:** admin
-- **Migration complexity:** Low
-- **Notes:** Non-modal nudge in admin Configuration or dedicated About.
-
-### Donation link in README/onboarding
-- **Category:** New for OSS
-- **Description:** Self-host setup docs point to donation once; not billing.
-- **Key paths / routes:** README.md, QUICKSTART.md
-- **Apps:** docs
-- **Migration complexity:** Low
-- **Notes:** Documentation only.
-
 ### Guest queue page
 - **Category:** Guest queue
 - **Description:** Search, URL paste, request tracks, now playing, up-next list, owner/admin link when session matches.
@@ -994,43 +962,8 @@ Legend: **Complexity** is migration effort into the public OSS repo (Low / Mediu
 - **Migration complexity:** Very high
 - **Notes:** Owner flagged for discussion in checklist export. Overlaps Postgres multi-tenant + auth dash rows; bigger than polling swap.
 
-## New for OSS
-
-### Donation banner (guest queue)
-- **Category:** New for OSS
-- **Description:** Persistent on-brand banner on guest queue linking to sponsor/donate URL; configurable dismiss per session.
-- **Key paths / routes:** client guest shell
-- **Apps:** client
-- **Migration complexity:** Low
-- **Notes:** OSS product goal: visible support CTAs without spam patterns.
-
-### Donation footer (bigscreen + guest)
-- **Category:** New for OSS
-- **Description:** Footer row on /display and guest queue with short donate copy + external link.
-- **Key paths / routes:** client/src/components/Display.jsx, App.jsx
-- **Apps:** client
-- **Migration complexity:** Low
-- **Notes:** Owner-requested prominent donation surfacing.
-
-### Donation nudge in instance admin
-- **Category:** New for OSS
-- **Description:** Settings panel section: link to support project; optional reminder after config save.
-- **Key paths / routes:** admin Configuration
-- **Apps:** admin
-- **Migration complexity:** Low
-- **Notes:** Non-modal nudge in admin Configuration or dedicated About.
-
-### Donation link in README/onboarding
-- **Category:** New for OSS
-- **Description:** Self-host setup docs point to donation once; not billing.
-- **Key paths / routes:** README.md, QUICKSTART.md
-- **Apps:** docs
-- **Migration complexity:** Low
-- **Notes:** Documentation only.
-
 ## Summary counts
 
-- **Do:** 66
+- **Do:** 62
 - **Don't:** 46
 - **Maybe:** 11
-- **New for OSS (listed under Do):** 4

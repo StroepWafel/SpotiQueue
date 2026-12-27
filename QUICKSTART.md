@@ -1,14 +1,10 @@
 # Quick Start Guide
 
-If SpotiQueue saves you a party, consider [supporting the project on GitHub Sponsors](https://github.com/sponsors/stroepwafel) (optional).
-
 **OSS path layout** (single origin in production):
 
 - `/account` — host dashboard and settings
 - `/<QueueID>` — guest queue
 - `/<QueueID>/admin` — instance admin
-
-Donation prompts in the guest queue, bigscreen, and instance admin point to [GitHub Sponsors](https://github.com/sponsors/stroepwafel) to support upstream SpotiQueue development. The sponsor URL is fixed in the app; self-hosters do not configure it.
 
 ## Prerequisites
 

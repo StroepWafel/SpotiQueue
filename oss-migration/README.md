@@ -24,7 +24,6 @@ This folder inventories SpotiQueue Prod SaaS features against what self-hosters 
 - **Do**: ship to OSS (paying customer experience, minus operator-only surfaces).
 - **Don't**: leave SaaS-only (billing, marketing funnel, platform-admin, multi-tenant ops).
 - **Maybe**: env-gated, simplified, or optional for single-tenant self-host.
-- **New for OSS**: intentional donation/support CTAs (owner request), not billing.
 
 ## Audit sources
 

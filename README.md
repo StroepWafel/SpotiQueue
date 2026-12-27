@@ -18,7 +18,7 @@ The default entry point is **`server/index.oss.js`** (`npm start` after `npm run
 | `/<QueueID>` | Guest queue for that instance |
 | `/<QueueID>/admin` | Instance admin |
 
-Queue ids are chosen at create time and stay in the URL. Guest and admin UIs may show a fixed link to [support upstream SpotiQueue development](https://github.com/sponsors/stroepwafel); self-hosters cannot change that URL.
+Queue ids are chosen at create time and stay in the URL.
 
 Route maps: [docs/ACCESS_FLOWS.md](docs/ACCESS_FLOWS.md), [docs/API.md](docs/API.md). The legacy single-queue SQLite server remains `npm run start:legacy` for historical reference only.
 
