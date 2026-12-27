@@ -25,6 +25,20 @@ function QueueMissingPage({ slug, disabled, surface }) {
     }
   }, [title])
 
+  if (surface === 'bigscreen') {
+    return (
+      <div className="flex min-h-dvh flex-col items-center justify-center gap-3 bg-ink px-6 text-center text-white">
+        {!disabled && <p className="font-display text-6xl font-bold text-white/20" aria-hidden>404</p>}
+        <h1 className="font-display text-2xl font-semibold">{title}</h1>
+        <p className="max-w-sm text-sm text-white/55">
+          {disabled ? 'The queue at ' : 'There is no queue at '}
+          <span className="break-all font-mono text-white/80">/{displaySlug(slug)}</span>
+          {disabled ? ' has been disabled. Ask the host for help.' : '.'}
+        </p>
+      </div>
+    )
+  }
+
   return (
     <div className="product-shell flex min-h-dvh flex-col overflow-x-hidden">
       <header className="flex shrink-0 items-center justify-between gap-2 border-b border-border/60 px-4 py-3 pt-[max(0.75rem,env(safe-area-inset-top,0px))]">
@@ -46,14 +60,12 @@ function QueueMissingPage({ slug, disabled, surface }) {
             <>There is no queue at {address}. Check the link or ask the host for a new one.</>
           )}
         </p>
-        {surface !== 'display' && (
-          <a
-            href="/"
-            className="mt-2 inline-flex min-h-11 items-center rounded-md px-2 text-sm font-medium text-primary underline-offset-2 hover:underline"
-          >
-            Back to SpotiQueue
-          </a>
-        )}
+        <a
+          href="/"
+          className="mt-2 inline-flex min-h-11 items-center rounded-md px-2 text-sm font-medium text-primary underline-offset-2 hover:underline"
+        >
+          Back to SpotiQueue
+        </a>
       </main>
     </div>
   )
@@ -81,6 +93,10 @@ export default function InstanceExistenceGate({ slug, surface = 'guest', childre
       cancelled = true
     }
   }, [slug])
+
+  if (status === 'loading' && surface === 'bigscreen') {
+    return <div className="flex min-h-dvh items-center justify-center bg-ink text-sm text-white/50">Loading…</div>
+  }
 
   if (status === 'loading') {
     return (

@@ -19,7 +19,7 @@ Artificial Intelligence (AI) assisted in commenting and cleaning the code and in
 - **Guest interface**: Mobile-friendly page for queueing songs, with dark mode and queue themes
 - **Spotify search and URL input**: Search for tracks or paste a Spotify track URL
 - **Live Now Playing**: Auto-updating display with progress and synced lyrics
-- **Display mode** (`/{slug}/display`): Full-screen party view with now playing, lyrics, up next and a QR code
+- **Bigscreen** (`/{slug}/bigscreen`): Full-screen party view with now playing, lyrics, up next and a QR code
 - **Local queue**: Songs wait in SpotiQueue and go to Spotify shortly before they play, so guests can undo and hosts can reorder or remove them
 - **Song voting**: Optional up and down voting on queued tracks, with vote bump to move popular songs up
 - **Prequeue**: Optional approval before tracks reach Spotify
@@ -37,7 +37,7 @@ One Node.js server (`server/index.oss.js`) serves every page and API on a single
 |-----|------|
 | `/account/` | Host sign-in, dashboard, settings and updates |
 | `/{slug}` | Guest queue |
-| `/{slug}/display` | Full-screen display |
+| `/{slug}/bigscreen` | Full-screen display |
 | `/{slug}/admin` | Admin for that queue |
 
 `{slug}` is the queue id you choose when you create a queue. Route maps are in [docs/ACCESS_FLOWS.md](docs/ACCESS_FLOWS.md) and [docs/API.md](docs/API.md).

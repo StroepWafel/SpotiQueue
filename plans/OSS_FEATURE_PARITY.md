@@ -86,7 +86,9 @@ New migrations in `server/db/migrations/`:
 
 ### 6. Guest UI
 
-- Bigscreen, lyrics, immersive aura and the remaining guest page states.
+- Bigscreen at `/{slug}/bigscreen` in `client/src/components/Display.jsx`, with layout and lyric helpers in `client/src/lib/displayLayout.js`.
+- Lyrics from `server/routes/nowPlaying.js` and aura sampling in `client/src/hooks/useAuraColor.js` through `/{slug}/api/album-art`.
+- Ink loading and error states for the bigscreen in `client/src/components/InstanceExistenceGate.jsx`.
 
 ### 7. Admin shell
 
@@ -102,6 +104,10 @@ New migrations in `server/db/migrations/`:
 - `server/utils/ossUpdate.js`, `scripts/oss-update.sh`, backup and restore scripts, smoke tests and CI.
 - `client/src/demo/` mocks.
 - `docs/ACCESS_FLOWS.md`, `docs/API.md`, `docs/OAUTH.md`.
+
+### 10. Parity audit follow-up
+
+- Fix every gap listed in the independent parity audit of the earlier stages.
 
 ## UI changes
 
@@ -121,7 +127,8 @@ New migrations in `server/db/migrations/`:
 - [x] 4. Song lists. Whitelist, blacklist, playlist sources and requests.
 - [x] 5. Configuration, identity, themes, QR code and danger zone. Config validation, slug change, theme save and confirmed resets.
 - [x] 5b. Spotify connect and statistics. Connect flow and each statistics range.
-- [ ] 6. Guest UI in a browser on desktop and mobile, light and dark.
+- [x] 6. Guest UI in a browser on desktop and mobile, light and dark. Bigscreen layout, lyrics, aura and guest page states.
 - [ ] 7. Admin shell with `p` and `s` routing in a browser on desktop and mobile, light and dark.
 - [ ] 8. Account UI in a browser on desktop and mobile, light and dark.
 - [ ] 9. Updater, deployment and demo. Production build, smoke tests and demo build.
+- [ ] 10. Parity audit follow-up. Every audited gap fixed and covered by a test.
