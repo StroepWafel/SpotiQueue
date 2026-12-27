@@ -22,3 +22,11 @@ if (import.meta.env.VITE_DEMO_MODE !== 'true') {
 installDemoMock(axios)
 
 export default axios
+/** Path to a page inside the current queue, such as display or songs. */
+export function queueHref(page = '') {
+  const base = import.meta.env.VITE_DEMO_MODE === 'true'
+    ? import.meta.env.BASE_URL.replace(/\/$/, '')
+    : axios.defaults.baseURL || ''
+  if (!page) return base || '/'
+  return `${base}/${page}`
+}

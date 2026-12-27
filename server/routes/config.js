@@ -21,6 +21,7 @@ router.get('/public', async (req, res) => {
     const slug = req.instanceSlug;
     const queueUrl = (await getConfig(instanceId, 'queue_url')) || buildInstanceQueueUrl(slug);
     res.json({
+      instance_name: req.instance?.display_name || slug || '',
       prequeue_enabled: (await getConfig(instanceId, 'prequeue_enabled')) === 'true',
       search_ui_enabled: (await getConfig(instanceId, 'search_ui_enabled')) !== 'false',
       url_input_enabled: (await getConfig(instanceId, 'url_input_enabled')) !== 'false',

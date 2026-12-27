@@ -1,7 +1,14 @@
 import React, { useEffect, useState } from 'react'
 import ReactDOM from 'react-dom/client'
 import { ThemeProvider } from './components/theme-provider'
+import '@fontsource/dm-sans/600.css'
+import '@fontsource/dm-sans/700.css'
+import '@fontsource/ibm-plex-sans/400.css'
+import '@fontsource/ibm-plex-sans/500.css'
+import '@fontsource/ibm-plex-sans/600.css'
+import '@shared/product-theme.css'
 import './index.css'
+import '@shared/compact-mode.css'
 import App from './App'
 import Display from './components/Display'
 import SongListsPage from './components/SongListsPage'
@@ -48,8 +55,8 @@ function RootSlugGuard({ children }) {
 
   if (blocked) {
     return (
-      <div className="min-h-screen min-h-[100dvh] flex items-center justify-center bg-background text-muted-foreground text-sm">
-        Redirecting…
+      <div className="product-shell flex min-h-dvh items-center justify-center text-sm">
+        <span className="text-muted-foreground">Redirecting…</span>
       </div>
     )
   }
@@ -68,31 +75,19 @@ function routeKind() {
 function Root() {
   const kind = routeKind()
   if (kind === 'display') return <Display />
-  if (kind === 'songs') {
-    return (
-      <ThemeProvider defaultTheme="system" storageKey="spotiqueue-theme">
-        <SongListsPage />
-      </ThemeProvider>
-    )
-  }
-  if (kind === 'oauth-consent') {
-    return (
-      <ThemeProvider defaultTheme="system" storageKey="spotiqueue-theme">
-        <OAuthLinkConsent />
-      </ThemeProvider>
-    )
-  }
+  if (kind === 'songs') return <SongListsPage />
+  if (kind === 'oauth-consent') return <OAuthLinkConsent />
   return (
     <RootSlugGuard>
-      <ThemeProvider defaultTheme="system" storageKey="spotiqueue-theme">
-        <App />
-      </ThemeProvider>
+      <App />
     </RootSlugGuard>
   )
 }
 
 root.render(
   <React.StrictMode>
-    <Root />
+    <ThemeProvider>
+      <Root />
+    </ThemeProvider>
   </React.StrictMode>
 )

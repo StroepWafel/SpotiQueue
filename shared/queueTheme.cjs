@@ -4,18 +4,18 @@ const QUEUE_THEME_PRESETS = {
   default: {
     label: 'SpotiQueue',
     light: {
-      '--queue-bg': 'oklch(0.98 0.01 260)',
-      '--queue-fg': 'oklch(0.22 0.02 260)',
-      '--queue-accent': 'oklch(0.55 0.18 145)',
-      '--queue-card': 'oklch(1 0 0 / 0.85)',
-      '--queue-muted': 'oklch(0.55 0.02 260)'
+      '--queue-bg': 'oklch(0.98 0.003 150)',
+      '--queue-fg': 'oklch(0.17 0.01 150)',
+      '--queue-accent': 'oklch(0.69 0.19 148)',
+      '--queue-card': 'oklch(1 0 0)',
+      '--queue-muted': 'oklch(0.52 0.02 150)'
     },
     dark: {
-      '--queue-bg': 'oklch(0.16 0.02 260)',
-      '--queue-fg': 'oklch(0.95 0.01 260)',
-      '--queue-accent': 'oklch(0.72 0.16 145)',
-      '--queue-card': 'oklch(0.22 0.02 260 / 0.9)',
-      '--queue-muted': 'oklch(0.65 0.02 260)'
+      '--queue-bg': 'oklch(0.16 0.01 150)',
+      '--queue-fg': 'oklch(0.97 0.003 150)',
+      '--queue-accent': 'oklch(0.69 0.19 148)',
+      '--queue-card': 'oklch(0.19 0.01 150)',
+      '--queue-muted': 'oklch(0.71 0.02 150)'
     }
   },
   sunset: {

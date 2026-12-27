@@ -4,6 +4,7 @@ import axios from '@/lib/api'
 import { Button } from './ui/button'
 import { Input } from './ui/input'
 import { Card, CardContent } from './ui/card'
+import BrandMark from './BrandMark'
 
 function AdminLogin({ totpRequired, onSuccess }) {
   const [password, setPassword] = useState('')
@@ -33,7 +34,8 @@ function AdminLogin({ totpRequired, onSuccess }) {
     <div className="flex min-h-0 w-full flex-1 flex-col justify-start px-4 pb-8 pt-4 sm:justify-center sm:py-8 sm:pb-safe sm:pt-safe">
       <Card className="mx-auto w-full max-w-md shrink-0 shadow-md">
         <CardContent className="px-4 pt-6 sm:px-6">
-          <h1 className="mb-1 text-center text-xl font-semibold">SpotiQueue Admin</h1>
+          <div className="mb-4 flex justify-center"><BrandMark size="hero" /></div>
+          <h1 className="mb-1 text-center font-display text-xl font-semibold">SpotiQueue Admin</h1>
           <p className="mb-6 text-center text-sm text-muted-foreground">
             Sign in with password demo
           </p>
@@ -47,7 +49,9 @@ function AdminLogin({ totpRequired, onSuccess }) {
                 type="password"
                 autoComplete="current-password"
                 value={password}
-                onChange={(e) => setPassword(e.target.value)}
+                aria-invalid={!!error}
+                className={error ? 'field-shake' : undefined}
+                onChange={(e) => { setPassword(e.target.value); setError('') }}
                 required
                 disabled={loading}
               />
@@ -71,7 +75,7 @@ function AdminLogin({ totpRequired, onSuccess }) {
               </div>
             )}
             {error && (
-              <p className="text-sm text-destructive" role="alert">
+              <p className="admin-error" role="alert">
                 {error}
               </p>
             )}

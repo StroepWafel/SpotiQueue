@@ -4,6 +4,7 @@ import { QRCodeSVG, QRCodeCanvas } from 'qrcode.react'
 import { Card, CardContent } from './ui/card'
 import { Button } from './ui/button'
 import { Input } from './ui/input'
+import PageHeader from './PageHeader'
 import { Download, ImageIcon } from 'lucide-react'
 
 function QrCode() {
@@ -81,25 +82,21 @@ function QrCode() {
   }
 
   return (
-    <div className="space-y-6">
+    <div className="w-full space-y-6">
+      <PageHeader title="QR code" description="Let guests scan to open the queue. Use a custom URL if your public address differs." />
       <Card>
         <CardContent className="pt-6">
-          <h2 className="text-lg font-semibold mb-4">Queue URL QR Code</h2>
-          <p className="text-sm text-muted-foreground mb-4">
-            Generate a QR code for guests to scan and open the queue. Use a custom URL below if your public URL differs from the default.
-          </p>
-
           <div className="flex flex-col sm:flex-row gap-6 items-start">
             {displayUrl && (
-              <div className="flex flex-col items-center gap-3 shrink-0">
-                <div className="bg-white p-4 rounded-xl">
-                  <QRCodeSVG value={displayUrl} size={200} level="M" />
+              <div className="flex w-full shrink-0 flex-col items-center gap-3 sm:w-auto">
+                <div className="max-w-full rounded-xl border border-black/10 bg-white p-4">
+                  <QRCodeSVG value={displayUrl} size={200} level="M" className="h-auto max-w-full" />
                 </div>
                 <div className="fixed -left-[9999px] top-0 w-[200px] h-[200px]" aria-hidden="true">
                   <QRCodeCanvas ref={qrCanvasRef} value={displayUrl} size={200} level="M" />
                 </div>
                 <span className="text-xs text-muted-foreground">Scan to open queue</span>
-                <div className="flex flex-wrap gap-2">
+                <div className="flex flex-wrap justify-center gap-2">
                   <Button variant="outline" size="sm" onClick={handleDownloadQR}>
                     <Download className="h-4 w-4 mr-1" /> Download QR
                   </Button>
@@ -110,22 +107,23 @@ function QrCode() {
               </div>
             )}
 
-            <div className="flex-1 min-w-0 space-y-4">
+            <div className="w-full min-w-0 flex-1 space-y-4">
               <div>
-                <label className="block text-sm font-medium mb-1">Queue URL</label>
+                <label htmlFor="qr-url" className="mb-1.5 block text-sm font-medium">Queue URL</label>
                 <div className="flex flex-col sm:flex-row gap-2">
                   <Input
+                    id="qr-url"
                     value={customUrl}
                     onChange={(e) => setCustomUrl(e.target.value)}
                     placeholder="https://your-queue.com"
-                    className="font-mono text-sm w-full"
+                    className="w-full font-mono"
                   />
-                  <Button variant="outline" size="sm" onClick={handleCopy} disabled={!displayUrl} className="sm:shrink-0">
-                    {copied ? 'Copied!' : 'Copy'}
+                  <Button variant="outline" onClick={handleCopy} disabled={!displayUrl} className="sm:shrink-0">
+                    {copied ? 'Copied' : 'Copy'}
                   </Button>
                 </div>
-                <p className="text-xs text-muted-foreground mt-1">
-                  From Configuration → URLs (Queue URL), or CLIENT_URL env. Override here for one-off use.
+                <p className="mt-2 text-xs text-muted-foreground">
+                  Taken from the Queue URL in Configuration, or your public origin. Override it here for one-off use.
                 </p>
               </div>
             </div>

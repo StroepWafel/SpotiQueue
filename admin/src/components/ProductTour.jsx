@@ -2,8 +2,8 @@ import { useEffect, useState } from 'react'
 import { getTourSteps, markTourCompleted, tourCompleted } from '@/lib/productTour'
 import { Button } from './ui/button'
 
-export default function ProductTour({ onJumpToTab }) {
-  const [open, setOpen] = useState(false)
+export default function ProductTour({ onJumpToTab, forceOpen = false }) {
+  const [open, setOpen] = useState(forceOpen)
   const [index, setIndex] = useState(0)
   const steps = getTourSteps()
 
@@ -21,10 +21,10 @@ export default function ProductTour({ onJumpToTab }) {
   }
 
   return (
-    <div className="fixed inset-0 z-[60] flex items-end sm:items-center justify-center p-4 bg-black/40">
-      <div className="w-full max-w-md rounded-xl border bg-background p-5 shadow-lg">
+    <div className="fixed inset-0 z-[60] flex items-end sm:items-center justify-center p-4 bg-black/50" role="dialog" aria-modal="true" aria-labelledby="admin-tour-title">
+      <div className="dialog-enter w-full max-w-md rounded-2xl border border-border bg-background p-5 shadow-xl dark:bg-card dark:shadow-none">
         <p className="text-xs text-muted-foreground mb-1">Admin tour · {index + 1} / {steps.length}</p>
-        <h2 className="text-lg font-semibold mb-2">{step.title}</h2>
+        <h2 id="admin-tour-title" className="mb-2 font-display text-lg font-semibold">{step.title}</h2>
         <p className="text-sm text-muted-foreground mb-4">{step.body}</p>
         <div className="flex flex-wrap gap-2 justify-end">
           <Button variant="ghost" size="sm" onClick={() => close(true)}>Skip tour</Button>

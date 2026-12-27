@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from 'react'
 import axios from '@/lib/api'
+import { Ban, Music, Pause, Play, SkipForward, ThumbsUp, Trash2 } from 'lucide-react'
 import { Button } from './ui/button'
+import PageHeader from './PageHeader'
 import { Card, CardContent } from './ui/card'
 
 export default function LiveQueue() {
@@ -29,7 +31,7 @@ export default function LiveQueue() {
 
   async function runAction(path, body) {
     setActionBusy(true)
-  try {
+    try {
       await axios.post(path, body || {})
       await refresh()
     } catch (e) {
@@ -44,76 +46,109 @@ export default function LiveQueue() {
   }
 
   const np = data?.currently_playing
+  const queue = data?.queue || []
 
   return (
-    <div className="space-y-4">
-      {error && <p className="text-sm text-destructive" role="alert">{error}</p>}
+    <div className="w-full space-y-4">
+      <PageHeader title="Live queue" description="Now playing and what's up next." />
+
+      {error && <p className="admin-error" role="alert">{error}</p>}
 
       <Card>
-        <CardContent className="pt-6 space-y-4">
-          <MotionRow title="Now playing">
-            {np ? (
-              <div className="flex flex-col sm:flex-row gap-4 sm:items-center">
-                {np.album_art && <img src={np.album_art} alt="" className="h-20 w-20 rounded-lg object-cover" />}
-                <div className="min-w-0 flex-1">
-                  <div className="font-semibold truncate">{np.name}</div>
-                  <div className="text-sm text-muted-foreground truncate">{np.artists}</div>
-                </div>
-                <div className="flex flex-wrap gap-2">
-                  <Button size="sm" disabled={actionBusy} onClick={() => runAction('/api/admin/live-queue/skip')}>Skip</Button>
-                  <Button size="sm" variant="outline" disabled={actionBusy} onClick={() => runAction('/api/admin/live-queue/playback', { action: 'pause' })}>Pause</Button>
-                  <Button size="sm" variant="outline" disabled={actionBusy} onClick={() => runAction('/api/admin/live-queue/playback', { action: 'resume' })}>Resume</Button>
-                  <Button size="sm" variant="destructive" disabled={actionBusy} onClick={() => runAction('/api/admin/live-queue/clear')}>Clear queue</Button>
-                </div>
-              </div>
-            ) : (
-              <p className="text-muted-foreground text-sm">Nothing playing on the connected Spotify device.</p>
-            )}
-          </MotionRow>
+        <CardContent className="p-4">
+          <div className="flex items-center gap-3">
+            <TrackArt src={np?.album_art} />
+            <div className="min-w-0 flex-1">
+              <h3 className="text-xs font-semibold text-muted-foreground">Now playing</h3>
+              {np ? (
+                <>
+                  <p className="truncate font-medium">{np.name}</p>
+                  <p className="truncate text-sm text-muted-foreground">{np.artists}</p>
+                </>
+              ) : (
+                <p className="text-sm text-muted-foreground">Nothing playing on the connected Spotify device.</p>
+              )}
+            </div>
+          </div>
+          {np && (
+            <div className="mt-3 flex flex-wrap gap-2">
+              <Button size="sm" variant="outline" className="gap-1.5" disabled={actionBusy} onClick={() => runAction('/api/admin/live-queue/playback', { action: 'pause' })}>
+                <Pause className="h-3.5 w-3.5" aria-hidden /> Pause
+              </Button>
+              <Button size="sm" variant="outline" className="gap-1.5" disabled={actionBusy} onClick={() => runAction('/api/admin/live-queue/playback', { action: 'resume' })}>
+                <Play className="h-3.5 w-3.5" aria-hidden /> Resume
+              </Button>
+              <Button size="sm" variant="outline" className="gap-1.5" disabled={actionBusy} onClick={() => runAction('/api/admin/live-queue/skip')}>
+                <SkipForward className="h-3.5 w-3.5" aria-hidden /> Skip
+              </Button>
+            </div>
+          )}
         </CardContent>
       </Card>
 
-      <Card>
-        <CardContent className="pt-6">
-          <h2 className="text-lg font-semibold mb-3">Up next</h2>
-          {!data?.queue?.length ? (
-            <p className="text-sm text-muted-foreground">Spotify queue is empty.</p>
-          ) : (
-            <ul className="divide-y">
-              {data.queue.map((track) => (
-                <li key={`${track.id}-${track.position}`} className="flex flex-col sm:flex-row gap-2 sm:items-center py-3">
-                  <div className="text-xs text-muted-foreground w-8">#{track.position}</div>
-                  {track.album_art && <img src={track.album_art} alt="" className="h-12 w-12 rounded object-cover shrink-0" />}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 className="text-sm font-semibold text-muted-foreground">
+          Upcoming {queue.length > 0 && `(${queue.length})`}
+        </h3>
+        {np && (
+          <Button size="sm" variant="outline" className="gap-1.5" disabled={actionBusy} onClick={() => runAction('/api/admin/live-queue/clear')}>
+            <Trash2 className="h-3.5 w-3.5" aria-hidden /> Clear queue
+          </Button>
+        )}
+      </div>
+
+      {!queue.length ? (
+        <Card>
+          <CardContent className="py-8 text-center text-muted-foreground">Spotify queue is empty.</CardContent>
+        </Card>
+      ) : (
+        <ul className="space-y-2">
+          {queue.map((track) => (
+            <li key={`${track.id}-${track.position}`}>
+              <Card>
+                <CardContent className="flex items-center gap-3 p-4">
+                  <span className="w-5 shrink-0 text-center text-xs tabular-nums text-muted-foreground">{track.position}</span>
+                  <TrackArt src={track.album_art} />
                   <div className="min-w-0 flex-1">
-                    <div className="font-medium truncate">{track.name}</div>
-                    <div className="text-xs text-muted-foreground truncate">{track.artists}</div>
+                    <p className="truncate font-medium">{track.name}</p>
+                    <p className="truncate text-sm text-muted-foreground">{track.artists}</p>
                     {track.guest_queued && (
-                      <div className="text-xs text-primary mt-0.5">Guest queued · {track.votes || 0} votes</div>
+                      <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                        <span className="rounded-full bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary">Guest queued</span>
+                        <span className="inline-flex items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-xs font-medium tabular-nums text-muted-foreground">
+                          <ThumbsUp className="h-3 w-3" aria-hidden />
+                          {track.votes || 0}
+                          <span className="sr-only"> votes</span>
+                        </span>
+                      </div>
                     )}
                   </div>
                   <Button
                     size="sm"
                     variant="outline"
+                    className="shrink-0 gap-1.5"
                     disabled={actionBusy}
+                    aria-label={`Ban ${track.name}`}
                     onClick={() => runAction('/api/admin/live-queue/ban', { track_id: track.id })}
                   >
-                    Ban
+                    <Ban className="h-3.5 w-3.5" aria-hidden />
+                    <span className="hidden sm:inline">Ban</span>
                   </Button>
-                </li>
-              ))}
-            </ul>
-          )}
-        </CardContent>
-      </Card>
+                </CardContent>
+              </Card>
+            </li>
+          ))}
+        </ul>
+      )}
     </div>
   )
 }
 
-function MotionRow({ title, children }) {
+function TrackArt({ src }) {
+  if (src) return <img src={src} alt="" className="h-12 w-12 shrink-0 rounded object-cover" />
   return (
-    <div>
-      <h2 className="text-lg font-semibold mb-3">{title}</h2>
-      {children}
+    <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded bg-muted">
+      <Music className="h-5 w-5 text-muted-foreground" aria-hidden />
     </div>
   )
 }
