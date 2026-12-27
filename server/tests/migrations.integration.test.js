@@ -34,8 +34,20 @@ describe('migrations keep existing data', { skip: ADMIN_URL ? false : 'Set TEST_
     const one = async (sql, params) => (await db.query(sql, params)).rows[0];
     const user = await one(`INSERT INTO users (email) VALUES ('a@b.c') RETURNING id`);
     const inst = await one(`INSERT INTO instances (slug, owner_user_id) VALUES ('party', $1) RETURNING id`, [user.id]);
-    return { db, id: inst.id, one, apply: () => apply(file) };
+    return { db, id: inst.id, userId: user.id, one, apply: () => apply(file) };
   }
+
+  it('010 moves shared Spotify credentials onto the admin account', async () => {
+    const m = await upTo('010_account_security.sql');
+    await m.db.query(`INSERT INTO platform_settings (key, value) VALUES ('spotify_client_id', 'cid'), ('spotify_client_secret', 'enc'), ('spotify_require_byo', 'false')`);
+    await m.db.query(`INSERT INTO user_settings (user_id, key, value) VALUES ($1, 'custom_env_json', '{}')`, [m.userId]);
+    await m.apply();
+    const user = await m.one('SELECT spotify_client_id, spotify_client_secret_enc FROM users WHERE id = $1', [m.userId]);
+    assert.deepEqual(user, { spotify_client_id: 'cid', spotify_client_secret_enc: 'enc' });
+    assert.equal((await m.one(`SELECT COUNT(*)::int AS n FROM platform_settings WHERE key LIKE 'spotify_%'`)).n, 0);
+    assert.equal((await m.one(`SELECT COUNT(*)::int AS n FROM user_settings WHERE key = 'custom_env_json'`)).n, 0);
+    await m.db.end();
+  });
 
   it('008 moves named song lists into the whitelist and blacklist', async () => {
     const { db, id, one, apply } = await upTo('008_song_lists.sql');

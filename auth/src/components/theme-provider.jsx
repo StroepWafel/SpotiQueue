@@ -20,14 +20,6 @@ const ThemeContext = createContext({
   setCompactMode: () => {}
 })
 
-function apply(theme, compact) {
-  const root = document.documentElement
-  root.classList.add('theme-switching')
-  applyAccountThemeToDocument(theme, compact, { transition: false })
-  void root.offsetHeight
-  requestAnimationFrame(() => root.classList.remove('theme-switching'))
-}
-
 export function ThemeProvider({ children }) {
   const { user } = useSession()
   const [theme, setThemeState] = useState(() => (VALID.has(readLocalTheme()) ? readLocalTheme() : 'system'))
@@ -59,10 +51,10 @@ export function ThemeProvider({ children }) {
   }, [])
 
   useEffect(() => {
-    apply(theme, compactMode)
+    applyAccountThemeToDocument(theme, compactMode)
     if (theme !== 'system') return undefined
     const mq = window.matchMedia('(prefers-color-scheme: dark)')
-    const onChange = () => apply('system', compactMode)
+    const onChange = () => applyAccountThemeToDocument('system', compactMode)
     mq.addEventListener('change', onChange)
     return () => mq.removeEventListener('change', onChange)
   }, [theme, compactMode])

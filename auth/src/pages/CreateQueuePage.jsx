@@ -35,7 +35,7 @@ export default function CreateQueuePage() {
     api.get('/api/platform/account/spotify/credentials').then(({ data }) => setCreds(data)).catch(() => {})
   }, [])
 
-  const missingCreds = creds && creds.requireByo !== false && !creds.has_client_credentials
+  const missingCreds = creds && !creds.has_client_credentials
 
   const submit = async (e) => {
     e.preventDefault()

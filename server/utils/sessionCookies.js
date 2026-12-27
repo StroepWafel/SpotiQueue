@@ -100,7 +100,7 @@ async function regenerateSession(req) {
       if (err) return reject(err);
       const keep = new Set([
         'cookie', 'userId', 'userEmail', 'role', 'banned',
-        'pendingTotpUserId', 'pendingTotpAt', 'pendingTotpFailures', 'pendingTotpSecret',
+        'pendingTotpUserId', 'pendingTotpId', 'pendingTotpAt', 'pendingTotpFailures', 'pendingTotpSecret',
         'pendingWebAuthnUserId', 'pendingWebAuthnAt', 'pendingWebAuthnFailures', 'pendingWebAuthnChallenge',
         'pendingWebAuthnRegChallenge',
         'pendingPasswordResetUserId', 'pendingPasswordResetAt', 'pendingPasswordResetFailures',
@@ -170,6 +170,7 @@ function loadUserSession(req, user) {
   req.session.role = user.role;
   req.session.banned = !!user.banned_at;
   delete req.session.pendingTotpUserId;
+  delete req.session.pendingTotpId;
   delete req.session.pendingTotpAt;
   delete req.session.pendingTotpFailures;
   delete req.session.pendingWebAuthnUserId;
@@ -188,7 +189,11 @@ async function beginTotpChallenge(req, userId, { remember } = {}) {
   req.session.pendingTotpFailures = 0;
   req.session.rememberDevice = !!rememberFlag;
   req.session.cookie.maxAge = 10 * 60 * 1000;
+  const { createPendingTotpToken, verifyPendingTotpToken } = require('./pendingTotpToken');
+  const token = createPendingTotpToken(userId, { remember: rememberFlag });
+  req.session.pendingTotpId = verifyPendingTotpToken(token).id;
   await saveSession(req);
+  return token;
 }
 
 async function beginWebAuthnChallenge(req, userId, { remember } = {}) {
@@ -215,11 +220,27 @@ function isPendingTotpFresh(req) {
   return true;
 }
 
+function clearWebAuthnChallenge(req) {
+  delete req.session.pendingWebAuthnUserId;
+  delete req.session.pendingWebAuthnAt;
+  delete req.session.pendingWebAuthnFailures;
+  delete req.session.pendingWebAuthnChallenge;
+}
+
+/** Throw 401 for an expired challenge and 429 for an exhausted one. */
 function assertWebAuthnChallengeFresh(req) {
   const at = req.session?.pendingWebAuthnAt;
-  if (!at || Date.now() - at > WEBAUTHN_CHALLENGE_TTL_MS) {
-    const err = new Error('Security key challenge expired. Log in again.');
+  let err = null;
+  if (!req.session?.pendingWebAuthnUserId || !at || Date.now() - at > WEBAUTHN_CHALLENGE_TTL_MS) {
+    err = new Error('Security key challenge expired. Log in again.');
     err.status = 401;
+  } else if ((req.session.pendingWebAuthnFailures || 0) >= WEBAUTHN_MAX_FAILURES) {
+    err = new Error('Too many failed security key attempts. Log in again.');
+    err.status = 429;
+  }
+  if (err) {
+    err.code = 'challenge_expired';
+    if (req.session) clearWebAuthnChallenge(req);
     throw err;
   }
 }
@@ -246,6 +267,7 @@ module.exports = {
   getRememberDays,
   isPendingTotpFresh,
   assertWebAuthnChallengeFresh,
+  clearWebAuthnChallenge,
   TOTP_CHALLENGE_TTL_MS,
   TOTP_MAX_FAILURES,
   WEBAUTHN_CHALLENGE_TTL_MS,

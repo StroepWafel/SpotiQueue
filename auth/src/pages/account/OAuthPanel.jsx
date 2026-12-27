@@ -1,6 +1,7 @@
 import usePlatformSettings from '@/lib/usePlatformSettings'
 import { SettingsSection } from '@/lib/settingsPanel'
 import Panel from '@/components/Panel'
+import useSettingsSection from '@/lib/useSettingsSection'
 import Field from '@/components/Field'
 import SettingsForm from '@/components/SettingsForm'
 import RedirectUriField from '@/components/SpotifyRedirectUriField'
@@ -10,7 +11,7 @@ const KEYS = ['google', 'github', 'discord'].flatMap((p) => [`${p}_client_id`, `
 function Provider({ form, provider, title, hint }) {
   const secretKey = `${provider}_client_secret`
   return (
-    <SettingsSection title={title}>
+    <SettingsSection id={`oauth-${provider}`} title={title}>
       <div className="mt-3 grid gap-4 lg:grid-cols-2">
         <RedirectUriField
           className="lg:col-span-2"
@@ -39,12 +40,13 @@ function Provider({ form, provider, title, hint }) {
   )
 }
 
-export default function OAuthPanel({ readOnly }) {
+export default function OAuthPanel({ readOnly, active = true }) {
   const form = usePlatformSettings(KEYS)
+  useSettingsSection('oauth', { active, ready: form.ready })
   return (
     <Panel
       title="OAuth apps"
-      description="Google, GitHub and Discord apps used for guest sign-in. Google and GitHub also let you sign in to this account. Each provider uses one redirect URI for every queue."
+      description="Google, GitHub and Discord apps used for guest sign-in. Google and GitHub can also sign you in once you link them under Linked services. Each provider uses one redirect URI for every queue."
     >
       <SettingsForm form={form} readOnly={readOnly}>
         <Provider

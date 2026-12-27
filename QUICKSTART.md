@@ -55,7 +55,7 @@ For a production-style run, use `npm run build && NODE_ENV=production npm start`
 
 1. Open http://localhost:3000/account/ and create your admin account. Each install has one admin account.
 2. Create a Spotify app at https://developer.spotify.com/dashboard.
-3. Open **Settings > Spotify**, add the redirect URI shown there to your Spotify app, and save the Client ID and Client Secret. Locally the URI is `http://127.0.0.1:3000/api/platform/account/spotify/callback`.
+3. Open **System settings > Spotify**, add the redirect URI shown there to your Spotify app, and save the Client ID and Client Secret. Locally the URI is `http://127.0.0.1:3000/api/platform/account/spotify/callback`.
 4. Create a queue with an id such as `party`.
 5. Connect Spotify for that queue.
 6. Start playing something in Spotify and open http://localhost:3000/party.
@@ -66,18 +66,18 @@ For a production-style run, use `npm run build && NODE_ENV=production npm start`
 Start playback on a phone, computer or speaker.
 
 **The queue is not ready yet**
-Check **Settings > Spotify** and connect Spotify for the queue.
+Check **System settings > Spotify** and connect Spotify for the queue.
 
 **Forgot password**
 Use Forgot password on the sign-in page. Without SMTP, the server log prints a six-digit reset code valid for 2 minutes.
 
 ## Optional Google and GitHub sign-in
 
-Add the apps in **Settings > OAuth apps**, using the redirect URIs shown there, then enable them in the queue admin under **Configuration > Guest Authentication**.
+Add the apps in **System settings > OAuth apps**, using the redirect URIs shown there, then enable them in the queue admin under **Configuration > Guest Authentication**.
 
 ## Next steps
 
-- Turn on 2FA in **Settings > Security**
+- Turn on 2FA in **System settings > Security**
 - Adjust the cooldown in the queue admin's **Configuration** tab
 - Ban unwanted tracks
 - Try song voting, prequeue or song lists

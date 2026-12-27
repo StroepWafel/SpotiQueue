@@ -39,14 +39,6 @@ function storedCompact() {
   }
 }
 
-function apply(theme, compact) {
-  const root = document.documentElement
-  root.classList.add('theme-switching')
-  applyAccountThemeToDocument(theme, compact, { transition: false })
-  void root.offsetHeight
-  requestAnimationFrame(() => root.classList.remove('theme-switching'))
-}
-
 export function ThemeProvider({ children }) {
   const [theme, setThemeState] = useState(storedTheme)
   const [compactMode, setCompactModeState] = useState(storedCompact)
@@ -77,7 +69,7 @@ export function ThemeProvider({ children }) {
 
   useEffect(() => {
     const update = () => {
-      apply(theme, compactMode)
+      applyAccountThemeToDocument(theme, compactMode)
       setResolvedTheme(resolveEffectiveTheme(theme))
     }
     update()

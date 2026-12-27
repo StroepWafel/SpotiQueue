@@ -73,15 +73,4 @@ export function useSession() {
   return useContext(SessionContext)
 }
 
-/** Only allow instance admin pages on this origin as an external post-login destination. */
-export function safeAdminReturn(value) {
-  if (!value || typeof value !== 'string') return null
-  return /^\/[a-z0-9][a-z0-9-]{1,30}[a-z0-9]\/admin(\/[a-z0-9-]*)*\/?(\?[a-zA-Z0-9_=&-]*)?$/.test(value) ? value : null
-}
-
-/** Only allow in-app account routes as a post-login destination. */
-export function safeNext(next) {
-  if (!next || typeof next !== 'string') return '/dashboard'
-  if (!/^\/(dashboard|create|settings|updates)(\?|$)/.test(next)) return '/dashboard'
-  return next
-}
+export { safeAdminReturn, safeNext } from './loginReturn'

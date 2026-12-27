@@ -115,7 +115,6 @@ function SpotifyConnect({ onStatusChange, active = true }) {
 
   const hasCreds = status?.has_client_credentials
   const isConnected = status?.connected
-  const requireByo = status?.requireByo !== false
   const manual = needsManualSpotifyCallback(status?.redirectUri, window.location)
   const fallback = status ? describeSpotifyRedirect(status, window.location) : null
   const displayName = (status?.spotify_display_name || '').trim()
@@ -148,7 +147,7 @@ function SpotifyConnect({ onStatusChange, active = true }) {
           <div className="flex justify-between gap-4">
             <span className="text-muted-foreground">Status</span>
             <span className="font-medium">
-              {isConnected ? 'Connected' : hasCreds || !requireByo ? 'Ready to connect' : 'App credentials needed'}
+              {isConnected ? 'Connected' : hasCreds ? 'Ready to connect' : 'App credentials needed'}
             </span>
           </div>
           {isConnected && (
@@ -166,10 +165,10 @@ function SpotifyConnect({ onStatusChange, active = true }) {
           )}
           <div className="flex justify-between gap-4">
             <span className="text-muted-foreground">App credentials</span>
-            <span className="font-medium">{hasCreds ? 'Saved' : requireByo ? 'Missing' : 'Platform'}</span>
+            <span className="font-medium">{hasCreds ? 'Saved' : 'Missing'}</span>
           </div>
 
-          {requireByo && !hasCreds && (
+          {!hasCreds && (
             <p className="rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-amber-950 dark:text-amber-100">
               Add app credentials in{' '}
               <a href={CREDENTIALS_URL} className="font-medium underline underline-offset-2">System settings</a>{' '}
@@ -179,7 +178,7 @@ function SpotifyConnect({ onStatusChange, active = true }) {
 
           {!pendingAuthUrl && (
           <div className="flex flex-wrap gap-2 pt-2">
-            <Button onClick={connect} disabled={busy || (requireByo && !hasCreds)}>
+            <Button onClick={connect} disabled={busy || !hasCreds}>
               {busy && !confirmDisconnect ? 'Connecting…' : isConnected ? 'Reconnect Spotify' : 'Connect Spotify'}
             </Button>
             {isConnected && (

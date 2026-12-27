@@ -1,10 +1,9 @@
 const express = require('express');
-const { query, queryOne } = require('../db/pool');
+const { query } = require('../db/pool');
 const { routeHandler } = require('../utils/routeHandler');
 const { requireAdminSession } = require('../middleware/adminSession');
 const { clearTokenCache, clearPlayerCaches } = require('../utils/spotify');
 const { resolveSpotifyDisplayName } = require('../utils/spotifyProfile');
-const { isSpotifyByoRequired } = require('../utils/platformSettings');
 const { resolveSpotifyAppCredentials } = require('../utils/spotifyAppCredentials');
 const { startInstanceSpotifyAuthorize, completeInstanceSpotifyCallback } = require('../utils/spotifyOwnerOAuth');
 const { getSpotifyAccountRedirect } = require('../utils/domains');
@@ -24,18 +23,13 @@ router.get('/authorize', routeHandler('instance_spotify_authorize_failed', 'Coul
 router.get('/status', routeHandler('instance_spotify_status_failed', 'Could not load Spotify status', async (req, res) => {
   const instance = req.instance;
   const profile = await resolveSpotifyDisplayName(instance);
-  const requireByo = await isSpotifyByoRequired();
   const app = await resolveSpotifyAppCredentials(instance);
-  const owner = await queryOne('SELECT spotify_client_id, spotify_client_secret_enc FROM users WHERE id = $1', [instance.owner_user_id]);
   const { redirectUri, fallbackFrom } = await getSpotifyAccountRedirect();
   res.json({
     connected: !!(instance.spotify_refresh_token_enc && (profile.spotify_user_id || instance.spotify_user_id)),
     spotify_user_id: profile.spotify_user_id,
     spotify_display_name: profile.spotify_display_name,
-    has_client_credentials: requireByo
-      ? !!(owner?.spotify_client_id && owner?.spotify_client_secret_enc)
-      : !!(app.clientId && app.clientSecret),
-    requireByo,
+    has_client_credentials: !!(app.clientId && app.clientSecret),
     redirectUri,
     redirectFallbackFrom: fallbackFrom
   });
