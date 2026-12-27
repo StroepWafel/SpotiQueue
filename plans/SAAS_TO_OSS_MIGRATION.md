@@ -6,7 +6,7 @@
 
 ## Goals
 
-1. Replicate the **paying-customer queue experience** (guest queue, bigscreen, instance admin, Spotify, lists, themes, voting, tours) without SaaS billing, marketing funnel, or platform-operator tooling.
+1. Replicate the **paying-customer queue experience** (guest queue, bigscreen, instance admin, Spotify, lists, themes, voting) without SaaS billing, marketing funnel, or platform-operator tooling.
 2. **OSS host model:** Friends-and-family self-host, not a commercial hosted product. No public legal policy suite required on the guest UI.
 3. **Multi-queue on one deploy:** Dashboard to create/list/delete instances; account-level vs instance-level settings like SaaS (BYOK, env, theme sync). Postgres migrations only if SQLite cannot support this model cleanly.
 4. **Path-based single origin** on one `<domain>` (no dash/admin subdomains):
@@ -110,7 +110,7 @@ Use a short subject line as usual; keep the body disclaimer on each substantive 
 
 ### Phase 2: Instance admin + guest parity (core product)
 
-- [x] Port SaaS admin tabs: live queue, song lists, allow/block, theme tab, configuration, stats, device management, prequeue, QR, tours.
+- [x] Port SaaS admin tabs: live queue, song lists, allow/block, theme tab, configuration, stats, device management, prequeue, QR.
 - [x] Guest queue + bigscreen with queue themes.
 - [x] Guest auth: fingerprint, optional OAuth, oauth link consent; design **local guest login** option.
 - [x] Instance admin uses the account session. The legacy admin password was removed in Phase 5.
@@ -157,6 +157,12 @@ Use a short subject line as usual; keep the body disclaimer on each substantive 
 - [x] Instance admin uses the SaaS header, sidebar and page layouts, including collapsible configuration sections and a save bar.
 - [x] Theme and compact mode stay in sync across the account, guest and admin apps.
 - [x] The default queue theme uses the product palette, and the other presets recolor both light and dark.
+
+### Phase 8: Not-found pages and admin sidebar
+
+- [x] Unknown queue slugs show a not-found page on the guest queue, display mode, song lists and instance admin, and return HTTP 404 in production.
+- [x] The admin sidebar links to account settings as **Settings**.
+- [x] The admin tour is removed.
 
 ## Verification (ongoing)
 

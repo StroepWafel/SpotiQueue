@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback, useRef } from 'react'
 import axios, { authHandlers } from '@/lib/api'
-import { Menu, X, Github, LogOut, UserRound, ListMusic, LayoutDashboard, Compass } from 'lucide-react'
+import { Menu, X, Github, LogOut, Settings, ListMusic, LayoutDashboard } from 'lucide-react'
 import BrandMark from './components/BrandMark'
 import { useDialog } from './components/DialogProvider'
 import { ThemeToggle } from './components/theme-toggle'
@@ -17,7 +17,6 @@ import LiveQueue from './components/LiveQueue'
 import SongLists from './components/SongLists'
 import QueueTheme from './components/QueueTheme'
 import GuestAllowlist from './components/GuestAllowlist'
-import ProductTour from './components/ProductTour'
 import DonationNudge from './components/DonationNudge'
 import { Button, buttonVariants } from './components/ui/button'
 import { cn } from '@/lib/utils'
@@ -26,6 +25,14 @@ import { cn } from '@/lib/utils'
 function syncViewportHeight() {
   const h = window.visualViewport?.height ?? window.innerHeight
   document.documentElement.style.setProperty('--vh', `${h}px`)
+}
+
+function displaySlug(slug) {
+  try {
+    return decodeURIComponent(slug)
+  } catch {
+    return slug
+  }
 }
 
 function App() {
@@ -42,7 +49,7 @@ function App() {
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const [instanceName, setInstanceName] = useState('')
   const [spotifyConnected, setSpotifyConnected] = useState(null)
-  const [tourRun, setTourRun] = useState(0)
+  const [instanceMissing, setInstanceMissing] = useState(false)
   const mainRef = useRef(null)
   const dialog = useDialog()
   const slug = axios.defaults.baseURL?.replace(/^\//, '') || ''
@@ -68,6 +75,7 @@ function App() {
 
   const refreshSession = useCallback(async () => {
     setAuthError('')
+    setInstanceMissing(false)
     try {
       const { data } = await axios.get('/api/admin/session')
       if (!isDemoMode && !data.authenticated) {
@@ -82,10 +90,20 @@ function App() {
     } catch (err) {
       setAuthenticated(false)
       setTotpRequired(false)
-      if (!isDemoMode) setAuthError(err.response?.data?.error || 'Could not reach the SpotiQueue server.')
+      if (!isDemoMode && err.response?.status === 404) setInstanceMissing(true)
+      else if (!isDemoMode) setAuthError(err.response?.data?.error || 'Could not reach the SpotiQueue server.')
     }
     setAuthReady(true)
   }, [goToAccountSignIn, isDemoMode])
+
+  useEffect(() => {
+    if (!instanceMissing) return undefined
+    const previous = document.title
+    document.title = 'Queue not found · SpotiQueue'
+    return () => {
+      document.title = previous
+    }
+  }, [instanceMissing])
 
   useEffect(() => {
     refreshSession()
@@ -208,15 +226,11 @@ function App() {
             Dashboard
           </a>
           <a href="/account/settings" className={footerLink}>
-            <UserRound className="h-4 w-4 shrink-0" aria-hidden />
-            Account
+            <Settings className="h-4 w-4 shrink-0" aria-hidden />
+            Settings
           </a>
         </>
       )}
-      <button type="button" className={footerLink} onClick={() => { setSidebarOpen(false); setTourRun((n) => n + 1) }}>
-        <Compass className="h-4 w-4 shrink-0" aria-hidden />
-        Retake admin tour
-      </button>
       <div className="border-t border-border/80 pt-2">
         <button
           type="button"
@@ -262,6 +276,24 @@ function App() {
       />
       {!authReady ? (
         <div className="relative flex flex-1 items-center justify-center text-muted-foreground">Loading…</div>
+      ) : instanceMissing ? (
+        <>
+          <header className="relative flex shrink-0 items-center justify-between gap-2 border-b border-border/80 bg-background px-4 py-3 pt-safe pl-safe pr-safe">
+            <a href="/account/dashboard" title="SpotiQueue dashboard" aria-label="SpotiQueue dashboard" className="flex min-w-0 items-center gap-2.5 rounded-md">
+              <BrandMark size="sm" />
+              <span className="truncate font-display text-sm font-semibold tracking-tight text-primary">SpotiQueue</span>
+            </a>
+            <ThemeToggle />
+          </header>
+          <main className="panel-enter relative flex min-h-0 flex-1 flex-col items-center justify-center gap-3 overflow-y-auto p-6 text-center">
+            <p className="font-display text-6xl font-bold text-muted-foreground/40" aria-hidden>404</p>
+            <h1 className="font-display text-2xl font-semibold tracking-tight">Queue not found</h1>
+            <p className="max-w-sm text-sm text-muted-foreground">
+              There is no queue at <span className="break-all font-mono text-foreground">/{displaySlug(slug)}</span>.
+            </p>
+            <a href="/account/dashboard" data-press className={cn(buttonVariants(), 'mt-2')}>Go to dashboard</a>
+          </main>
+        </>
       ) : !authenticated && !isDemoMode ? (
         <div className="relative flex min-h-0 flex-1 flex-col items-center justify-center overflow-y-auto p-6">
           <div className="w-full max-w-md space-y-6 text-center">
@@ -290,7 +322,6 @@ function App() {
         </div>
       ) : (
         <>
-          <ProductTour key={tourRun} onJumpToTab={selectTab} forceOpen={tourRun > 0} />
           {isDemoMode && (
             <div className="relative bg-amber-500/90 text-amber-950 text-center text-xs sm:text-sm py-1.5 px-3 shrink-0">
               Demo mode. The guest UI uses browser storage and the admin password is <strong>demo</strong>.{' '}

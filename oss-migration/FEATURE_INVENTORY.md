@@ -260,7 +260,7 @@ Legend: **Complexity** is migration effort into the public OSS repo (Low / Mediu
 - **Key paths / routes:** lib/productTour, admin
 - **Apps:** admin
 - **Migration complexity:** Medium
-- **Notes:** SaaS tours; valuable for OSS onboarding.
+- **Notes:** SaaS tours; valuable for OSS onboarding. Later removed from OSS (see Phase 8 of `plans/SAAS_TO_OSS_MIGRATION.md`).
 
 ### Legacy admin password login
 - **Category:** Instance admin
