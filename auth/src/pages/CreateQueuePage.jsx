@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import api, { apiError, getInstanceAdminUrl, getInstanceQueueUrl } from '@/lib/api'
+import { spotifyConnectTarget } from '@/lib/spotifyConnect'
 import usePageTitle from '@/lib/usePageTitle'
 import { useSession } from '@/lib/session'
 import AuthLayout from '@/components/AuthLayout'
@@ -62,7 +63,7 @@ export default function CreateQueuePage() {
     setError('')
     try {
       const { data } = await api.get(`/api/platform/instances/${created.slug}/spotify/authorize`)
-      window.location.href = data.authUrl
+      window.location.href = spotifyConnectTarget(data, created.slug)
     } catch (err) {
       setError(apiError(err, 'Could not start Spotify sign-in.'))
       setLoading(false)

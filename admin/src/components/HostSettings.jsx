@@ -152,7 +152,7 @@ export default function HostSettings() {
             <Field
               id="spotify_account_redirect_uri"
               label="Spotify redirect URI override"
-              help={`Leave empty to build it from the public origin. SpotiQueue currently uses ${data.spotifyRedirectUri}`}
+              help={`Leave empty to build it from the public origin. Spotify only accepts HTTPS, or HTTP on 127.0.0.1. SpotiQueue currently uses ${data.spotifyRedirectUri}`}
               error={fieldError('spotify_account_redirect_uri')}
             >
               <Input type="url" spellCheck={false} autoComplete="off" {...bind('spotify_account_redirect_uri')} />

@@ -69,6 +69,10 @@ The app accepts these Spotify URL formats:
 3. `PUBLIC_ORIGIN` matches the address you use
 4. The queue is connected in its admin **Spotify** tab
 
+### Spotify redirects to 127.0.0.1
+
+Spotify only accepts HTTPS redirect URIs, or HTTP on `127.0.0.1`. When `PUBLIC_ORIGIN` uses plain HTTP, SpotiQueue swaps the host for `127.0.0.1`. Serve SpotiQueue over HTTPS with a domain or tunnel and set `PUBLIC_ORIGIN` to that address. On a LAN you can also paste the `127.0.0.1` address Spotify opened into the queue admin's **Spotify** tab.
+
 ## Queue Not Working
 
 ### "No active Spotify device found"

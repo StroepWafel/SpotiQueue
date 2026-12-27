@@ -4,7 +4,7 @@ const { query, queryOne } = require('../db/pool');
 const { encrypt } = require('./encryption');
 const { clearTokenCache } = require('./spotify');
 const { resolveSpotifyAppCredentials } = require('./spotifyAppCredentials');
-const { getSpotifyAccountRedirectUri, getInstanceAdminUrl, getAccountOrigin } = require('./domains');
+const { getSpotifyAccountRedirectUri, getSpotifyAccountRedirect, getInstanceAdminUrl, getAccountOrigin } = require('./domains');
 const { hashBinderToken } = require('./guestOAuthState');
 const logger = require('./logger');
 
@@ -32,7 +32,7 @@ async function startInstanceSpotifyAuthorize(instance, req, opts = {}) {
     err.status = 400;
     throw err;
   }
-  const redirectUri = await getSpotifyAccountRedirectUri();
+  const { redirectUri, fallbackFrom } = await getSpotifyAccountRedirect();
   const scopes = 'user-read-playback-state user-modify-playback-state user-read-currently-playing';
   const state = crypto.randomBytes(24).toString('hex');
   let binderHash = null;
@@ -50,7 +50,7 @@ async function startInstanceSpotifyAuthorize(instance, req, opts = {}) {
     `https://accounts.spotify.com/authorize?client_id=${encodeURIComponent(app.clientId)}` +
     `&response_type=code&redirect_uri=${encodeURIComponent(redirectUri)}` +
     `&scope=${encodeURIComponent(scopes)}&state=${encodeURIComponent(state)}&show_dialog=true`;
-  return { authUrl, redirectUri, requireByo: app.requireByo };
+  return { authUrl, redirectUri, redirectFallbackFrom: fallbackFrom, requireByo: app.requireByo };
 }
 
 async function completeInstanceSpotifyCallback(req, res) {
