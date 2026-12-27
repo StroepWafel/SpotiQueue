@@ -20,7 +20,6 @@ const DEFAULT_INSTANCE_CONFIG = [
   { key: 'require_github_auth', value: 'off' },
   { key: 'require_discord_auth', value: 'off' },
   { key: 'guest_whitelist_enabled', value: 'false' },
-  { key: 'guest_whitelist_require_platform_account', value: 'false' },
   { key: 'prequeue_enabled', value: 'false' },
   { key: 'aura_enabled', value: 'false' },
   { key: 'lyrics_delay_seconds', value: '0' },

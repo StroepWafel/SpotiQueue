@@ -18,7 +18,10 @@ const SENSITIVE_CONFIG_KEYS = new Set([
   'GITHUB_CLIENT_SECRET',
   'GITHUB_CLIENT_ID',
   'GOOGLE_CLIENT_SECRET',
-  'GOOGLE_CLIENT_ID'
+  'GOOGLE_CLIENT_ID',
+  'discord_client_secret',
+  'DISCORD_CLIENT_SECRET',
+  'DISCORD_CLIENT_ID'
 ])
 
 const ALLOWED_PASSWORD_KEYS = new Set(['admin_password_configured'])

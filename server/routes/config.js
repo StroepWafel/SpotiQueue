@@ -10,11 +10,39 @@ const { getVoteBumpSettings, buildVoteBumpPreview } = require('../utils/localQue
 
 const router = express.Router({ mergeParams: true });
 
-function rejectInvalidVoteBump(res, key, value) {
-  const check = validateVoteBumpConfigKey(key, String(value));
-  if (!check || check.ok) return false;
-  res.status(400).json({ error: check.error, code: check.code, feature: null });
-  return true;
+const { GUEST_AUTH_CONFIG_KEYS, validateGuestAuthModeValue } = require('../../shared/guestAuthModes.cjs');
+
+function validateConfigValue(key, value) {
+  const bump = validateVoteBumpConfigKey(key, value);
+  if (bump && !bump.ok) return { error: bump.error, code: bump.code, feature: null };
+  if (GUEST_AUTH_CONFIG_KEYS.includes(key)) {
+    const mode = validateGuestAuthModeValue(value);
+    if (!mode.ok) return { error: mode.error, code: 'invalid_guest_auth_mode', feature: null };
+  }
+  return null;
+}
+
+/** Validate a batch of config writes. The allowlist keeps display names required. */
+async function prepareConfigUpdates(instanceId, updates) {
+  const next = {};
+  for (const [key, raw] of Object.entries(updates)) {
+    const value = String(raw);
+    const invalid = validateConfigValue(key, value);
+    if (invalid) return { error: invalid };
+    next[key] = value;
+  }
+  if (next.guest_whitelist_enabled === 'true') next.require_username = 'true';
+  if (next.require_username === 'false' && next.guest_whitelist_enabled === undefined) {
+    if ((await getConfig(instanceId, 'guest_whitelist_enabled')) === 'true') {
+      return {
+        error: {
+          error: 'Require username cannot be turned off while guest allowlist is on.',
+          code: 'guest_allowlist_requires_username'
+        }
+      };
+    }
+  }
+  return { updates: next };
 }
 
 const SENSITIVE_KEYS = new Set(['admin_password', 'admin_password_hash', 'admin_totp_secret']);
@@ -111,8 +139,9 @@ router.put('/:key', requireAdminSession, async (req, res) => {
     if (SENSITIVE_KEYS.has(key)) {
       return res.status(400).json({ error: 'Invalid config key' });
     }
-    if (rejectInvalidVoteBump(res, key, value)) return;
-    await setConfig(req.instanceId, key, String(value));
+    const prepared = await prepareConfigUpdates(req.instanceId, { [key]: value });
+    if (prepared.error) return res.status(400).json(prepared.error);
+    for (const [k, v] of Object.entries(prepared.updates)) await setConfig(req.instanceId, k, v);
     res.json({ success: true, key, value });
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -126,10 +155,9 @@ router.put('/', requireAdminSession, async (req, res) => {
       return res.status(400).json({ error: 'Config object required' });
     }
     const instanceId = req.instanceId;
-    for (const [key, value] of Object.entries(updates)) {
-      if (rejectInvalidVoteBump(res, key, value)) return;
-    }
-    for (const [key, value] of Object.entries(updates)) {
+    const prepared = await prepareConfigUpdates(instanceId, updates);
+    if (prepared.error) return res.status(400).json(prepared.error);
+    for (const [key, value] of Object.entries(prepared.updates)) {
       if (key === 'admin_password_configured') continue;
       if (SENSITIVE_KEYS.has(key)) continue;
       await setConfig(instanceId, key, String(value));

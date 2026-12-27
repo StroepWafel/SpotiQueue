@@ -12,7 +12,6 @@ import '@shared/compact-mode.css'
 import App from './App'
 import Display from './components/Display'
 import SongListsPage from './components/SongListsPage'
-import OAuthLinkConsent from './components/OAuthLinkConsent'
 import InstanceExistenceGate from './components/InstanceExistenceGate'
 
 const root = ReactDOM.createRoot(document.getElementById('root'))
@@ -69,7 +68,6 @@ function routeKind() {
   const path = window.location.pathname.replace(/\/$/, '')
   if (path.endsWith('/display') || path.endsWith('/bigscreen')) return 'display'
   if (path.endsWith('/songs')) return 'songs'
-  if (path.endsWith('/oauth/link-consent')) return 'oauth-consent'
   return 'queue'
 }
 
@@ -85,7 +83,6 @@ function Root() {
 function Route({ kind }) {
   if (kind === 'display') return <Display />
   if (kind === 'songs') return <SongListsPage />
-  if (kind === 'oauth-consent') return <OAuthLinkConsent />
   return (
     <RootSlugGuard>
       <App />

@@ -20,6 +20,8 @@ import GuestAllowlist from './components/GuestAllowlist'
 import DonationNudge from './components/DonationNudge'
 import { Button, buttonVariants } from './components/ui/button'
 import { cn } from '@/lib/utils'
+import useAdminPendingCounts from './lib/useAdminPendingCounts'
+import PendingCountBadge from './lib/PendingCountBadge'
 
 /** Sync --vh to real visible height (fixes iOS / Android browser chrome vs 100vh) */
 function syncViewportHeight() {
@@ -39,6 +41,7 @@ function App() {
   const isDemoMode = import.meta.env.VITE_DEMO_MODE === 'true'
   const [authReady, setAuthReady] = useState(false)
   const [authenticated, setAuthenticated] = useState(false)
+  const { counts: pendingCounts } = useAdminPendingCounts(authReady && authenticated && !isDemoMode)
   const [totpRequired, setTotpRequired] = useState(false)
   const [authError, setAuthError] = useState('')
   const [loggingOut, setLoggingOut] = useState(false)
@@ -183,7 +186,7 @@ function App() {
     { id: 'live', label: 'Live queue' },
     { id: 'spotify', label: 'Spotify' },
     { id: 'songs', label: 'Song lists' },
-    { id: 'allowlist', label: 'Allow / block guests' },
+    { id: 'allowlist', label: 'Whitelist' },
     { id: 'theme', label: 'Theme' },
     { id: 'qr', label: 'QR code' },
     { id: 'prequeue', label: 'Prequeue' },
@@ -199,6 +202,13 @@ function App() {
     setSidebarOpen(false)
   }
 
+  const pendingCountForTab = (tabId) => {
+    if (tabId === 'prequeue') return pendingCounts.prequeue
+    if (tabId === 'allowlist') return pendingCounts.guest_whitelist_requests
+    if (tabId === 'songs') return pendingCounts.guest_song_requests
+    return 0
+  }
+
   const navBtn = (tab) => (
     <button
       type="button"
@@ -212,7 +222,12 @@ function App() {
           : 'text-muted-foreground hover:bg-accent/60 hover:text-foreground'
       )}
     >
-      {tab.label}
+      <span className="flex items-center gap-2">
+        {pendingCountForTab(tab.id) > 0 && activeTab !== tab.id ? (
+          <PendingCountBadge count={pendingCountForTab(tab.id)} aria-label={`${pendingCountForTab(tab.id)} pending`} />
+        ) : null}
+        <span>{tab.label}</span>
+      </span>
     </button>
   )
 

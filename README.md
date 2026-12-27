@@ -24,7 +24,7 @@ Artificial Intelligence (AI) assisted in commenting and cleaning the code and in
 - **Song voting**: Optional up and down voting on queued tracks, with vote bump to move popular songs up
 - **Prequeue**: Optional approval before tracks reach Spotify
 - **Song lists**: Allow and block lists, with playlist and album import
-- **Guest sign-in**: Optional GitHub or Google sign-in, and an invite-only allowlist
+- **Guest sign-in**: Optional Google, GitHub or Discord sign-in, and an invite-only allowlist with access requests
 - **Anti-spam**: Device fingerprinting, cooldowns, banned tracks and explicit content filtering
 - **Queue admin**: Live queue control, devices, configuration and statistics for each queue
 - **Host account**: One admin account with optional 2FA, security keys and session management
@@ -118,16 +118,17 @@ If `PUBLIC_ORIGIN` is a plain HTTP network address such as `http://192.168.0.195
 
 Until a queue is connected, the guest page tells visitors the queue is not ready.
 
-## Optional Google and GitHub sign-in
+## Optional Google, GitHub and Discord sign-in
 
-Open **Account > Settings > OAuth apps**. Each provider has one fixed redirect URI that serves every queue and account sign-in.
+Open **Account > Settings > OAuth apps**. Each provider has one redirect URI that serves every queue. You can override it in the same settings.
 
 | Provider | Where to create it | Redirect URI |
 |----------|--------------------|--------------|
 | Google | [Google Cloud credentials](https://console.cloud.google.com/apis/credentials) | `{PUBLIC_ORIGIN}/api/oauth/google/callback` |
 | GitHub | [GitHub developer settings](https://github.com/settings/developers) | `{PUBLIC_ORIGIN}/api/oauth/github/callback` |
+| Discord | [Discord developer portal](https://discord.com/developers/applications) | `{PUBLIC_ORIGIN}/api/oauth/discord/callback` |
 
-Save the Client ID and secret, then turn on the provider for a queue under **Configuration > Guest Authentication** in that queue's admin. The same apps add a sign-in button on `/account/login` for the admin account whose email matches the provider's verified email.
+Save the Client ID and secret, then set the provider to **Required** or **One of** under **Configuration > Guests** in that queue's admin. The Google and GitHub apps add a sign-in button on `/account/login` for the admin account whose email matches the provider's verified email.
 
 ## Configuration
 
@@ -136,7 +137,7 @@ Install-wide settings live in **Account > Settings**:
 - **Spotify**: Spotify app credentials
 - **Security**: Password, authenticator app and security keys
 - **Sessions**: Signed-in devices
-- **OAuth apps**: Google and GitHub
+- **OAuth apps**: Google, GitHub and Discord
 - **Email**: SMTP for password reset emails
 - **Host**: Log level, remembered device lifetime and Spotify redirect URI override
 - **Accessibility**: Theme and compact spacing

@@ -1,4 +1,5 @@
 const crypto = require('crypto');
+const { getGuestIdentityFromCookie, hasValidGuestAccess } = require('./guest-sessions');
 
 const FINGERPRINT_COOKIE = 'fingerprint_id';
 const FINGERPRINT_MAX_AGE_MS = 365 * 24 * 60 * 60 * 1000;
@@ -25,20 +26,12 @@ function setGuestFingerprintCookie(res, fingerprintId) {
   });
 }
 
-async function resolveGuestIdentityForRequest(req, instanceId) {
-  const id = resolveGuestFingerprint(req);
-  if (!id) return null;
-  const { queryOne } = require('../db/pool');
-  return queryOne('SELECT * FROM fingerprints WHERE instance_id = $1 AND id = $2', [instanceId, id]);
+async function resolveGuestIdentityForRequest(req) {
+  return getGuestIdentityFromCookie(req);
 }
 
 async function hasGuestAccessForRequest(req, instanceId, requirements) {
-  if (!requirements.instanceRequiresAuth) return { allowed: true };
-  const { getGuestAuthRequirements } = require('./guest-auth');
-  const fingerprint = await resolveGuestIdentityForRequest(req, instanceId);
-  const current = await getGuestAuthRequirements(instanceId, fingerprint);
-  Object.assign(requirements, current);
-  return { allowed: !current.authRequired };
+  return hasValidGuestAccess(req, instanceId, requirements);
 }
 
 module.exports = { resolveGuestIdentityForRequest, hasGuestAccessForRequest, resolveGuestFingerprint, newGuestFingerprintId, setGuestFingerprintCookie };

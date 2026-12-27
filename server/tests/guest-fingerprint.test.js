@@ -36,7 +36,7 @@ async function fakeQuery(text, params = []) {
   if (/FROM instances i/.test(sql)) return rows([{ ok: 1 }]);
   if (/FROM instances WHERE id/.test(sql)) return rows([instance]);
   if (/INSERT INTO fingerprints/.test(sql)) {
-    fingerprints.set(params[1], { ...device(params[1]), username: params[3] });
+    fingerprints.set(params[0], { ...device(params[0]), username: params[4] });
     return rows([]);
   }
   if (/FROM fingerprints WHERE instance_id = \$1 AND id = \$2/.test(sql)) {
@@ -119,17 +119,20 @@ test('generate sets an HTTP-safe cookie and does not return the id', async (t) =
   assert.match(https.cookies[0], /Secure/);
 });
 
-test('validate uses the cookie and returns only validity', async (t) => {
+test('validate uses the cookie and reports device state', async (t) => {
   const call = await start(t);
   const spoofed = await call('/fingerprint/validate', { method: 'POST', body: { fingerprint_id: OTHER } });
   assert.equal(spoofed.status, 400);
   const ok = await call('/fingerprint/validate', { method: 'POST', cookie: MINE });
-  assert.deepEqual(ok.data, { valid: true });
+  assert.deepEqual(ok.data, {
+    valid: true, username: 'Sam', cooldown_remaining: 0,
+    guest_whitelist_enabled: false, guest_allowlisted: true, guest_whitelist_blocked_reason: null
+  });
 });
 
 test('guest routes ignore body and query fingerprint ids', async (t) => {
   const call = await start(t);
-  const posts = ['/queue/search', '/queue/add', '/queue/vote', '/queue/undo', '/prequeue/submit', '/song-lists/guest/request'];
+  const posts = ['/queue/search', '/queue/add', '/queue/vote', '/queue/undo', '/prequeue/submit', '/song-lists/guest/request', '/fingerprint/whitelist-request'];
   for (const url of posts) {
     const res = await call(url, { method: 'POST', body: { fingerprint_id: OTHER, track_id: 't1' } });
     assert.equal(res.status, 400, url);
@@ -153,16 +156,15 @@ test('song requests need a known device', async (t) => {
   assert.equal(res.status, 400);
 });
 
-test('admin device responses only include fields the UI shows', async (t) => {
+test('admin device responses include the full device record', async (t) => {
   const call = await start(t);
   const list = await call('/admin/devices');
   assert.equal(list.status, 200);
-  assert.deepEqual(Object.keys(list.data.devices[0]).sort(), [
-    'cooldown_remaining', 'display_id', 'first_seen', 'id', 'is_cooling_down', 'last_queue_attempt', 'status', 'username'
-  ]);
-  assert.equal(list.data.devices[0].is_cooling_down, false);
+  assert.equal(list.data.devices[0].display_id, `${'a'.repeat(16)}…`);
+  assert.equal(list.data.devices[0].github_username, 'sam');
+  assert.equal(list.data.devices[0].cooldown_remaining, 0);
   const detail = await call(`/admin/devices/${MINE}`);
-  assert.deepEqual(Object.keys(detail.data.device).sort(), ['first_seen', 'id', 'status', 'username']);
+  assert.equal(detail.data.device.id, MINE);
 });
 
 test('local guest login is removed', async (t) => {
@@ -171,9 +173,9 @@ test('local guest login is removed', async (t) => {
   assert.equal(DEFAULT_INSTANCE_CONFIG.some((c) => c.key === 'guest_local_auth_enabled'), false);
   config.guest_local_auth_enabled = 'true';
   t.after(() => delete config.guest_local_auth_enabled);
-  assert.equal((await getGuestAuthRequirements(instance.id, { id: MINE })).authRequired, false);
+  assert.equal((await getGuestAuthRequirements(instance.id, { id: MINE })).instanceRequiresAuth, false);
   assert.equal((await call('/config/public')).data.guest_local_auth_enabled, undefined);
-  const entry = await call('/admin/guest-allowlist', { method: 'POST', body: { kind: 'guest_username', value: 'sam' } });
+  const entry = await call('/admin/guest-whitelist', { method: 'POST', body: { kind: 'guest_username', value: 'sam' } });
   assert.equal(entry.status, 400);
   const sql = fs.readFileSync(path.join(__dirname, '../db/migrations/004_remove_local_guest_login.sql'), 'utf8');
   assert.match(sql, /DROP COLUMN IF EXISTS password_hash/);

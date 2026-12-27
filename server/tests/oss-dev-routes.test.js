@@ -18,7 +18,7 @@ describe('OSS unified dev route helpers', () => {
   it('detects guest client SPA paths', () => {
     assert.strictEqual(isClientPagePath('/party'), true);
     assert.strictEqual(isClientPagePath('/party/display'), true);
-    assert.strictEqual(isClientPagePath('/party/oauth/link-consent'), true);
+    assert.strictEqual(isClientPagePath('/party/oauth/link-consent'), false);
     assert.strictEqual(isClientPagePath('/party/admin'), false);
     assert.strictEqual(isClientPagePath('/account/login'), false);
     assert.strictEqual(isClientPagePath('/'), false);

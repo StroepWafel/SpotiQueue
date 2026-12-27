@@ -13,20 +13,22 @@ const logger = require('../utils/logger');
 
 const router = express.Router({ mergeParams: true });
 
+/** Shorten opaque fingerprint ids for list UI (full id still returned as `id`). */
+function formatDeviceDisplayId(id) {
+  const raw = String(id || '');
+  if (raw.length <= 16) return raw;
+  return `${raw.slice(0, 16)}…`;
+}
+
 async function getCooldownFingerprintIds(instanceId, fingerprint) {
-  if (fingerprint.github_id) {
-    const rows = await queryMany(
-      'SELECT id FROM fingerprints WHERE instance_id = $1 AND github_id = $2',
-      [instanceId, fingerprint.github_id]
-    );
-    return rows.map((r) => r.id);
-  }
-  if (fingerprint.google_id) {
-    const rows = await queryMany(
-      'SELECT id FROM fingerprints WHERE instance_id = $1 AND google_id = $2',
-      [instanceId, fingerprint.google_id]
-    );
-    return rows.map((r) => r.id);
+  for (const column of ['github_id', 'google_id', 'discord_id']) {
+    if (fingerprint[column]) {
+      const rows = await queryMany(
+        `SELECT id FROM fingerprints WHERE instance_id = $1 AND ${column} = $2`,
+        [instanceId, fingerprint[column]]
+      );
+      return rows.map((r) => r.id);
+    }
   }
   return [fingerprint.id];
 }
@@ -53,7 +55,7 @@ const guestAllowlistRouter = require('./guest-allowlist');
 
 router.use('/song-lists', songListsAdmin);
 router.use('/', adminLiveQueue);
-router.use('/guest-allowlist', guestAllowlistRouter);
+router.use(guestAllowlistRouter);
 
 const HOST_SETTING_KEYS = ['log_level', 'session_remember_days', 'spotify_account_redirect_uri'];
 
@@ -109,160 +111,150 @@ router.put('/host', routeHandler('admin_host_save_failed', 'Could not save host 
   res.json({ success: true, ...(await hostSettingsPayload(req.instance)) });
 }));
 
-router.get('/devices', async (req, res) => {
-  try {
-    const instanceId = req.instanceId;
-    const { status, sort = 'last_queue_attempt' } = req.query;
-    const SORT_COLUMNS = new Set([
-      'last_queue_attempt',
-      'first_seen',
-      'cooldown_expires',
-      'created_at',
-      'username',
-      'status'
-    ]);
-    const sortColumn = SORT_COLUMNS.has(sort) ? sort : 'last_queue_attempt';
+router.get('/devices', routeHandler('instance_devices_failed', 'Could not complete the device request', async (req, res) => {
+  const instanceId = req.instanceId;
+  const { status, sort = 'last_queue_attempt', order = 'desc' } = req.query;
+  const SORT_COLUMNS = new Set([
+    'id',
+    'last_queue_attempt',
+    'first_seen',
+    'cooldown_expires',
+    'created_at',
+    'username',
+    'status'
+  ]);
+  const sortColumn = SORT_COLUMNS.has(sort) ? sort : 'last_queue_attempt';
+  const sortDir = order === 'asc' ? 'ASC' : 'DESC';
+  const nullsPlacement = sortDir === 'ASC' ? 'NULLS FIRST' : 'NULLS LAST';
 
-    let sql = 'SELECT id, username, status, first_seen, last_queue_attempt, cooldown_expires FROM fingerprints WHERE instance_id = $1';
-    const params = [instanceId];
-    if (status) {
-      sql += ' AND status = $2';
-      params.push(status);
-    }
-    sql += ` ORDER BY ${sortColumn} DESC NULLS LAST LIMIT 100`;
-
-    const devices = await queryMany(sql, params);
-    const now = Math.floor(Date.now() / 1000);
-
-    const devicesWithStatus = devices.map((device) => {
-      const isCoolingDown = !!(device.cooldown_expires && device.cooldown_expires > now);
-      return {
-        id: device.id,
-        display_id: device.id.substring(0, 8) + '...',
-        username: device.username,
-        status: device.status,
-        first_seen: device.first_seen,
-        last_queue_attempt: device.last_queue_attempt,
-        is_cooling_down: isCoolingDown,
-        cooldown_remaining: isCoolingDown ? device.cooldown_expires - now : 0
-      };
-    });
-
-    if (sortColumn === 'last_queue_attempt') {
-      devicesWithStatus.sort((a, b) => {
-        if (a.username && !b.username) return -1;
-        if (!a.username && b.username) return 1;
-        return (b.last_queue_attempt || 0) - (a.last_queue_attempt || 0);
-      });
-    }
-
-    res.json({ devices: devicesWithStatus });
-  } catch (err) {
-    res.status(500).json({ error: err.message });
+  let sql = 'SELECT * FROM fingerprints WHERE instance_id = $1';
+  const params = [instanceId];
+  if (typeof status === 'string' && status) {
+    sql += ' AND status = $2';
+    params.push(status);
   }
-});
+  sql += ` ORDER BY ${sortColumn} ${sortDir} ${nullsPlacement} LIMIT 100`;
 
-router.get('/devices/:id', async (req, res) => {
-  try {
-    const instanceId = req.instanceId;
-    const { id } = req.params;
-    const { limit = '100' } = req.query;
-    const limitNum = parseInt(limit, 10);
+  const result = await query(sql, params);
+  const now = Math.floor(Date.now() / 1000);
 
-    const row = await queryOne(
-      'SELECT id, username, status, first_seen FROM fingerprints WHERE instance_id = $1 AND id = $2',
-      [instanceId, id]
-    );
-    if (!row) return res.status(404).json({ error: 'Device not found' });
-    const device = { id: row.id, username: row.username, status: row.status, first_seen: row.first_seen };
+  const devices = result.rows.map((device) => {
+    const isCoolingDown = device.cooldown_expires && device.cooldown_expires > now;
+    return {
+      ...device,
+      is_cooling_down: isCoolingDown,
+      cooldown_remaining: isCoolingDown ? device.cooldown_expires - now : 0,
+      display_id: formatDeviceDisplayId(device.id)
+    };
+  });
 
-    const attempts = await queryMany(
-      `SELECT id, timestamp, track_name, artist_name, status, error_message FROM queue_attempts WHERE instance_id = $1 AND fingerprint_id = $2 ORDER BY timestamp DESC LIMIT $3`,
-      [instanceId, id, limitNum]
-    );
-    const totalRow = await queryOne(
-      'SELECT COUNT(*)::int AS count FROM queue_attempts WHERE instance_id = $1 AND fingerprint_id = $2',
-      [instanceId, id]
-    );
+  res.json({ devices });
+}));
 
-    res.json({ device, attempts, total_attempts: totalRow?.count ?? 0 });
-  } catch (err) {
-    res.status(500).json({ error: err.message });
-  }
-});
+router.get('/devices/:id', routeHandler('instance_devices_failed', 'Could not complete the device request', async (req, res) => {
+  const instanceId = req.instanceId;
+  const { id } = req.params;
+  const limitNum = Math.min(200, Math.max(1, parseInt(req.query.limit || '100', 10) || 100));
+
+  const device = await queryOne(
+    'SELECT * FROM fingerprints WHERE instance_id = $1 AND id = $2',
+    [instanceId, id]
+  );
+  if (!device) return res.status(404).json({ error: 'Device not found' });
+
+  const attempts = await query(
+    `SELECT * FROM queue_attempts WHERE instance_id = $1 AND fingerprint_id = $2
+     ORDER BY timestamp DESC LIMIT $3`,
+    [instanceId, id, limitNum]
+  );
+  const total = await queryOne(
+    'SELECT COUNT(*)::int AS count FROM queue_attempts WHERE instance_id = $1 AND fingerprint_id = $2',
+    [instanceId, id]
+  );
+
+  res.json({ device, attempts: attempts.rows, total_attempts: total?.count ?? 0 });
+}));
 
 router.post('/devices/:id/reset-cooldown', async (req, res) => {
   try {
     const instanceId = req.instanceId;
-    const { id } = req.params;
-
     const device = await queryOne(
       'SELECT * FROM fingerprints WHERE instance_id = $1 AND id = $2',
-      [instanceId, id]
+      [instanceId, req.params.id]
     );
     if (!device) return res.status(404).json({ error: 'Device not found' });
 
     const now = Math.floor(Date.now() / 1000);
-    const cooldownDuration = parseInt((await getConfig(instanceId, 'cooldown_duration')) || '300', 10);
+    const cooldownDuration = parseInt(await getConfig(instanceId, 'cooldown_duration') || '300', 10);
     const cooldownWindowStart = now - cooldownDuration;
     const cooldownIds = await getCooldownFingerprintIds(instanceId, device);
+    const fingerprintPlaceholders = cooldownIds.map((_, i) => `$${i + 2}`).join(',');
+    const attemptPlaceholders = cooldownIds.map((_, i) => `$${i + 3}`).join(',');
+    const tsParam = cooldownIds.length + 3;
 
-    await query(`UPDATE fingerprints SET cooldown_expires = NULL WHERE instance_id = $1 AND id = ANY($2::text[])`, [
-      instanceId,
-      cooldownIds
-    ]);
     await query(
-      `UPDATE queue_attempts SET timestamp = $3
-       WHERE instance_id = $1 AND fingerprint_id = ANY($2::text[]) AND status = 'success' AND timestamp > $4`,
-      [instanceId, cooldownIds, cooldownWindowStart - 1, cooldownWindowStart]
+      `UPDATE fingerprints SET cooldown_expires = NULL WHERE instance_id = $1 AND id IN (${fingerprintPlaceholders})`,
+      [instanceId, ...cooldownIds]
+    );
+    await query(
+      `UPDATE queue_attempts SET timestamp = $2
+       WHERE instance_id = $1 AND fingerprint_id IN (${attemptPlaceholders}) AND status = 'success' AND timestamp > $${tsParam}`,
+      [instanceId, cooldownWindowStart - 1, ...cooldownIds, cooldownWindowStart]
     );
 
+    logger.info('instance_device_cooldown_reset', { ...logger.requestFields(req), deviceId: req.params.id });
     res.json({ success: true, message: 'Cooldown reset' });
-  } catch (err) {
-    res.status(500).json({ error: err.message });
+  } catch (error) {
+    logger.error('instance_device_cooldown_reset_error', {
+      ...logger.requestFields(req),
+      deviceId: req.params.id,
+      ...logger.errorFields(error)
+    });
+    res.status(500).json({ error: 'Failed to reset cooldown.' });
   }
 });
 
-router.post('/devices/:id/block', async (req, res) => {
-  try {
-    const instanceId = req.instanceId;
-    const { id } = req.params;
-    const device = await queryOne(
-      'SELECT * FROM fingerprints WHERE instance_id = $1 AND id = $2',
-      [instanceId, id]
-    );
-    if (!device) return res.status(404).json({ error: 'Device not found' });
-    await query('UPDATE fingerprints SET status = $3 WHERE instance_id = $1 AND id = $2', [instanceId, id, 'blocked']);
-    res.json({ success: true, message: 'Device blocked' });
-  } catch (err) {
-    res.status(500).json({ error: err.message });
-  }
-});
+router.post('/devices/:id/block', routeHandler('instance_devices_failed', 'Could not complete the device request', async (req, res) => {
+  const result = await query(
+    `UPDATE fingerprints SET status = 'blocked' WHERE instance_id = $1 AND id = $2 RETURNING id`,
+    [req.instanceId, req.params.id]
+  );
+  if (result.rowCount === 0) return res.status(404).json({ error: 'Device not found' });
+  logger.info('instance_device_blocked', { ...logger.requestFields(req), deviceId: req.params.id });
+  res.json({ success: true, message: 'Device blocked' });
+}));
 
-router.post('/devices/:id/unblock', async (req, res) => {
-  try {
-    const instanceId = req.instanceId;
-    const { id } = req.params;
-    const device = await queryOne(
-      'SELECT * FROM fingerprints WHERE instance_id = $1 AND id = $2',
-      [instanceId, id]
-    );
-    if (!device) return res.status(404).json({ error: 'Device not found' });
-    await query('UPDATE fingerprints SET status = $3 WHERE instance_id = $1 AND id = $2', [instanceId, id, 'active']);
-    res.json({ success: true, message: 'Device unblocked' });
-  } catch (err) {
-    res.status(500).json({ error: err.message });
-  }
-});
+router.post('/devices/:id/unblock', routeHandler('instance_devices_failed', 'Could not complete the device request', async (req, res) => {
+  const result = await query(
+    `UPDATE fingerprints SET status = 'active' WHERE instance_id = $1 AND id = $2 RETURNING id`,
+    [req.instanceId, req.params.id]
+  );
+  if (result.rowCount === 0) return res.status(404).json({ error: 'Device not found' });
+  logger.info('instance_device_unblocked', { ...logger.requestFields(req), deviceId: req.params.id });
+  res.json({ success: true, message: 'Device unblocked' });
+}));
 
-router.post('/devices/reset-all-cooldowns', async (req, res) => {
-  try {
-    await query('UPDATE fingerprints SET cooldown_expires = NULL WHERE instance_id = $1', [req.instanceId]);
-    res.json({ success: true, message: 'All cooldowns reset' });
-  } catch (err) {
-    res.status(500).json({ error: err.message });
-  }
-});
+router.post('/devices/reset-all-cooldowns', routeHandler('instance_devices_failed', 'Could not complete the device request', async (req, res) => {
+  await query(
+    'UPDATE fingerprints SET cooldown_expires = NULL WHERE instance_id = $1',
+    [req.instanceId]
+  );
+  logger.info('instance_all_cooldowns_reset', { ...logger.requestFields(req) });
+  res.json({ success: true, message: 'All cooldowns reset' });
+}));
+
+router.get('/pending-counts', routeHandler('admin_pending_counts_error', 'Failed to load pending counts.', async (req, res) => {
+  const { countPending } = require('../utils/guestWhitelistRequests');
+  const [prequeueRow, whitelistPending] = await Promise.all([
+    queryOne(`SELECT COUNT(*)::int AS c FROM prequeue WHERE instance_id = $1 AND status = 'pending'`, [req.instanceId]),
+    countPending(req.instanceId)
+  ]);
+  res.json({
+    guest_song_requests: 0,
+    prequeue: prequeueRow?.c || 0,
+    guest_whitelist_requests: whitelistPending || 0
+  });
+}));
 
 router.get('/banned-tracks', async (req, res) => {
   try {
@@ -379,6 +371,7 @@ router.post('/reset-all-data', async (req, res) => {
     await query('DELETE FROM queue_items WHERE instance_id = $1', [instanceId]);
     await query('DELETE FROM queue_depth_samples WHERE instance_id = $1', [instanceId]);
     await query('DELETE FROM prequeue WHERE instance_id = $1', [instanceId]);
+    await query('DELETE FROM guest_sessions WHERE instance_id = $1', [instanceId]);
     await query('DELETE FROM fingerprints WHERE instance_id = $1', [instanceId]);
     await query('DELETE FROM banned_tracks WHERE instance_id = $1', [instanceId]);
     res.json({

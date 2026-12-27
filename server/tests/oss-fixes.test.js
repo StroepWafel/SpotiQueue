@@ -40,6 +40,7 @@ async function fakeQuery(text, params = []) {
   if (/FROM users WHERE id/.test(sql) || /FROM users WHERE email/.test(sql)) return rows([owner]);
   if (/FROM instances WHERE id/.test(sql)) return rows([instance]);
   if (/FROM instances i/.test(sql)) return rows([{ ok: 1 }]);
+  if (/INSERT INTO guest_identities/.test(sql)) return rows([{ id: 'guest-1' }]);
   if (/INSERT INTO fingerprints/.test(sql)) {
     fingerprints.push({ sql, params });
     return rows([]);
@@ -186,7 +187,8 @@ for (const provider of ['google', 'github']) {
     let res = await guest(`/api/oauth/${provider}/callback?code=abc&state=${state}`);
     assert.equal(res.location, `http://localhost:3000/party?${provider}_auth=success`);
     assert.match(fingerprints.at(-1).sql, new RegExp(`${provider}_id`));
-    assert.equal(fingerprints.at(-1).params[0], instance.id);
+    assert.equal(fingerprints.at(-1).params[1], instance.id);
+    assert.equal(fingerprints.at(-1).params[2], 'guest-1');
 
     res = await guest(`/api/oauth/${provider}/callback?code=abc&state=${state}`);
     assert.equal(res.status, 403, 'state is single use');

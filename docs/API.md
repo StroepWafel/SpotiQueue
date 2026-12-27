@@ -27,6 +27,7 @@ Prefix legend:
 | GET | `/api/platform/github/login` | GitHub OAuth start |
 | GET | `/api/oauth/google/callback` | Shared Google OAuth callback for guests and the account |
 | GET | `/api/oauth/github/callback` | Shared GitHub OAuth callback for guests and the account |
+| GET | `/api/oauth/discord/callback` | Discord OAuth callback for guests |
 | GET/POST | `/api/platform/totp/*` | Account TOTP setup |
 | GET/POST/DELETE | `/api/platform/webauthn/*` | WebAuthn credentials |
 | POST | `/api/platform/login/webauthn/options`, `/verify` | Security key sign-in step |
@@ -44,12 +45,13 @@ Mounted under `/{slug}/api` after `instanceResolver`. An unknown `{slug}` return
 
 ### Guest-facing
 
-Guest identity comes only from the `fingerprint_id` cookie. Ids in the request body or query are ignored.
+The guest device comes only from the `fingerprint_id` cookie. Ids in the request body or query are ignored. OAuth sign-in adds the `spotiqueue_guest_id` identity cookie and the per-queue `spotiqueue_guest_session` cookie.
 
 | Method | Path | Purpose |
 |--------|------|---------|
 | POST | `/fingerprint/generate` | Set the `fingerprint_id` cookie and return guest gate state |
-| POST | `/fingerprint/validate` | Check the cookie device. Returns `{ valid: true }` |
+| POST | `/fingerprint/validate` | Check the cookie device, cooldown and display name |
+| POST | `/fingerprint/whitelist-request` | Ask the host for access to an invite-only queue. Body `{ message? }` |
 | GET | `/config/public` | Public config, queue name (`instance_name`) and themes |
 | GET | `/queue/current` | Queue snapshot. SpotiQueue rows (`source: spotiqueue`) come before Spotify's own queue. `spotify.available` is false with a `state` and `message` when Spotify is not usable |
 | POST | `/queue/search` | Spotify search. Needs the `fingerprint_id` cookie |
@@ -59,12 +61,12 @@ Guest identity comes only from the `fingerprint_id` cookie. Ids in the request b
 | GET | `/queue/votes` | Vote totals keyed by `queue_item_id` |
 | GET | `/now-playing` | Now playing, `server_time` and optional lyrics |
 | GET | `/album-art?url=` | Same-origin proxy for Spotify album art |
-| GET | `/github/login`, `/github/status` | Start guest GitHub OAuth |
-| GET | `/google/login`, `/google/status` | Start guest Google OAuth |
+| GET | `/{google,github,discord}/login` | Start guest OAuth. Returns `{ authUrl }` |
+| GET | `/{google,github,discord}/status` | Whether the provider is configured and linked |
+| POST | `/{google,github,discord}/unlink` | Unlink the provider and end the guest session |
 | POST | `/prequeue/submit` | Prequeue request |
 | GET | `/song-lists/guest/browse` | Browse lists |
 | POST | `/song-lists/guest/request` | Request a song |
-| GET/POST | `/oauth-link-consent/*` | OAuth link consent |
 
 ### Instance admin (account session of the queue owner)
 
@@ -73,8 +75,11 @@ Guest identity comes only from the `fingerprint_id` cookie. Ids in the request b
 | POST | `/admin/logout` | End the account session |
 | GET | `/admin/session` | Admin session state |
 | GET/PUT | `/admin/host` | Install-wide host settings and integration status |
-| GET | `/admin/devices`, `/admin/devices/:id` | Devices, limited to the fields the Devices tab shows |
-| POST | `/admin/devices/*` | Block, cooldown reset |
+| GET | `/admin/devices`, `/admin/devices/:id` | Devices with `status`, `sort` and `order`, and one device with its queue history |
+| POST | `/admin/devices/:id/block`, `/admin/devices/:id/unblock` | Block or unblock a device |
+| POST | `/admin/devices/:id/reset-cooldown`, `/admin/devices/reset-all-cooldowns` | Reset cooldowns |
+| POST/DELETE | `/admin/devices/:id/allowlist` | Add or remove a device from the guest allowlist |
+| GET | `/admin/pending-counts` | Pending prequeue, song request and access request counts |
 | GET/POST/DELETE | `/admin/banned-tracks` | Bans |
 | GET | `/admin/client-url`, `/admin/stats` | URLs and stats |
 | POST | `/admin/reset-all-data` | Danger zone |
@@ -85,8 +90,11 @@ Guest identity comes only from the `fingerprint_id` cookie. Ids in the request b
 | POST | `/admin/queue/play`, `/pause`, `/seek`, `/skip` | Playback control |
 | POST | `/admin/queue/clear`, `/admin/queue/clear-spotify` | Clear pending SpotiQueue songs or Spotify's own queue |
 | GET/POST/DELETE | `/admin/song-lists/*` | Playlists, imports, requests |
-| GET/POST/DELETE | `/admin/guest-allowlist` | Guest allowlist |
-| GET/PUT | `/config`, `/config/:key` | Instance configuration. `GET /config` includes `vote_bump_preview` |
+| GET/POST | `/admin/guest-whitelist` | Guest allowlist. Add with `fingerprint_id`, `guest_identity_id` or `email` |
+| DELETE | `/admin/guest-whitelist/:id` | Remove an allowlist entry |
+| GET | `/admin/guest-whitelist/requests` | Access requests by `status` |
+| POST | `/admin/guest-whitelist/requests/:id/approve`, `/admin/guest-whitelist/requests/:id/deny` | Resolve an access request |
+| GET/PUT | `/config`, `/config/:key` | Instance configuration. `GET /config` includes `vote_bump_preview`. `require_{provider}_auth` takes `off`, `required` or `supplementary` |
 | GET | `/auth/authorize`, `/auth/status` | Spotify connect through the account callback |
 | GET | `/auth/callback` | Legacy per-queue Spotify callback |
 | POST | `/auth/disconnect` | Disconnect Spotify |
