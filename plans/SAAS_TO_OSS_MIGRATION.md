@@ -98,8 +98,8 @@ Use a short subject line as usual; keep the body disclaimer on each substantive 
 
 - [x] Document target URL map (`/account`, `/<QueueID>`, `/<QueueID>/admin`, stable QueueID, conditional admin chip on guest).
 - [x] Choose DB: **Postgres** for multi-queue port (rationale above).
-- [ ] Add `COMMIT_ATTRIBUTION.md` pointer in `oss-migration/README.md` (this section).
-- [ ] Regenerate `oss-migration/checklist.html` defaults from `_generate_inventory.py` after row updates.
+- [x] Add `COMMIT_ATTRIBUTION.md` pointer in `oss-migration/README.md` (this section).
+- [x] Regenerate `oss-migration/checklist.html` defaults from `_generate_inventory.py` after row updates.
 
 ### Phase 1: Auth + multi-instance data model
 
@@ -128,10 +128,10 @@ Use a short subject line as usual; keep the body disclaimer on each substantive 
 
 ### Phase 4: Docs and cleanup
 
-- [ ] Minimal ACCESS_FLOWS/API route list for OSS topology.
-- [ ] Remove or gate legal routes on guest footer.
-- [ ] Drop Public API routes and marketing gallery from default build.
-- [ ] README/QUICKSTART for self-host path layout and donation link.
+- [x] Minimal ACCESS_FLOWS/API route list for OSS topology.
+- [x] Remove or gate legal routes on guest footer.
+- [x] Drop Public API routes and marketing gallery from default build.
+- [x] README/QUICKSTART for self-host path layout and donation link.
 
 ## Verification (ongoing)
 

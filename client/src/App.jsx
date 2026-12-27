@@ -9,6 +9,7 @@ import DonationBanner from './components/DonationBanner'
 import HostAdminChip from './components/HostAdminChip'
 import GuestLocalAuth from './components/GuestLocalAuth'
 import { useQueueTheme } from './hooks/useQueueTheme'
+import { GuestFooter } from './components/GuestFooter'
 
 const isDemoMode = import.meta.env.VITE_DEMO_MODE === 'true'
 const displayHref = `${import.meta.env.BASE_URL}display`.replace(/\/+/g, '/').replace(':/', '://')
@@ -236,22 +237,7 @@ function App() {
         <NowPlaying track={nowPlaying} />
         <QueueForm fingerprintId={fingerprintId} />
         <Queue fingerprintId={fingerprintId} />
-        <footer className="mt-8 pt-4 flex flex-col gap-2 items-start">
-          {publicConfig?.donation_footer_enabled && publicConfig?.donation_url && (
-            <a href={publicConfig.donation_url} target="_blank" rel="noopener noreferrer" className="text-xs text-muted-foreground hover:text-foreground">
-              Support this project
-            </a>
-          )}
-          <a
-            href="https://github.com/stroepwafel/spotiqueue"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground/80 transition-colors"
-          >
-            <Github className="h-3.5 w-3.5" />
-            GitHub
-          </a>
-        </footer>
+        <GuestFooter publicConfig={publicConfig} />
       </main>
     </div>
   )

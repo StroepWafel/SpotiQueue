@@ -11,6 +11,7 @@ const { instanceResolver } = require('./middleware/instanceResolver');
 const { assertHardenedSecrets, isHardenedRuntime } = require('./utils/runtime');
 const { getPublicOrigin } = require('./utils/domains');
 const logger = require('./utils/logger');
+const { isSaasOnlyPagePath } = require('./ossProductSurface');
 
 const fingerprintRouter = require('./routes/fingerprint');
 const queueRouter = require('./routes/queue');
@@ -73,6 +74,19 @@ async function bootstrap() {
   instanceApi.use('/guest', guestHostAccessRouter);
   instanceApi.use('/oauth-link-consent', oauthLinkConsentRouter);
   app.use('/:instanceSlug/api', instanceApi);
+
+  // Locked OSS exclusions: no Public API v1 or integrator surfaces (see docs/API.md).
+  app.use('/api/v1', (req, res) => {
+    res.status(404).json({ error: 'Public API v1 is not available in the OSS build' });
+  });
+
+  app.use((req, res, next) => {
+    if (req.method !== 'GET' && req.method !== 'HEAD') return next();
+    if (isSaasOnlyPagePath(req.path)) {
+      return res.status(404).type('text/plain').send('Not found');
+    }
+    next();
+  });
 
   app.get('/api/health', (req, res) => {
     res.json({ ok: true, hardened: isHardenedRuntime(), origin: getPublicOrigin() });

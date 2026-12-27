@@ -8,6 +8,20 @@ A self-hosted web application that lets guests queue Spotify tracks to your Spot
 A page demonstrating the UI can be found here:   
 https://stroepwafel.github.io/SpotiQueue/
 
+## Self-hosting (OSS default)
+
+The default entry point is **`server/index.oss.js`** (`npm start` after `npm run build`). It expects **PostgreSQL** and serves everything on one origin:
+
+| URL | App |
+|-----|-----|
+| `/account` | Host login, dashboard, settings, updates |
+| `/<QueueID>` | Guest queue for that instance |
+| `/<QueueID>/admin` | Instance admin |
+
+Queue ids are chosen at create time and stay in the URL. Optional per-queue donate links: set **`DONATION_URL`** in `.env` or **Support the project** in instance admin (see [QUICKSTART.md](QUICKSTART.md)).
+
+Route maps: [docs/ACCESS_FLOWS.md](docs/ACCESS_FLOWS.md), [docs/API.md](docs/API.md). The legacy single-queue SQLite server remains `npm run start:legacy` for historical reference only.
+
 ## Disclaimer~
 Artificial Intelligence (AI) assisted in commenting and cleaning the code and in the creation of all documentation. While I am against AIs replacing humans I think that this is a valid use of AI as a tool
 ## Features
@@ -32,8 +46,10 @@ Artificial Intelligence (AI) assisted in commenting and cleaning the code and in
 
 - **Public Web App**: Port 3000 (Guest UI, Vite dev server in development)
 - **Admin Panel**: Port 3002 in dev, 3001 in production (Protected admin interface)
-- **Backend API**: Express.js server with SQLite (better-sqlite3), public API on port 5000 in dev, 3000 in production
-- **Frontend**: React with Vite + Tailwind for both public and admin interfaces
+- **Backend API**: Express.js with **PostgreSQL** (`server/index.oss.js`); legacy SQLite server optional via `npm run start:legacy`
+- **Account app**: `/account` (Vite auth SPA)
+- **Frontend**: React with Vite + Tailwind for guest, admin, and account interfaces
+- **OSS exclusions**: No Public API v1, marketing gallery, or guest legal footer by default (see migration plan)
 
 ## Prerequisites
 

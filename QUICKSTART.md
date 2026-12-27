@@ -1,6 +1,14 @@
 # Quick Start Guide
 
-If SpotiQueue saves you a party, consider [supporting the project on GitHub Sponsors](https://github.com/sponsors/stroepwafel) (optional). Per-queue donate links are set in instance admin **Support the project** or via `DONATION_URL` in `.env`.
+If SpotiQueue saves you a party, consider [supporting the project on GitHub Sponsors](https://github.com/sponsors/stroepwafel) (optional).
+
+**OSS path layout** (single origin in production):
+
+- `/account` — host dashboard and settings
+- `/<QueueID>` — guest queue
+- `/<QueueID>/admin` — instance admin
+
+Per-queue donate links: instance admin **Support the project**, or set `DONATION_URL` in `.env` as a default when the queue has no URL configured.
 
 ## Prerequisites
 
@@ -117,6 +125,8 @@ ENCRYPTION_KEY=change-me-to-at-least-32-random-characters!!
 ALLOW_INSECURE_DEV=1
 PUBLIC_ORIGIN=http://localhost:3000
 PORT=5000
+# Optional default donate link (overridden per queue in admin)
+DONATION_URL=https://github.com/sponsors/stroepwafel
 ```
 
 `ENCRYPTION_KEY` encrypts BYOK Spotify secrets at rest. `ALLOW_INSECURE_DEV=1` allows local HTTP cookies.
