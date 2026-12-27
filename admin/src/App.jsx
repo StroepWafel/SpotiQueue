@@ -227,7 +227,7 @@ function App() {
           </a>
           <a href="/account/settings" className={footerLink}>
             <Settings className="h-4 w-4 shrink-0" aria-hidden />
-            Settings
+            System settings
           </a>
         </>
       )}

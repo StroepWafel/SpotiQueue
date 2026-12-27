@@ -58,7 +58,7 @@ When this device has an authenticated **host session** for `{slug}`, the guest h
 | Admin shell | `{origin}/{slug}/admin` |
 | Signed-out visitor | Redirects to `{origin}/account/login?admin=/{slug}/admin` and returns after sign-in |
 
-Instance admin uses the same account session as `/account`. Only the owner of `{slug}` can open it. Logging out in instance admin ends the account session. The admin header links back to `{origin}/{slug}`, and the sidebar has **Dashboard** (`{origin}/account/dashboard`) and **Settings** (`{origin}/account/settings`) links.
+Instance admin uses the same account session as `/account`. Only the owner of `{slug}` can open it. Logging out in instance admin ends the account session. The admin header links back to `{origin}/{slug}`, and the sidebar has **Dashboard** (`{origin}/account/dashboard`) and **System settings** (`{origin}/account/settings`) links.
 
 Theme and compact mode are shared by `/account`, the guest queue, display mode and instance admin.
 

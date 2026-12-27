@@ -161,7 +161,7 @@ Use a short subject line as usual; keep the body disclaimer on each substantive 
 ### Phase 8: Not-found pages and admin sidebar
 
 - [x] Unknown queue slugs show a not-found page on the guest queue, display mode, song lists and instance admin, and return HTTP 404 in production.
-- [x] The admin sidebar links to account settings as **Settings**.
+- [x] The admin sidebar links to account settings as **System settings**.
 - [x] The admin tour is removed.
 
 ## Verification (ongoing)
