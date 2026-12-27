@@ -1,6 +1,6 @@
 # SpotiQueue SaaS to OSS migration pack
 
-This folder inventories production SaaS features (`StroepWafel/SpotiQueue---productionver`) against what self-hosters need in the public OSS repo (`stroepwafel/spotiqueue`).
+This folder inventories SpotiQueue Prod SaaS features against what self-hosters need in the public OSS repo (`stroepwafel/spotiqueue`).
 
 ## Files
 
@@ -24,7 +24,6 @@ This folder inventories production SaaS features (`StroepWafel/SpotiQueue---prod
 - **Do**: ship to OSS (paying customer experience, minus operator-only surfaces).
 - **Don't**: leave SaaS-only (billing, marketing funnel, platform-admin, multi-tenant ops).
 - **Maybe**: env-gated, simplified, or optional for single-tenant self-host.
-- **New for OSS**: intentional donation/support CTAs (owner request), not billing.
 
 ## Audit sources
 
@@ -33,3 +32,11 @@ This folder inventories production SaaS features (`StroepWafel/SpotiQueue---prod
 - OSS workspace: `client/`, `admin/`, `server/` on `main`
 
 `_generate_inventory.py` can rebuild `FEATURE_INVENTORY.md`, `checklist-seed.csv`, and `checklist.html` after row edits.
+
+## Migration plan (locked decisions)
+
+Implementation plan: [`plans/SAAS_TO_OSS_MIGRATION.md`](../plans/SAAS_TO_OSS_MIGRATION.md). Owner decisions digest: [`OWNER_DECISIONS.md`](OWNER_DECISIONS.md).
+
+## Commit attribution (ports from SaaS)
+
+See [`COMMIT_ATTRIBUTION.md`](../COMMIT_ATTRIBUTION.md) and the **Commit attribution** section in [`plans/SAAS_TO_OSS_MIGRATION.md`](../plans/SAAS_TO_OSS_MIGRATION.md).

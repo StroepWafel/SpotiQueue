@@ -27,9 +27,9 @@ ROWS = [
     ("Guest queue", "Rate-limit redirect to admin", "429 shows link to admin when config enabled.", "Do", "Small UX feature.", "instance config, client App", "client", "Low"),
     ("Guest queue", "Custom rate-limit message", "Pro-gated message text on cooldown in SaaS.", "Do", "Ship enabled in OSS.", "rate_limit_custom_message_* config", "admin, client", "Low"),
     ("Guest queue", "Queue time estimates", "Guest/bigscreen ETA copy for queue length and per-song.", "Do", "Pro-gated in SaaS; enable in OSS.", "guest_show_* bigscreen_show_* config", "client", "Medium"),
-    ("Guest queue", "Guest footer legal + contact", "Terms/privacy links and mailto contact on queue.", "Maybe", "Self-hosters need policies; contact may be env-specific.", "client footer", "client", "Low"),
+    ("Guest queue", "Guest footer legal + contact", "Terms/privacy links and mailto contact on queue.", "Don't", "Self-hosters need policies; contact may be env-specific.", "client footer", "client", "Low"),
     ("Guest queue", "Mobile ad slots (free tier)", "AdSlot on guest queue for non-Pro owners when ads_enabled.", "Don't", "SaaS monetization; not for self-host OSS.", "client AdSlot", "client", "N/A"),
-    ("Guest queue", "Demo mode (/demo)", "Client-mocked queue without backend.", "Maybe", "Useful for GH pages demo; optional in self-host.", "client/src/demo/", "client", "Low"),
+    ("Guest queue", "Demo mode (/demo)", "Client-mocked queue without backend.", "Do", "Useful for GH pages demo; optional in self-host.", "client/src/demo/", "client", "Low"),
 
     # --- Guest auth ---
     ("Guest auth", "Device fingerprinting", "Cookie-based FP, cooldowns, blocks.", "Do", "In OSS today.", "server/routes/fingerprint.js", "server", "Low"),
@@ -38,8 +38,8 @@ ROWS = [
     ("Guest auth", "GitHub guest OAuth", "Pro-required option in SaaS.", "Do", "Include in OSS without plan gate.", "server guest github, lib/guestAuthModes", "server, client", "Medium"),
     ("Guest auth", "Discord guest OAuth", "Pro-required option in SaaS.", "Do", "Include in OSS without plan gate.", "server guest discord", "server, client", "Medium"),
     ("Guest auth", "Platform session autofill", "Logged-in host OAuth links pre-fill guest identity.", "Maybe", "Single-user OSS may skip; multi-user dash may keep.", "guest bridge in ACCESS_FLOWS §8", "auth, client", "Medium"),
-    ("Guest auth", "OAuth link consent", "/oauth/link-consent after guest OAuth while signed in.", "Maybe", "Only if platform accounts exist in OSS fork.", "auth /oauth/link-consent", "auth, client", "Medium"),
-    ("Guest auth", "Hosted guest-auth handoff page", "Public API integrator guest sign-in at /{slug}/guest-auth.", "Maybe", "Only if Public API ships in OSS.", "client GuestAuthHandoffPage, guest-auth routes", "client, server", "High"),
+    ("Guest auth", "OAuth link consent", "/oauth/link-consent after guest OAuth while signed in.", "Do", "Only if platform accounts exist in OSS fork.", "auth /oauth/link-consent", "auth, client", "Medium"),
+    ("Guest auth", "Hosted guest-auth handoff page", "Public API integrator guest sign-in at /{slug}/guest-auth.", "Don't", "Only if Public API ships in OSS.", "client GuestAuthHandoffPage, guest-auth routes", "client, server", "High"),
 
     # --- Instance admin ---
     ("Instance admin", "Admin shell + tab navigation", "Owner UI at /{slug}/admin with ?p= tabs.", "Do", "OSS uses separate port + password; SaaS uses platform session.", "admin/src/AdminRoot.jsx", "admin", "High (auth model)"),
@@ -53,29 +53,29 @@ ROWS = [
     ("Instance admin", "Song lists (whitelist/blacklist/requests)", "Playlist import, auto_push, guest requests.", "Do", "Major SaaS surface; absent OSS.", "admin SongLists, song_playlists tables", "admin, server", "High"),
     ("Instance admin", "Queue theming", "Built-in SpotiQueue themes + custom palettes light/dark.", "Do", "Pro-gated in SaaS; core brand experience.", "admin ?p=theme, lib/queueTheme", "admin, client", "High"),
     ("Instance admin", "Configuration panel", "All instance toggles: queue, voting, aura, limits, guest auth modes, song lists visibility.", "Do", "OSS Configuration.jsx subset.", "Configuration.jsx, server/config", "admin, server", "Medium"),
-    ("Instance admin", "Identity + vanity URL", "Display name and Pro vanity alias via dashboard API.", "Maybe", "OSS: single instance; vanity optional.", "PATCH /api/platform/instances", "auth, admin", "Medium"),
+    ("Instance admin", "Identity + vanity URL", "Display name and Pro vanity alias via dashboard API.", "Do", "OSS: single instance; vanity optional.", "PATCH /api/platform/instances", "auth, admin", "Medium"),
     ("Instance admin", "Statistics dashboard", "Basic + advanced analytics charts.", "Do", "OSS has Stats; SaaS splits Free/Pro depth.", "Stats.jsx, /api/admin/stats", "admin", "Medium"),
-    ("Instance admin", "Danger zone / delete queue", "Reset data, delete instance.", "Maybe", "OSS reset-all-data; delete instance is SaaS multi-tenant.", "admin danger, platform instances API", "admin, server", "Medium"),
+    ("Instance admin", "Danger zone / delete queue", "Reset data, delete instance.", "Do", "OSS reset-all-data; delete instance is SaaS multi-tenant.", "admin danger, platform instances API", "admin, server", "Medium"),
     ("Instance admin", "Admin product tour", "Locked walkthrough on first admin open.", "Do", "SaaS tours; valuable for OSS onboarding.", "lib/productTour, admin", "admin", "Medium"),
-    ("Instance admin", "Legacy admin password login", "Local password + TOTP session (OSS style).", "Maybe", "May remain for single-tenant; SaaS uses platform session.", "server admin login (OSS)", "admin, server", "Low"),
+    ("Instance admin", "Legacy admin password login", "Local password + TOTP session (OSS style).", "Do", "May remain for single-tenant; SaaS uses platform session.", "server admin login (OSS)", "admin, server", "Low"),
 
     # --- Auth & account (host) ---
-    ("Host account", "Email signup + verification", "Create account, verify email before dashboard.", "Maybe", "OSS may use single admin password instead.", "auth /signup, platform-auth", "auth, server", "High"),
-    ("Host account", "Email login + remember me", "Password login with rate limits.", "Maybe", "Optional if dash SPA omitted.", "auth /login", "auth", "Medium"),
-    ("Host account", "Google platform login/signup", "OAuth for host accounts.", "Maybe", "Optional for self-host.", "platform google OAuth", "auth, server", "Medium"),
-    ("Host account", "GitHub platform login/signup", "OAuth via apex guest callback multiplex.", "Maybe", "Optional for self-host.", "platform github OAuth", "auth, server", "Medium"),
-    ("Host account", "TOTP 2FA (account)", "Authenticator enroll, backup codes.", "Maybe", "Good for exposed dash hosts.", "auth security panel", "auth, server", "Medium"),
-    ("Host account", "WebAuthn security keys", "Passkey login after TOTP.", "Maybe", "Optional hardening.", "auth webauthn routes", "auth, server", "Medium"),
-    ("Host account", "Password reset / change", "Forgot flow + in-account change.", "Maybe", "With email SMTP configured.", "auth forgot/reset", "auth, server", "Medium"),
-    ("Host account", "Dashboard (multi-queue)", "List/create/rename/delete instances.", "Maybe", "OSS typically one queue; could simplify.", "auth /dashboard", "auth", "High"),
-    ("Host account", "Create queue wizard", "/queues/new with BYOK check and Spotify authorize.", "Maybe", "Merge into first-run for single-tenant.", "auth queues/new", "auth", "Medium"),
-    ("Host account", "Account hub overview", "Plan info, DSAR download link, tour retake.", "Maybe", "Strip billing/plan; keep export optional.", "auth /account?p=overview", "auth", "Medium"),
+    ("Host account", "Email signup + verification", "Create account, verify email before dashboard.", "Don't", "OSS may use single admin password instead.", "auth /signup, platform-auth", "auth, server", "High"),
+    ("Host account", "Email login + remember me", "Password login with rate limits.", "Do", "Optional if dash SPA omitted.", "auth /login", "auth", "Medium"),
+    ("Host account", "Google platform login/signup", "OAuth for host accounts.", "Do", "Optional for self-host.", "platform google OAuth", "auth, server", "Medium"),
+    ("Host account", "GitHub platform login/signup", "OAuth via apex guest callback multiplex.", "Do", "Optional for self-host.", "platform github OAuth", "auth, server", "Medium"),
+    ("Host account", "TOTP 2FA (account)", "Authenticator enroll, backup codes.", "Do", "Good for exposed dash hosts.", "auth security panel", "auth, server", "Medium"),
+    ("Host account", "WebAuthn security keys", "Passkey login after TOTP.", "Do", "Optional hardening.", "auth webauthn routes", "auth, server", "Medium"),
+    ("Host account", "Password reset / change", "Forgot flow + in-account change.", "Do", "With email SMTP configured.", "auth forgot/reset", "auth, server", "Medium"),
+    ("Host account", "Dashboard (multi-queue)", "List/create/rename/delete instances.", "Do", "OSS typically one queue; could simplify.", "auth /dashboard", "auth", "High"),
+    ("Host account", "Create queue wizard", "/queues/new with BYOK check and Spotify authorize.", "Do", "Merge into first-run for single-tenant.", "auth queues/new", "auth", "Medium"),
+    ("Host account", "Account hub overview", "Plan info, DSAR download link, tour retake.", "Don't", "Strip billing/plan; keep export optional.", "auth /account?p=overview", "auth", "Medium"),
     ("Host account", "Account Spotify BYOK", "Save encrypted Client ID/Secret per account.", "Do", "SaaS model; OSS uses .env today.", "account spotify credentials", "auth, server", "Medium"),
     ("Host account", "Linked services", "Link Google/GitHub/Discord for guest autofill.", "Maybe", "If platform accounts kept.", "account linked-services", "auth", "Medium"),
-    ("Host account", "Session management", "List/revoke sessions.", "Maybe", "If dash auth retained.", "account sessions", "auth, server", "Low"),
-    ("Host account", "Account deletion", "Email-confirmed delete with TOTP.", "Maybe", "Less critical for self-host single user.", "account delete", "auth, server", "Low"),
+    ("Host account", "Session management", "List/revoke sessions.", "Do", "If dash auth retained.", "account sessions", "auth, server", "Low"),
+    ("Host account", "Account deletion", "Email-confirmed delete with TOTP.", "Don't", "Less critical for self-host single user.", "account delete", "auth, server", "Low"),
     ("Host account", "Account product tour", "Dashboard walkthrough.", "Do", "If dash SPA ships in OSS.", "account tour status", "auth", "Medium"),
-    ("Host account", "Release notes (account)", "Read notes; Pro webhook notify.", "Maybe", "Webhook SaaS-specific; reading notes optional.", "auth /release-notes", "auth, server", "Low"),
+    ("Host account", "Release notes (account)", "Read notes; Pro webhook notify.", "Do", "Webhook SaaS-specific; reading notes optional.", "auth /release-notes", "auth, server", "Low"),
     ("Host account", "Feedback form", "POST /api/feedback to operator.", "Don't", "Sends to SpotiQueue ops; self-hosters use own channels.", "auth dashboard footer", "auth, server", "N/A"),
     ("Host account", "Signup/signup waitlist gates", "Invite-only beta, closed signups.", "Don't", "Platform operator control.", "signupGate.js, signup-waitlist", "server", "N/A"),
 
@@ -90,10 +90,10 @@ ROWS = [
     ("Billing & plans", "Priority support threads", "Account billing tab support chat.", "Don't", "Operator-to-customer SaaS support.", "pro-support routes", "auth, server", "N/A"),
 
     # --- Public API ---
-    ("Public API", "REST v1 guest-equivalent API", "Bearer API keys, /api/v1/{slug}/*.", "Maybe", "Product feature for integrators; heavy scope.", "server/routes/public-api-v1.js", "server", "High"),
-    ("Public API", "API key management UI", "Developer tab: keys, permissions matrix.", "Maybe", "Depends on Public API in OSS.", "auth developer-api panel", "auth", "High"),
-    ("Public API", "Hosted guest-auth for integrators", "start/exchange handoff codes.", "Maybe", "Coupled to Public API.", "guest-auth public-api routes", "server, client", "High"),
-    ("Public API", "Integrator docs site", "/docs/public-api/v1 static reference.", "Maybe", "Ship if API ships.", "client PublicApiDocsPage, docs/public-api", "client, docs", "Medium"),
+    ("Public API", "REST v1 guest-equivalent API", "Bearer API keys, /api/v1/{slug}/*.", "Don't", "Product feature for integrators; heavy scope.", "server/routes/public-api-v1.js", "server", "High"),
+    ("Public API", "API key management UI", "Developer tab: keys, permissions matrix.", "Don't", "Depends on Public API in OSS.", "auth developer-api panel", "auth", "High"),
+    ("Public API", "Hosted guest-auth for integrators", "start/exchange handoff codes.", "Don't", "Coupled to Public API.", "guest-auth public-api routes", "server, client", "High"),
+    ("Public API", "Integrator docs site", "/docs/public-api/v1 static reference.", "Don't", "Ship if API ships.", "client PublicApiDocsPage, docs/public-api", "client, docs", "Medium"),
 
     # --- Spotify & server ---
     ("Spotify integration", "Search, add to queue, now playing", "Spotify Web API with refresh tokens.", "Do", "Core; in OSS.", "server/utils/spotify.js, routes/queue.js", "server", "Low"),
@@ -106,16 +106,16 @@ ROWS = [
     ("Spotify integration", "Shared platform Spotify credentials", "Operator-provided fallback creds + rate limits.", "Don't", "SaaS operator convenience.", "platform settings spotify", "server", "N/A"),
 
     # --- Legal ---
-    ("Legal & policies", "Terms of Service page", "Host-facing legal at /terms.", "Do", "Adapt for self-host; source in legal-files-policies.", "legal-files-policies, client /terms", "client", "Low (copy edit)"),
-    ("Legal & policies", "Privacy policy page", "/privacy.", "Do", "Self-hosters must publish.", "legal-files-policies", "client", "Low"),
-    ("Legal & policies", "Data retention policy", "/data-retention.", "Do", "Self-host disclosure.", "legal-files-policies", "client", "Low"),
-    ("Legal & policies", "Hosting provider policy", "/hosting-policy for self-hosters.", "Do", "Explains host responsibilities.", "legal-files-policies", "client", "Low"),
+    ("Legal & policies", "Terms of Service page", "Host-facing legal at /terms.", "Don't", "Adapt for self-host; source in legal-files-policies.", "legal-files-policies, client /terms", "client", "Low (copy edit)"),
+    ("Legal & policies", "Privacy policy page", "/privacy.", "Don't", "Self-hosters must publish.", "legal-files-policies", "client", "Low"),
+    ("Legal & policies", "Data retention policy", "/data-retention.", "Don't", "Self-host disclosure.", "legal-files-policies", "client", "Low"),
+    ("Legal & policies", "Hosting provider policy", "/hosting-policy for self-hosters.", "Don't", "Explains host responsibilities.", "legal-files-policies", "client", "Low"),
     ("Legal & policies", "Policy change blast email", "Platform-admin batch notify all users.", "Don't", "SaaS operator broadcast.", "platform-admin policy-notify", "platform-admin", "N/A"),
 
     # --- Marketing ---
     ("Marketing site", "Landing + core marketing SPA", "Routes: /, /what-is, /use-cases, /gallery, /compare.", "Don't", "Promotes spotiqueue.com SaaS.", "client/src/marketing/", "client", "N/A"),
     ("Marketing site", "Long-form SEO articles", "Static HTML guides under /how-it-works, /faq, etc.", "Don't", "SaaS acquisition; OSS uses README/docs.", "marketing-pages/", "client", "N/A"),
-    ("Marketing site", "Gallery from CDN index", "Screenshot gallery for marketing.", "Maybe", "Could become docs only.", "client/public/gallery/", "client", "Low"),
+    ("Marketing site", "Gallery from CDN index", "Screenshot gallery for marketing.", "Don't", "Could become docs only.", "client/public/gallery/", "client", "Low"),
     ("Marketing site", "Landing queue count stat", "Hydrated public-config queue count.", "Don't", "SaaS social proof.", "landingQueueStats.js", "server", "N/A"),
     ("Marketing site", "Service shutdown notice", "Global banner when service winding down.", "Don't", "SaaS operator.", "serviceShutdown", "server, client", "N/A"),
 
@@ -128,17 +128,17 @@ ROWS = [
     ("Platform admin", "Release notes publisher", "Publish account release notes + webhooks.", "Don't", "SaaS comms; OSS uses CHANGELOG.", "platform-admin /release-notes", "platform-admin", "N/A"),
     ("Platform admin", "Product settings", "pricing_enabled, paywall, ads, founding trial.", "Don't", "SaaS product ops.", "settings/product", "platform-admin", "N/A"),
     ("Platform admin", "Signup allowlist + invites", "Beta access control.", "Don't", "SaaS gating.", "settings/access", "platform-admin", "N/A"),
-    ("Platform admin", "SMTP / OAuth platform settings UI", "Configure platform email and OAuth apps.", "Maybe", "Self-host uses env files instead.", "settings/email, settings/oauth", "platform-admin", "Medium"),
+    ("Platform admin", "SMTP / OAuth platform settings UI", "Configure platform email and OAuth apps.", "Do", "Self-host uses env files instead.", "settings/email, settings/oauth", "platform-admin", "Medium"),
     ("Platform admin", "Device-trusted admin login", "Email code for new platform-admin devices.", "Don't", "Operator security model.", "platform-admin login chain", "platform-admin", "N/A"),
 
     # --- Infrastructure ---
     ("Infrastructure", "Multi-tenant Postgres + migrations", "users, instances, instance_config, etc.", "Maybe", "OSS today: SQLite single-tenant; migration is major.", "server/db/migrations/", "server", "Very high"),
     ("Infrastructure", "Host-based routing (apex/dash/admin)", "Hardened runtime host types.", "Maybe", "OSS: simple ports or single host.", "server/utils/domains.js", "server", "High"),
     ("Infrastructure", "Instance slug resolver", "/:{slug}/api middleware.", "Maybe", "OSS can use fixed path or single slug.", "instanceResolver", "server", "High"),
-    ("Infrastructure", "Vanity alias redirects", "302 from pretty slug to permanent slug.", "Maybe", "Nice-to-have self-host.", "instance_aliases", "server", "Medium"),
-    ("Infrastructure", "GET /api/status dependency probes", "Uptime monitor endpoint with billing/email probes.", "Maybe", "Useful for self-host monitoring; strip billing.", "server status route", "server", "Low"),
-    ("Infrastructure", "Maintenance mode", "Global maintenance flag.", "Maybe", "Optional env for self-host.", "maintenance.js", "server", "Low"),
-    ("Infrastructure", "Transactional email (SMTP)", "Verify, reset, delete emails.", "Maybe", "Only if dash accounts enabled.", "server/utils/email.js", "server", "Medium"),
+    ("Infrastructure", "Vanity alias redirects", "302 from pretty slug to permanent slug.", "Don't", "Nice-to-have self-host.", "instance_aliases", "server", "Medium"),
+    ("Infrastructure", "GET /api/status dependency probes", "Uptime monitor endpoint with billing/email probes.", "Do", "Useful for self-host monitoring; strip billing.", "server status route", "server", "Low"),
+    ("Infrastructure", "Maintenance mode", "Global maintenance flag.", "Do", "Optional env for self-host.", "maintenance.js", "server", "Low"),
+    ("Infrastructure", "Transactional email (SMTP)", "Verify, reset, delete emails.", "Don't", "Only if dash accounts enabled.", "server/utils/email.js", "server", "Medium"),
     ("Infrastructure", "Env variables admin UI", "Edit .env from admin (OSS has EnvVariables).", "Do", "Present in OSS admin.", "admin EnvVariables", "admin", "Low"),
     ("Infrastructure", "Docker / compose / deploy docs", "Container and PM2 deployment.", "Do", "In OSS repo.", "Dockerfile, DEPLOYMENT.md", "docs", "Low"),
     ("Infrastructure", "Cloudflare tunnel guide", "Expose without port forward.", "Do", "OSS doc CLOUDFLARE_TUNNEL.md.", "CLOUDFLARE_TUNNEL.md", "docs", "Low"),
@@ -152,14 +152,18 @@ ROWS = [
 
     # --- Theming & UX chrome ---
     ("Theming & UX", "SpotiQueue default theme + built-ins", "Sunset, Ocean, Berry palettes.", "Do", "Brand experience for self-hosters.", "lib/queueTheme, admin theme tab", "admin, client", "Medium"),
-    ("Theming & UX", "Account-synced light/dark/compact", "Theme stored on user row, shared across dash/admin/guest.", "Maybe", "OSS: local theme toggle only today.", "PUT /api/platform/theme, compact-mode", "auth, client", "Medium"),
+    ("Theming & UX", "Account-synced light/dark/compact", "Theme stored on user row, shared across dash/admin/guest.", "Do", "OSS: local theme toggle only today.", "PUT /api/platform/theme, compact-mode", "auth, client", "Medium"),
     ("Theming & UX", "Immersive aura mode", "Album-color bigscreen/guest accents.", "Do", "Pro-gated in SaaS.", "aura_enabled, useAuraColor", "client", "Low"),
     ("Theming & UX", "Lyrics delay offset", "Configurable sync nudge.", "Do", "Instance config lyrics_delay_seconds.", "config, Display", "client", "Low"),
 
     # --- Docs & operator ---
     ("Documentation", "ACCESS_FLOWS + API reference", "Internal route maps for SaaS.", "Maybe", "Adapt for OSS topology; valuable for contributors.", "docs/ACCESS_FLOWS.md, docs/API.md", "docs", "Medium (rewrite)"),
     ("Documentation", "OAUTH redirect matrix doc", "BYO callback URLs.", "Do", "Self-hosters need exact URIs.", "docs/OAUTH.md", "docs", "Low"),
-    ("Documentation", "ARCHITECTURE.md multi-app layout", "Four SPAs + server.", "Maybe", "OSS may document two SPAs only.", "docs/ARCHITECTURE.md", "docs", "Low"),
+    ("Documentation", "ARCHITECTURE.md multi-app layout", "Four SPAs + server.", "Don't", "OSS may document two SPAs only.", "docs/ARCHITECTURE.md", "docs", "Low"),
+
+    # --- Owner ideas (decide via checklist export) ---
+    ("OSS enhancements (owner ideas)", "WebSockets for live guest/admin UI", "Push queue, votes, and now-playing snapshots instead of client HTTP polling.", "Maybe", "Worth it long term but a separate chunk from SaaS parity: WS hub on Node, per-room subscribe, reconnect, and fallback polling. Server still needs Spotify reads on a timer (no Spotify push for queue state). Touches guest, display, admin live views.", "client/src/lib/pollIntervals.js, GuestQueueContext.jsx, server/index.js", "client, admin, server", "High"),
+    ("OSS enhancements (owner ideas)", "Multiple queue instances on one self-host", "More than one room/slug on a single deploy without SaaS billing (SaaS dashboard multi-queue experience).", "Maybe", "Owner flagged for discussion in checklist export. Overlaps Postgres multi-tenant + auth dash rows; bigger than polling swap.", "auth /dashboard, instances table, instanceResolver, server/db", "auth, server, admin", "Very high"),
 ]
 
 def esc(s):
@@ -175,7 +179,7 @@ def write_markdown():
     lines = [
         "# SpotiQueue SaaS to OSS feature inventory",
         "",
-        "Source audit: production repo `StroepWafel/SpotiQueue---productionver` (private) via `docs/ACCESS_FLOWS.md`, `docs/API.md`, `PRODUCT.md`, and this workspace OSS tree (`client/`, `admin/`, `server/`).",
+        "Source audit: SpotiQueue Prod (private SaaS codebase) via `docs/ACCESS_FLOWS.md`, `docs/API.md`, `PRODUCT.md`, and this workspace OSS tree (`client/`, `admin/`, `server/`).",
         "",
         "Legend: **Complexity** is migration effort into the public OSS repo (Low / Medium / High / Very high), not calendar time.",
         "",
@@ -634,7 +638,7 @@ def write_html():
 def write_readme():
     text = """# SpotiQueue SaaS to OSS migration pack
 
-This folder inventories production SaaS features (`StroepWafel/SpotiQueue---productionver`) against what self-hosters need in the public OSS repo (`stroepwafel/spotiqueue`).
+This folder inventories SpotiQueue Prod SaaS features against what self-hosters need in the public OSS repo (`stroepwafel/spotiqueue`).
 
 ## Files
 
@@ -667,6 +671,18 @@ This folder inventories production SaaS features (`StroepWafel/SpotiQueue---prod
 - OSS workspace: `client/`, `admin/`, `server/` on `main`
 
 `_generate_inventory.py` can rebuild `FEATURE_INVENTORY.md`, `checklist-seed.csv`, and `checklist.html` after row edits.
+
+## Migration plan (locked decisions)
+
+Implementation plan: [`plans/SAAS_TO_OSS_MIGRATION.md`](../plans/SAAS_TO_OSS_MIGRATION.md). Owner decisions digest: [`OWNER_DECISIONS.md`](OWNER_DECISIONS.md).
+
+## Commit attribution (ports from SaaS)
+
+When committing ported SaaS functionality into OSS, include in the **commit message body** (three lines):
+
+Ported with AI assistance from Production SpotiQueue into this OSS tree.
+AI was used to adapt features here from the human code faster than a full manual port.
+This was done as a majority of the SaaS code was incompatible with the OSS code, since the program underwent a major rewrite
 """
     (OUT / "README.md").write_text(text, encoding="utf-8")
 
