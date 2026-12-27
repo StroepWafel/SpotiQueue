@@ -14,7 +14,7 @@ export default function DonationNudge() {
   if (hidden) return null;
 
   return (
-    <motionBar className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-muted/40 px-4 py-2 text-sm text-foreground">
+    <MotionBar className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-muted/40 px-4 py-2 text-sm text-foreground">
       <p className="min-w-0">
         SpotiQueue is open source.{' '}
         <a href={SPONSOR_URL} target="_blank" rel="noopener noreferrer" className="font-medium underline">
@@ -31,10 +31,10 @@ export default function DonationNudge() {
       >
         Dismiss
       </button>
-    </motionBar>
+    </MotionBar>
   );
 }
 
-function motionBar({ className, children }) {
+function MotionBar({ className, children }) {
   return <div className={className}>{children}</div>;
 }

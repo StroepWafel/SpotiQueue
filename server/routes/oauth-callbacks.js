@@ -12,7 +12,7 @@ function callback(provider) {
     try {
       const oauth = await consumeOAuthState(req, res, provider);
       if (!oauth) {
-        logger.warn('oauth_state_invalid', { ...logger.requestFields(req), provider });
+        logger.warn('oauth_state_invalid', { provider, ip: req.ip });
         return res.status(403).type('text/plain').send('This sign-in link is invalid or has expired. Go back and try again.');
       }
       if (oauth.flow === 'account') return await completeAccountOAuth(req, res, oauth);
@@ -21,7 +21,7 @@ function callback(provider) {
       if (!instance) return res.status(404).type('text/plain').send('Queue not found.');
       return await completeGuestOAuth(req, res, oauth, instance);
     } catch (error) {
-      logger.error('oauth_callback_failed', { ...logger.requestFields(req), ...logger.errorFields(error), provider });
+      logger.error('oauth_callback_failed', { ...logger.errorFields(error), provider });
       if (!res.headersSent) res.status(500).type('text/plain').send('Could not finish signing in. Go back and try again.');
     }
   };

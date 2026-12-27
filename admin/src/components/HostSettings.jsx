@@ -109,7 +109,7 @@ export default function HostSettings() {
     value: draft[key] ?? '',
     'aria-invalid': !!fieldError(key),
     'aria-describedby': `${key}-note`,
-    className: fieldError(key) ? 'border-red-500' : undefined,
+    className: fieldError(key) ? 'admin-shake border-red-500' : undefined,
     onChange: (e) => {
       const value = e.target.value
       setDraft((prev) => ({ ...prev, [key]: value }))
@@ -155,7 +155,7 @@ export default function HostSettings() {
               help={`Leave empty to build it from the public origin. SpotiQueue currently uses ${data.spotifyRedirectUri}`}
               error={fieldError('spotify_account_redirect_uri')}
             >
-              <Input type="url" spellCheck={false} autoComplete="off" placeholder={data.spotifyRedirectUri} {...bind('spotify_account_redirect_uri')} />
+              <Input type="url" spellCheck={false} autoComplete="off" {...bind('spotify_account_redirect_uri')} />
             </Field>
             <div className="flex flex-wrap items-center gap-3">
               <Button type="submit" disabled={!dirty || saving} className="h-11 sm:h-9">{saving ? 'Saving…' : 'Save host settings'}</Button>

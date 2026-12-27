@@ -1,7 +1,5 @@
 import { useState, useEffect, useRef } from 'react'
 import { Music, Pause } from 'lucide-react'
-import { useSpotifyUnavailable } from '@/hooks/useSpotifyAvailability'
-import SpotifyUnavailable from './SpotifyUnavailable'
 
 function formatDuration(ms) {
   if (!ms || !Number.isFinite(ms)) return '0:00'
@@ -9,7 +7,6 @@ function formatDuration(ms) {
 }
 
 function NowPlaying({ track }) {
-  const unavailable = useSpotifyUnavailable()
   const [progress, setProgress] = useState(0)
   const lastReceivedRef = useRef(null)
   const trackRef = useRef(null)
@@ -39,8 +36,6 @@ function NowPlaying({ track }) {
   const elapsedMs = track && lastReceivedRef.current
     ? Math.min((track.progress_ms ?? 0) + (Date.now() - lastReceivedRef.current), track.duration_ms ?? 0)
     : 0
-
-  if (unavailable) return <SpotifyUnavailable spotify={unavailable} />
 
   if (!track) {
     return (

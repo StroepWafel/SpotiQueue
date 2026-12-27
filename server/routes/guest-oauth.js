@@ -94,7 +94,7 @@ async function completeGuestOAuth(req, res, oauth, instance) {
 
     return res.redirect(`${returnTo}?${provider}_auth=success`);
   } catch (error) {
-    logger.error(`guest_${provider}_oauth_failed`, { ...logger.requestFields(req), ...logger.errorFields(error) });
+    logger.error(`guest_${provider}_oauth_failed`, { instanceId: instance.id, ...logger.errorFields(error) });
     if (!res.headersSent) return fail('auth_failed');
   }
 }

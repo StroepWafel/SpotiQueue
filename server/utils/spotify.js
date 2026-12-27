@@ -155,6 +155,20 @@ async function getSpotifySetupState(instance) {
   return 'ready';
 }
 
+/** Spotify can answer invalid_grant when the app credentials themselves are wrong. */
+async function clientCredentialsRejected(clientId, clientSecret) {
+  try {
+    await axios.post(
+      'https://accounts.spotify.com/api/token',
+      new URLSearchParams({ grant_type: 'client_credentials', client_id: clientId, client_secret: clientSecret }),
+      { headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, timeout: 10000 }
+    );
+    return false;
+  } catch (error) {
+    return error.response?.data?.error === 'invalid_client';
+  }
+}
+
 async function getAccessToken(instance) {
   const instanceId = instance.id;
   const now = Math.floor(Date.now() / 1000);
@@ -236,7 +250,7 @@ async function getAccessToken(instance) {
     const errorData = error.response?.data;
     const status = error.response?.status;
     let failureError = null;
-    if (errorData?.error === 'invalid_grant') {
+    if (errorData?.error === 'invalid_grant' && !(await clientCredentialsRejected(clientId, clientSecret))) {
       failureError = spotifyAuthError('spotify_reconnect_required', 'Invalid Spotify refresh token for this instance');
     } else if (errorData?.error === 'invalid_client' || status === 400 || status === 401 || status === 403) {
       failureError = spotifyAuthError('spotify_invalid_credentials', 'Invalid Spotify credentials for this instance');
@@ -626,6 +640,7 @@ async function getNowPlaying(instance) {
       notePlayerRateLimit(clientId, error, instanceId);
       return readCache(nowPlayingCache, instanceId, NOW_PLAYING_CACHE_TTL_MS, { allowStale: true }) ?? null;
     }
+    if (error.spotifyUnavailable) return null;
     logPlayerWarn(instanceId, 'spotify_now_playing_error', summarizeSpotifyError(error));
     return readCache(nowPlayingCache, instanceId, NOW_PLAYING_CACHE_TTL_MS, { allowStale: true }) ?? null;
   }
@@ -877,8 +892,9 @@ async function getQueue(instance) {
       if (cached) return cached;
       return { currently_playing: null, queue: [] };
     }
+    if (error.spotifyUnavailable) throw error;
     logPlayerWarn(instanceId, 'spotify_queue_error', summarizeSpotifyError(error));
-    if (error.spotifyUnavailable || !error.isAxiosError) throw error;
+    if (!error.isAxiosError) throw error;
     const status = error.response?.status;
     if (status === 401 || status === 403) {
       throw spotifyAuthError('spotify_reconnect_required', 'Spotify rejected this connection. Reconnect Spotify.');

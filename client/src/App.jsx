@@ -4,6 +4,7 @@ import { ThemeToggle } from './components/theme-toggle'
 import NowPlaying from './components/NowPlaying'
 import QueueForm from './components/QueueForm'
 import Queue from './components/Queue'
+import SpotifyUnavailable from './components/SpotifyUnavailable'
 import { Github, Tv, ListMusic } from 'lucide-react'
 import HostAdminChip from './components/HostAdminChip'
 import GuestLocalAuth from './components/GuestLocalAuth'
@@ -16,6 +17,7 @@ const displayHref = `${import.meta.env.BASE_URL}display`.replace(/\/+/g, '/').re
 function App() {
   const [fingerprintId, setFingerprintId] = useState(null)
   const [nowPlaying, setNowPlaying] = useState(null)
+  const [spotifyUnavailable, setSpotifyUnavailable] = useState(null)
   const [loading, setLoading] = useState(true)
   const [requiresUsername, setRequiresUsername] = useState(false)
   const [requiresAuth, setRequiresAuth] = useState(false)
@@ -232,9 +234,9 @@ function App() {
       </header>
       <main className="container max-w-2xl mx-auto px-4 pb-4 flex-1 w-full">
         <h1 className="text-xl sm:text-2xl font-bold mb-4 sm:mb-6">Queue a Song</h1>
-        <NowPlaying track={nowPlaying} />
-        <QueueForm fingerprintId={fingerprintId} />
-        <Queue fingerprintId={fingerprintId} />
+        {spotifyUnavailable ? <SpotifyUnavailable spotify={spotifyUnavailable} /> : <NowPlaying track={nowPlaying} />}
+        <QueueForm fingerprintId={fingerprintId} unavailable={!!spotifyUnavailable} />
+        <Queue fingerprintId={fingerprintId} onSpotifyChange={setSpotifyUnavailable} />
       </main>
       <GuestFooter publicConfig={publicConfig} className="container max-w-2xl mx-auto px-4 pb-[max(1rem,env(safe-area-inset-bottom))]" />
     </div>
