@@ -1,0 +1,210 @@
+const express = require('express');
+const cors = require('cors');
+const cookieParser = require('cookie-parser');
+const path = require('path');
+
+const { initDatabase } = require('./db');
+const { createSessionMiddleware } = require('./sessionMiddleware');
+const { instanceResolver } = require('./middleware/instanceResolver');
+const { assertHardenedSecrets, isHardenedRuntime } = require('./utils/runtime');
+const { getPublicOrigin, RESERVED_SLUGS } = require('./utils/domains');
+const logger = require('./utils/logger');
+const { isSaasOnlyPagePath } = require('./ossProductSurface');
+
+const fingerprintRouter = require('./routes/fingerprint');
+const queueRouter = require('./routes/queue');
+const { processExpiredPendingQueues } = require('./routes/queue');
+const nowPlayingRouter = require('./routes/nowPlaying');
+const adminRouter = require('./routes/admin');
+const configRouter = require('./routes/config');
+const authRouter = require('./routes/auth');
+const githubAuthRouter = require('./routes/github-auth');
+const googleAuthRouter = require('./routes/google-auth');
+const prequeueRouter = require('./routes/prequeue');
+const platformAuthRouter = require('./routes/platform-auth');
+const platformInstancesRouter = require('./routes/platform-instances');
+const accountRouter = require('./routes/account');
+const statusRouter = require('./routes/status');
+const songListsRouter = require('./routes/song-lists');
+const guestLocalAuthRouter = require('./routes/guest-local-auth');
+const guestHostAccessRouter = require('./routes/guest-host-access');
+const oauthLinkConsentRouter = require('./routes/oauth-link-consent');
+const ossReleasesRouter = require('./routes/oss-releases');
+
+assertHardenedSecrets();
+
+/**
+ * @param {{ unifiedDev?: boolean }} [options]
+ * @returns {Promise<import('express').Express>}
+ */
+async function createOssApp(options = {}) {
+  const unifiedDev = !!options.unifiedDev;
+  await initDatabase();
+
+  const app = express();
+  app.set('trust proxy', 1);
+
+  const sessionMiddleware = createSessionMiddleware();
+
+  app.use(cors({ origin: getPublicOrigin(), credentials: true }));
+  app.post(
+    '/api/platform/releases/github-webhook',
+    express.raw({ type: 'application/json' }),
+    ossReleasesRouter.handleGithubWebhook
+  );
+  app.use(express.json());
+  app.use(cookieParser());
+  app.use(sessionMiddleware);
+
+  app.use('/api', statusRouter);
+  app.use('/api/platform', platformAuthRouter);
+  app.use('/api/platform/releases', ossReleasesRouter);
+  app.use('/api/platform/instances', platformInstancesRouter);
+  app.use('/api/platform/account', accountRouter);
+
+  const instanceApi = express.Router({ mergeParams: true });
+  instanceApi.use(instanceResolver);
+  instanceApi.use('/fingerprint', fingerprintRouter);
+  instanceApi.use('/queue', queueRouter);
+  instanceApi.use('/now-playing', nowPlayingRouter);
+  instanceApi.use('/admin', adminRouter);
+  instanceApi.use('/config', configRouter);
+  instanceApi.use('/auth', authRouter);
+  instanceApi.use('/github', githubAuthRouter);
+  instanceApi.use('/google', googleAuthRouter);
+  instanceApi.use('/prequeue', prequeueRouter);
+  instanceApi.use('/song-lists', songListsRouter);
+  instanceApi.use('/guest-local-auth', guestLocalAuthRouter);
+  instanceApi.use('/guest', guestHostAccessRouter);
+  instanceApi.use('/oauth-link-consent', oauthLinkConsentRouter);
+  app.use('/:instanceSlug/api', instanceApi);
+
+  app.use('/api/v1', (req, res) => {
+    res.status(404).json({ error: 'Public API v1 is not available in the OSS build' });
+  });
+
+  app.use((req, res, next) => {
+    if (req.method !== 'GET' && req.method !== 'HEAD') return next();
+    if (isSaasOnlyPagePath(req.path)) {
+      return res.status(404).type('text/plain').send('Not found');
+    }
+    next();
+  });
+
+  app.get('/api/health', (req, res) => {
+    res.json({ ok: true, hardened: isHardenedRuntime(), origin: getPublicOrigin() });
+  });
+
+  if (process.env.NODE_ENV !== 'production' && !unifiedDev) {
+    const port = parseInt(process.env.PORT, 10) || 5000;
+    app.get('/', (req, res) => {
+      res.type('html').send(`<!DOCTYPE html>
+<html><head><title>SpotiQueue OSS</title></head>
+<body style="font-family:system-ui;padding:2rem;max-width:40rem">
+<h1>SpotiQueue OSS (API-only dev)</h1>
+<p>API: <code>http://localhost:${port}/api/health</code></p>
+<p>Instance API: <code>http://localhost:${port}/&lt;slug&gt;/api/...</code></p>
+<p>Use <code>npm run dev</code> for unified UI on one port, or <code>npm run dev:split</code> for separate Vite ports.</p>
+</body></html>`);
+    });
+  }
+
+  if (process.env.NODE_ENV === 'production') {
+    attachOssProductionSpa(app);
+  }
+
+  return app;
+}
+
+function attachOssErrorHandler(app) {
+  app.use((err, req, res, next) => {
+    logger.error('express_unhandled_error', { ...logger.requestFields(req), ...logger.errorFields(err) });
+    if (!res.headersSent) res.status(500).json({ error: 'Internal server error' });
+    else next(err);
+  });
+}
+
+function attachOssProductionSpa(app) {
+  const clientBuild = path.join(__dirname, '../client/build');
+  const adminBuild = path.join(__dirname, '../admin/build');
+  const authBuild = path.join(__dirname, '../auth/build');
+  app.use('/account', express.static(authBuild));
+  app.get('/account/*', (req, res) => res.sendFile(path.join(authBuild, 'index.html')));
+  app.use('/_admin', express.static(adminBuild, { index: false }));
+  app.get('/:instanceSlug/admin', (req, res) => res.sendFile(path.join(adminBuild, 'index.html')));
+  app.get('/:instanceSlug/admin/*', (req, res) => res.sendFile(path.join(adminBuild, 'index.html')));
+  app.use(express.static(clientBuild));
+  app.get('/:instanceSlug/display', (req, res) => res.sendFile(path.join(clientBuild, 'index.html')));
+  app.get('/:instanceSlug/bigscreen', (req, res) => res.sendFile(path.join(clientBuild, 'index.html')));
+  app.get('/:instanceSlug/songs', (req, res) => res.sendFile(path.join(clientBuild, 'index.html')));
+  app.get('/:instanceSlug/oauth/link-consent', (req, res) => res.sendFile(path.join(clientBuild, 'index.html')));
+  app.get('/:instanceSlug', (req, res, next) => {
+    if (req.path.startsWith('/api')) return next();
+    res.sendFile(path.join(clientBuild, 'index.html'));
+  });
+}
+
+function startOssBackgroundJobs() {
+  setInterval(() => {
+    processExpiredPendingQueues().catch((err) => {
+      logger.error('process_expired_pending_queues', logger.errorFields(err));
+    });
+  }, 1000);
+}
+
+function isReservedOrPlatformPath(segment) {
+  return RESERVED_SLUGS.has(String(segment || '').toLowerCase());
+}
+
+/** @param {string} pathname */
+function isAdminPagePath(pathname) {
+  const match = pathname.match(/^\/([^/]+)\/admin(\/.*)?$/);
+  if (!match) return false;
+  return !isReservedOrPlatformPath(match[1]);
+}
+
+/** Client SPA page paths (match production static routes). */
+function isClientPagePath(pathname) {
+  if (!pathname || pathname === '/') return false;
+  if (pathname.startsWith('/account')) return false;
+  if (pathname.startsWith('/_admin')) return false;
+  if (pathname.startsWith('/api')) return false;
+  if (isAdminPagePath(pathname)) return false;
+
+  const match = pathname.match(/^\/([^/]+)(\/.*)?$/);
+  if (!match) return false;
+  if (isReservedOrPlatformPath(match[1])) return false;
+
+  const rest = match[2] || '';
+  if (!rest || rest === '/') return true;
+  const sub = rest.replace(/\/$/, '');
+  return (
+    sub === '/display' ||
+    sub === '/bigscreen' ||
+    sub === '/songs' ||
+    sub === '/oauth/link-consent' ||
+    sub.startsWith('/oauth/link-consent/')
+  );
+}
+
+/** Vite dev asset paths for the guest client (base `/`). */
+function isClientViteAssetPath(pathname) {
+  return (
+    pathname.startsWith('/@vite') ||
+    pathname.startsWith('/@fs') ||
+    pathname.startsWith('/@id') ||
+    pathname.startsWith('/node_modules') ||
+    pathname.startsWith('/src') ||
+    pathname === '/favicon.ico'
+  );
+}
+
+module.exports = {
+  createOssApp,
+  attachOssProductionSpa,
+  attachOssErrorHandler,
+  startOssBackgroundJobs,
+  isAdminPagePath,
+  isClientPagePath,
+  isClientViteAssetPath
+};

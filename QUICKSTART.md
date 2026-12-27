@@ -51,26 +51,26 @@ Then edit `.env` and add your credentials.
 npm run dev
 ```
 
-This starts:
-- Public API on port 5000 (proxied from public UI)
-- Admin API on port 3001 (proxied from admin UI)
-- Public guest UI (Vite) on port 3000
-- Admin panel (Vite) on port 3002
+This starts one process on **`PORT`** (default **3000**): API, account UI, guest client, and instance admin — same path layout as production (`/account/`, `/{slug}`, `/{slug}/admin`).
 
+Set `PUBLIC_ORIGIN=http://localhost:3000` in `.env` so redirects and OAuth match that origin.
+
+Optional four-port flow (legacy): `npm run dev:split`.
 
 **Production (Docker):**
 ```bash
 docker-compose up -d
 ```
 
-Access:
-- Public: http://localhost:3000
-- Display mode (party view): http://localhost:3000/display
-- Admin: http://localhost:3002 (dev) or http://localhost:3001 (prod, password: `admin`)
+Access (replace `{origin}` with your `PUBLIC_ORIGIN`, e.g. http://localhost:3000):
+- Guest queue: `{origin}/{slug}`
+- Display: `{origin}/{slug}/display`
+- Instance admin: `{origin}/{slug}/admin`
+- Account: `{origin}/account/`
 
 ## First Use
 
-1. Open the public UI (http://localhost:3000)
+1. Open the guest UI at `{origin}/{slug}` (after creating a queue in Account)
 2. Click "Connect Spotify Account" if you haven't already
    - Authorize the app on Spotify
    - The refresh token will be automatically saved
@@ -78,7 +78,7 @@ Access:
 3. Start Spotify on any device (phone, computer, etc.)
 4. Play a song to activate a device
 5. Search and queue a song
-6. Check admin panel (http://localhost:3002 in dev, http://localhost:3001 in production) to see devices and manage settings
+6. Check instance admin at `{origin}/{slug}/admin` to see devices and manage settings
 
 ## Common Issues
 
@@ -89,9 +89,7 @@ Access:
 → Check your Client ID, Secret, and Refresh Token in `.env`
 
 **Admin panel won't load**
-→ Default password is `admin`
-→ Development: http://localhost:3002
-→ Production: http://localhost:3001
+→ Open `{origin}/{slug}/admin` on the same host as the API (not a separate Vite port in default dev)
 
 ## Optional: GitHub / Google OAuth
 
@@ -120,10 +118,10 @@ SESSION_SECRET=change-me-to-at-least-32-random-characters
 ENCRYPTION_KEY=change-me-to-at-least-32-random-characters!!
 ALLOW_INSECURE_DEV=1
 PUBLIC_ORIGIN=http://localhost:3000
-PORT=5000
+PORT=3000
 ```
 
-`ENCRYPTION_KEY` encrypts BYOK Spotify secrets at rest. `ALLOW_INSECURE_DEV=1` allows local HTTP cookies.
+`PUBLIC_ORIGIN` must match the origin you use in the browser (scheme, host, and port). `ENCRYPTION_KEY` encrypts BYOK Spotify secrets at rest. `ALLOW_INSECURE_DEV=1` allows local HTTP cookies.
 
 ### Run
 
@@ -132,18 +130,22 @@ npm run install:all
 npm run dev
 ```
 
-| App | Dev URL |
-|-----|---------|
-| Account (login, dashboard) | http://localhost:3003/account/ |
+With `PUBLIC_ORIGIN=http://localhost:3000` and `npm run dev`:
+
+| Surface | URL |
+|---------|-----|
+| Account (login, dashboard) | http://localhost:3000/account/ |
 | Guest queue | http://localhost:3000/{your-queue-id} |
-| Instance admin | http://localhost:3002/{your-queue-id}/admin |
-| API | http://localhost:5000 |
+| Instance admin | http://localhost:3000/{your-queue-id}/admin |
+| Platform API | http://localhost:3000/api/... |
+| Instance API | http://localhost:3000/{your-queue-id}/api/... |
+| Health | http://localhost:3000/api/health |
 
 1. Open the account app and create the first user (bootstrap) or register.
 2. Add Spotify app credentials under Account → Settings.
 3. Create a queue with a URL id (for example `party`).
 4. Connect Spotify for that queue from the dashboard.
-5. Open guest at `http://localhost:3000/party` and admin at `http://localhost:3002/party/admin`.
+5. Open guest at `http://localhost:3000/party` and admin at `http://localhost:3000/party/admin`.
 
 Password reset without SMTP: use Forgot password; the server logs a six-digit code (2 minute TTL).
 

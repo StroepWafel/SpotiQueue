@@ -7,7 +7,12 @@ export default defineConfig(({ command, mode }) => {
   const isDemo = mode === 'demo' || mode === 'demo-local' || env.VITE_DEMO_MODE === 'true'
 
   let base = '/'
-  if (command === 'build') {
+  const unifiedDev =
+    command === 'serve' &&
+    (process.env.SPOTIQUEUE_DEV_UNIFIED === '1' || process.env.SPOTIQUEUE_DEV_UNIFIED === 'true')
+  if (unifiedDev) {
+    base = '/_admin/'
+  } else if (command === 'build') {
     if (isDemo && mode === 'demo-local') {
       base = '/admin/'
     } else if (isDemo) {
