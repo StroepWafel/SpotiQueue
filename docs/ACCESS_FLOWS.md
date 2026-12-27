@@ -43,6 +43,8 @@ Instance APIs: `{origin}/{slug}/api/*`.
 
 An unknown `{slug}` on any of these pages or on `{origin}/{slug}/admin` shows a **Queue not found** page. The production server returns HTTP 404 for it. A disabled queue shows **Queue unavailable**.
 
+Guests are identified by an `HttpOnly` `fingerprint_id` cookie. It is marked `Secure` only on HTTPS connections, so it also works over plain HTTP on a local network.
+
 When Spotify is not set up, not connected or rejecting its credentials, the guest page explains that the queue is not ready. The host also sees a link to fix it.
 
 Guest footer in the default OSS build shows GitHub only. Terms, privacy, and contact mailto links are not shipped (`OSS_GUEST_LEGAL_FOOTER` is off by default).

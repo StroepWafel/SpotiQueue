@@ -27,7 +27,6 @@ const platformInstancesRouter = require('./routes/platform-instances');
 const accountRouter = require('./routes/account');
 const statusRouter = require('./routes/status');
 const songListsRouter = require('./routes/song-lists');
-const guestLocalAuthRouter = require('./routes/guest-local-auth');
 const guestHostAccessRouter = require('./routes/guest-host-access');
 const oauthLinkConsentRouter = require('./routes/oauth-link-consent');
 const ossReleasesRouter = require('./routes/oss-releases');
@@ -77,7 +76,6 @@ async function createOssApp(options = {}) {
   instanceApi.use('/google', googleAuthRouter);
   instanceApi.use('/prequeue', prequeueRouter);
   instanceApi.use('/song-lists', songListsRouter);
-  instanceApi.use('/guest-local-auth', guestLocalAuthRouter);
   instanceApi.use('/guest', guestHostAccessRouter);
   instanceApi.use('/oauth-link-consent', oauthLinkConsentRouter);
   app.use('/:instanceSlug/api', instanceApi);

@@ -9,14 +9,13 @@ import { Github, MonitorPlay, ListMusic, Settings } from 'lucide-react'
 import BrandMark from './components/BrandMark'
 import GoogleIcon from './components/GoogleIcon'
 import { useHostAdminUrl } from './hooks/useHostAdminUrl'
-import GuestLocalAuth from './components/GuestLocalAuth'
 import { useQueueTheme } from './hooks/useQueueTheme'
 import { GuestFooter } from './components/GuestFooter'
 
 const isDemoMode = import.meta.env.VITE_DEMO_MODE === 'true'
 
 function App() {
-  const [fingerprintId, setFingerprintId] = useState(null)
+  const [fingerprintReady, setFingerprintReady] = useState(false)
   const [nowPlaying, setNowPlaying] = useState(null)
   const [spotifyUnavailable, setSpotifyUnavailable] = useState(null)
   const [loading, setLoading] = useState(true)
@@ -24,7 +23,6 @@ function App() {
   const [requiresAuth, setRequiresAuth] = useState(false)
   const [githubConfigured, setGithubConfigured] = useState(false)
   const [googleConfigured, setGoogleConfigured] = useState(false)
-  const [requiresGuestLocalAuth, setRequiresGuestLocalAuth] = useState(false)
   const [publicConfig, setPublicConfig] = useState(null)
   useQueueTheme()
   const adminUrl = useHostAdminUrl()
@@ -50,20 +48,18 @@ function App() {
     axios.post('/api/fingerprint/generate')
       .then(response => {
         const d = response.data
-        setFingerprintId(d.fingerprint_id)
+        setFingerprintReady(!!d.ready)
         setRequiresUsername(d.requires_username || false)
         setRequiresAuth(!!(d.requires_github_auth || d.requires_google_auth))
         setGithubConfigured(d.github_oauth_configured || false)
         setGoogleConfigured(d.google_oauth_configured || false)
-        setRequiresGuestLocalAuth(!!d.requires_guest_local_auth)
         setLoading(false)
       })
       .catch(error => {
         const d = error.response?.data || {}
-        if (d.requires_username || d.requires_github_auth || d.requires_google_auth || d.requires_guest_local_auth) {
+        if (d.requires_username || d.requires_github_auth || d.requires_google_auth) {
           setRequiresUsername(!!d.requires_username)
           setRequiresAuth(!!(d.requires_github_auth || d.requires_google_auth))
-          setRequiresGuestLocalAuth(!!d.requires_guest_local_auth)
           setGithubConfigured(d.github_oauth_configured || false)
           setGoogleConfigured(d.google_oauth_configured || false)
         } else {
@@ -101,7 +97,7 @@ function App() {
       const response = await axios.post('/api/fingerprint/generate', {
         username: username.trim()
       })
-      setFingerprintId(response.data.fingerprint_id)
+      setFingerprintReady(!!response.data.ready)
       setRequiresUsername(false)
     } catch (error) {
       setUsernameError(error.response?.data?.error || 'Failed to set username')
@@ -149,19 +145,6 @@ function App() {
       Open display mode
     </a>
   )
-
-  if (requiresGuestLocalAuth) {
-    return (
-      <div className="product-shell guest-gate">
-        <GuestLocalAuth
-          onSuccess={(data) => {
-            setFingerprintId(data.fingerprint_id)
-            setRequiresGuestLocalAuth(false)
-          }}
-        />
-      </div>
-    )
-  }
 
   if (requiresAuth) {
     return (
@@ -289,8 +272,8 @@ function App() {
         )}
         <h1 className="mb-6 font-display text-2xl font-semibold tracking-tight sm:text-3xl">Queue a Song</h1>
         {spotifyUnavailable ? <SpotifyUnavailable spotify={spotifyUnavailable} adminUrl={adminUrl} /> : <NowPlaying track={nowPlaying} />}
-        <QueueForm fingerprintId={fingerprintId} unavailable={!!spotifyUnavailable} />
-        <Queue fingerprintId={fingerprintId} onSpotifyChange={setSpotifyUnavailable} />
+        <QueueForm unavailable={!!spotifyUnavailable} />
+        <Queue fingerprintReady={fingerprintReady} onSpotifyChange={setSpotifyUnavailable} />
       </main>
       <GuestFooter />
     </div>

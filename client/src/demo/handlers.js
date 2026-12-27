@@ -242,7 +242,6 @@ export function handleDemoRequest(config) {
   const method = (config.method || 'get').toLowerCase()
   const path = normalizePath(config.url)
   const body = parseRequestBody(config.data)
-  const params = config.params || {}
   const state = loadStore()
   processExpiredPending(state)
 
@@ -252,7 +251,7 @@ export function handleDemoRequest(config) {
     const fp = ensureFingerprint(state, id, body.username)
     saveStore()
     return ok({
-      fingerprint_id: id,
+      ready: true,
       username: fp.username,
       requires_username: false,
       requires_github_auth: false,
@@ -284,7 +283,7 @@ export function handleDemoRequest(config) {
 
   // --- Queue add ---
   if (method === 'post' && path === '/api/queue/add') {
-    const fingerprintId = body.fingerprint_id || getFingerprintId()
+    const fingerprintId = getFingerprintId()
     ensureFingerprint(state, fingerprintId)
     const blocked = validateQueueAllowed(state, fingerprintId)
     if (blocked) return blocked
@@ -355,7 +354,7 @@ export function handleDemoRequest(config) {
   const pendingMatch = path.match(/^\/api\/queue\/pending\/([^/]+)$/)
   if (method === 'get' && pendingMatch) {
     const pendingId = pendingMatch[1]
-    const fingerprintId = params.fingerprint_id || getFingerprintId()
+    const fingerprintId = getFingerprintId()
     const pending = state.pendingQueues[pendingId]
     if (!pending) return err('Pending queue not found.', 404)
     if (pending.fingerprint_id !== fingerprintId) return err('Not allowed to view this queue request.', 403)
@@ -379,7 +378,7 @@ export function handleDemoRequest(config) {
   const cancelMatch = path.match(/^\/api\/queue\/cancel\/([^/]+)$/)
   if (method === 'post' && cancelMatch) {
     const pendingId = cancelMatch[1]
-    const fingerprintId = body.fingerprint_id || getFingerprintId()
+    const fingerprintId = getFingerprintId()
     const pending = state.pendingQueues[pendingId]
     if (!pending) return err('Pending queue not found.', 404)
     if (pending.fingerprint_id !== fingerprintId) return err('Not allowed to cancel this queue request.', 403)
@@ -397,7 +396,7 @@ export function handleDemoRequest(config) {
   const confirmMatch = path.match(/^\/api\/queue\/confirm\/([^/]+)$/)
   if (method === 'post' && confirmMatch) {
     const pendingId = confirmMatch[1]
-    const fingerprintId = body.fingerprint_id || getFingerprintId()
+    const fingerprintId = getFingerprintId()
     const pending = state.pendingQueues[pendingId]
     if (!pending) return err('Pending queue not found.', 404)
     if (pending.fingerprint_id !== fingerprintId) return err('Not allowed to confirm this queue request.', 403)
@@ -411,7 +410,7 @@ export function handleDemoRequest(config) {
 
   // --- Votes ---
   if (method === 'get' && path === '/api/queue/votes') {
-    const fingerprintId = params.fingerprint_id || getFingerprintId()
+    const fingerprintId = getFingerprintId()
     if (state.config.voting_enabled !== 'true') {
       return ok({ votes: {}, userVotes: {}, enabled: false, downvoteEnabled: false })
     }
@@ -430,7 +429,7 @@ export function handleDemoRequest(config) {
   if (method === 'post' && path === '/api/queue/vote') {
     if (state.config.voting_enabled !== 'true') return err('Voting is currently disabled.', 503)
     const { track_id, direction: dir } = body
-    const fingerprintId = body.fingerprint_id || getFingerprintId()
+    const fingerprintId = getFingerprintId()
     if (!track_id) return err('Track ID and fingerprint required')
     if (!state.guestQueuedTrackIds.includes(track_id)) {
       return err('Voting is only available for songs queued by guests.')
@@ -460,7 +459,7 @@ export function handleDemoRequest(config) {
   // --- Prequeue ---
   if (method === 'post' && path === '/api/prequeue/submit') {
     if (state.config.prequeue_enabled !== 'true') return err('Prequeue is currently disabled.', 503)
-    const fingerprintId = body.fingerprint_id || getFingerprintId()
+    const fingerprintId = getFingerprintId()
     ensureFingerprint(state, fingerprintId)
     const resolved = resolveTrack(body.track_id, body.track_url)
     if (resolved.error) return resolved.error
@@ -594,7 +593,11 @@ export function handleDemoRequest(config) {
     const devices = Object.values(state.fingerprints).map(device => {
       const isCoolingDown = device.cooldown_expires && device.cooldown_expires > now
       return {
-        ...device,
+        id: device.id,
+        username: device.username,
+        status: device.status,
+        first_seen: device.first_seen,
+        last_queue_attempt: device.last_queue_attempt,
         is_cooling_down: !!isCoolingDown,
         cooldown_remaining: isCoolingDown ? device.cooldown_expires - now : 0,
         display_id: device.id.substring(0, 8) + '...'
@@ -608,7 +611,8 @@ export function handleDemoRequest(config) {
     const device = state.fingerprints[deviceDetailMatch[1]]
     if (!device) return err('Device not found', 404)
     const attempts = state.queueAttempts.filter(a => a.fingerprint_id === device.id).slice(0, 100)
-    return ok({ device, attempts, total_attempts: attempts.length })
+    const { id, username, status, first_seen } = device
+    return ok({ device: { id, username, status, first_seen }, attempts, total_attempts: attempts.length })
   }
 
   const resetCooldownMatch = path.match(/^\/api\/admin\/devices\/([^/]+)\/reset-cooldown$/)

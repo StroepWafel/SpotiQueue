@@ -1,5 +1,6 @@
 const express = require('express');
 const { query, queryOne, queryMany } = require('../db/pool');
+const { resolveGuestFingerprint } = require('../utils/guestFingerprint');
 const { requireAdminSession } = require('../middleware/adminSession');
 const {
   getPlaylistMeta,
@@ -51,8 +52,13 @@ router.post('/guest/request', async (req, res) => {
     if ((await getConfig(instanceId, 'song_requests_enabled')) !== 'true') {
       return res.status(403).json({ error: 'Song requests are disabled.' });
     }
-    const fingerprintId = req.body.fingerprint_id || req.cookies.fingerprint_id;
+    const fingerprintId = resolveGuestFingerprint(req);
     if (!fingerprintId) return res.status(400).json({ error: 'fingerprint required' });
+    const fingerprint = await queryOne(
+      'SELECT id FROM fingerprints WHERE instance_id = $1 AND id = $2',
+      [instanceId, fingerprintId]
+    );
+    if (!fingerprint) return res.status(400).json({ error: 'Could not fingerprint your device.' });
 
     let trackId = req.body.track_id;
     if (!trackId && req.body.track_url) {

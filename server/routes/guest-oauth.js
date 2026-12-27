@@ -1,5 +1,4 @@
 const express = require('express');
-const crypto = require('crypto');
 const rateLimit = require('express-rate-limit');
 const { query } = require('../db/pool');
 const { getPublicOrigin, safeInstanceReturnTo } = require('../utils/domains');
@@ -7,6 +6,7 @@ const { isGithubOAuthConfigured, isGoogleOAuthConfigured } = require('../utils/g
 const { startOAuth, fetchOAuthProfile, LABELS } = require('../utils/oauthProviders');
 const { routeHandler, readString } = require('../utils/routeHandler');
 const { saveSession } = require('../utils/sessionCookies');
+const { resolveGuestFingerprint, newGuestFingerprintId, setGuestFingerprintCookie } = require('../utils/guestFingerprint');
 const logger = require('../utils/logger');
 
 const guestOAuthLimiter = rateLimit({
@@ -30,7 +30,7 @@ function createGuestOAuthRouter(provider) {
       instanceId: req.instanceId,
       instanceSlug: req.instanceSlug,
       returnTo: readString(req.query.return_to, 512),
-      fingerprintId: readString(req.cookies?.fingerprint_id, 128)
+      fingerprintId: resolveGuestFingerprint(req)
     });
     res.json({ authUrl });
   }));
@@ -60,7 +60,7 @@ async function completeGuestOAuth(req, res, oauth, instance) {
       ? u.email || u.name || u.given_name || `google-${subject}`
       : u.login || `github-${subject}`;
     const avatar = (provider === 'google' ? u.picture : u.avatar_url) || null;
-    const fingerprintId = oauth.fingerprint_id || readString(req.cookies?.fingerprint_id, 128) || crypto.randomBytes(16).toString('hex');
+    const fingerprintId = oauth.fingerprint_id || resolveGuestFingerprint(req) || newGuestFingerprintId();
 
     await query(
       `INSERT INTO fingerprints (instance_id, id, first_seen, status, username, ${provider}_id, ${provider}_username, ${provider}_avatar)
@@ -73,11 +73,7 @@ async function completeGuestOAuth(req, res, oauth, instance) {
       [instance.id, fingerprintId, Math.floor(Date.now() / 1000), username, subject, avatar]
     );
 
-    res.cookie('fingerprint_id', fingerprintId, {
-      httpOnly: true,
-      maxAge: 365 * 24 * 60 * 60 * 1000,
-      sameSite: 'lax'
-    });
+    setGuestFingerprintCookie(res, fingerprintId);
 
     if (provider === 'google' && req.session?.userId) {
       req.session.pendingGuestOAuthLink = {

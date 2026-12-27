@@ -1,6 +1,7 @@
 const express = require('express');
 const crypto = require('crypto');
 const { query, queryOne, queryMany } = require('../db/pool');
+const { resolveGuestFingerprint } = require('../utils/guestFingerprint');
 const { getConfig } = require('../utils/config');
 const { searchTracks, getTrack, parseSpotifyUrl, addToQueue, getQueue, getSpotifySetupState } = require('../utils/spotify');
 const { spotifyStateFromError, spotifyMessage, unavailableQueue } = require('../utils/spotifyAvailability');
@@ -372,7 +373,7 @@ router.post('/add', async (req, res) => {
       return res.status(503).json({ error: 'Queueing is currently disabled.' });
     }
 
-    const fingerprintId = req.body.fingerprint_id || req.cookies.fingerprint_id;
+    const fingerprintId = resolveGuestFingerprint(req);
     if (!fingerprintId) {
       return res.status(400).json({ error: 'Could not fingerprint your device.' });
     }
@@ -549,7 +550,7 @@ router.post('/add', async (req, res) => {
   } catch (error) {
     if (sendSpotifyUnavailable(res, error)) return;
     console.error('Queue error:', error);
-    const fingerprintId = req.body.fingerprint_id || req.cookies.fingerprint_id;
+    const fingerprintId = resolveGuestFingerprint(req);
     const trackId = req.body.track_id;
     const now = Math.floor(Date.now() / 1000);
     if (fingerprintId) {
@@ -567,7 +568,7 @@ router.get('/pending/:pendingId', async (req, res) => {
   try {
     const instanceId = req.instanceId;
     const pendingId = req.params.pendingId;
-    const fingerprintId = req.query.fingerprint_id || req.cookies.fingerprint_id;
+    const fingerprintId = resolveGuestFingerprint(req);
     if (!fingerprintId) return res.status(400).json({ error: 'Could not fingerprint your device.' });
 
     let pending = await queryOne(
@@ -601,7 +602,7 @@ router.post('/cancel/:pendingId', async (req, res) => {
   try {
     const instanceId = req.instanceId;
     const pendingId = req.params.pendingId;
-    const fingerprintId = req.body.fingerprint_id || req.cookies.fingerprint_id;
+    const fingerprintId = resolveGuestFingerprint(req);
     if (!fingerprintId) return res.status(400).json({ error: 'Could not fingerprint your device.' });
 
     const pending = await queryOne(
@@ -639,7 +640,7 @@ router.post('/confirm/:pendingId', async (req, res) => {
   try {
     const instanceId = req.instanceId;
     const pendingId = req.params.pendingId;
-    const fingerprintId = req.body.fingerprint_id || req.cookies.fingerprint_id;
+    const fingerprintId = resolveGuestFingerprint(req);
     if (!fingerprintId) return res.status(400).json({ error: 'Could not fingerprint your device.' });
 
     const pending = await queryOne(
@@ -670,7 +671,7 @@ router.post('/vote', async (req, res) => {
     }
 
     const { track_id, direction: dir } = req.body;
-    const fingerprintId = req.body.fingerprint_id || req.cookies.fingerprint_id;
+    const fingerprintId = resolveGuestFingerprint(req);
     const downvoteEnabled = (await getConfig(instanceId, 'voting_downvote_enabled')) !== 'false';
     if (!track_id || !fingerprintId) {
       return res.status(400).json({ error: 'Track ID and fingerprint required' });
@@ -741,7 +742,7 @@ router.post('/vote', async (req, res) => {
 router.get('/votes', async (req, res) => {
   try {
     const instanceId = req.instanceId;
-    const fingerprintId = req.query.fingerprint_id || req.cookies.fingerprint_id;
+    const fingerprintId = resolveGuestFingerprint(req);
     const votingEnabled = (await getConfig(instanceId, 'voting_enabled')) === 'true';
     const downvoteEnabled = (await getConfig(instanceId, 'voting_downvote_enabled')) !== 'false';
 

@@ -123,7 +123,7 @@ router.get('/devices', async (req, res) => {
     ]);
     const sortColumn = SORT_COLUMNS.has(sort) ? sort : 'last_queue_attempt';
 
-    let sql = 'SELECT * FROM fingerprints WHERE instance_id = $1';
+    let sql = 'SELECT id, username, status, first_seen, last_queue_attempt, cooldown_expires FROM fingerprints WHERE instance_id = $1';
     const params = [instanceId];
     if (status) {
       sql += ' AND status = $2';
@@ -135,13 +135,16 @@ router.get('/devices', async (req, res) => {
     const now = Math.floor(Date.now() / 1000);
 
     const devicesWithStatus = devices.map((device) => {
-      const isCoolingDown = device.cooldown_expires && device.cooldown_expires > now;
-      const cooldownRemaining = isCoolingDown ? device.cooldown_expires - now : 0;
+      const isCoolingDown = !!(device.cooldown_expires && device.cooldown_expires > now);
       return {
-        ...device,
+        id: device.id,
+        display_id: device.id.substring(0, 8) + '...',
+        username: device.username,
+        status: device.status,
+        first_seen: device.first_seen,
+        last_queue_attempt: device.last_queue_attempt,
         is_cooling_down: isCoolingDown,
-        cooldown_remaining: cooldownRemaining,
-        display_id: device.id.substring(0, 8) + '...'
+        cooldown_remaining: isCoolingDown ? device.cooldown_expires - now : 0
       };
     });
 
@@ -166,14 +169,15 @@ router.get('/devices/:id', async (req, res) => {
     const { limit = '100' } = req.query;
     const limitNum = parseInt(limit, 10);
 
-    const device = await queryOne(
-      'SELECT * FROM fingerprints WHERE instance_id = $1 AND id = $2',
+    const row = await queryOne(
+      'SELECT id, username, status, first_seen FROM fingerprints WHERE instance_id = $1 AND id = $2',
       [instanceId, id]
     );
-    if (!device) return res.status(404).json({ error: 'Device not found' });
+    if (!row) return res.status(404).json({ error: 'Device not found' });
+    const device = { id: row.id, username: row.username, status: row.status, first_seen: row.first_seen };
 
     const attempts = await queryMany(
-      `SELECT * FROM queue_attempts WHERE instance_id = $1 AND fingerprint_id = $2 ORDER BY timestamp DESC LIMIT $3`,
+      `SELECT id, timestamp, track_name, artist_name, status, error_message FROM queue_attempts WHERE instance_id = $1 AND fingerprint_id = $2 ORDER BY timestamp DESC LIMIT $3`,
       [instanceId, id, limitNum]
     );
     const totalRow = await queryOne(

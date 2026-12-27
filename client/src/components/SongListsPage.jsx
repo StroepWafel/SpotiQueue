@@ -7,7 +7,7 @@ import { Button } from './ui/button'
 import { Input } from './ui/input'
 import { useQueueTheme } from '../hooks/useQueueTheme'
 
-export default function SongListsPage({ fingerprintId }) {
+export default function SongListsPage() {
   const [whitelist, setWhitelist] = useState([])
   const [blacklist, setBlacklist] = useState([])
   const [requestsEnabled, setRequestsEnabled] = useState(false)
@@ -29,13 +29,16 @@ export default function SongListsPage({ fingerprintId }) {
 
   async function requestSong(e) {
     e.preventDefault()
-    if (!trackUrl.trim() || !fingerprintId) return
+    if (!trackUrl.trim()) return
     try {
-      await axios.post('/api/song-lists/guest/request', { track_url: trackUrl.trim(), fingerprint_id: fingerprintId })
+      await axios.post('/api/fingerprint/generate')
+      await axios.post('/api/song-lists/guest/request', { track_url: trackUrl.trim() })
       setTrackUrl('')
       setMessage('Request sent to the host.')
     } catch (err) {
-      setMessage(err.response?.data?.error || 'Request failed')
+      setMessage(err.response?.data?.requires_username
+        ? 'Go back to the queue and enter your name first.'
+        : err.response?.data?.error || 'Request failed')
     }
   }
 

@@ -54,7 +54,7 @@ Use a short subject line as usual; keep the body disclaimer on each substantive 
 | Area | Feature | Owner notes |
 |------|---------|-------------|
 | Guest queue | Demo `/demo` | GH Pages demo only |
-| Guest auth | OAuth link consent | Optional **local guest username/password** if no SSO |
+| Guest auth | OAuth link consent | Local guest username/password is deferred to a later release |
 | Instance admin | Spotify connect | BYOK in **account settings**, not only `.env` |
 | Instance admin | Identity / display name | Part of **multi-instance** model |
 | Instance admin | Danger zone / delete queue | Required with multi-instance |
@@ -112,7 +112,7 @@ Use a short subject line as usual; keep the body disclaimer on each substantive 
 
 - [x] Port SaaS admin tabs: live queue, song lists, allow/block, theme tab, configuration, stats, device management, prequeue, QR.
 - [x] Guest queue + bigscreen with queue themes.
-- [x] Guest auth: fingerprint, optional OAuth, oauth link consent; design **local guest login** option.
+- [x] Guest auth: fingerprint, optional OAuth, oauth link consent.
 - [x] Instance admin uses the account session. The legacy admin password was removed in Phase 5.
 - [x] **Checkpoint:** `npm run test:unit`; smoke guest add/vote and admin skip.
 
@@ -163,6 +163,12 @@ Use a short subject line as usual; keep the body disclaimer on each substantive 
 - [x] Unknown queue slugs show a not-found page on the guest queue, display mode, song lists and instance admin, and return HTTP 404 in production.
 - [x] The admin sidebar links to account settings as **System settings**.
 - [x] The admin tour is removed.
+
+### Phase 9: Guest identity
+
+- [x] Local guest username and password login is removed. `004_remove_local_guest_login.sql` drops its columns and config.
+- [x] Guest routes read the device id only from the `fingerprint_id` cookie.
+- [x] Fingerprint validate and the admin device routes return only the fields the UI uses.
 
 ## Verification (ongoing)
 

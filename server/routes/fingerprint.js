@@ -1,15 +1,15 @@
 const express = require('express');
-const crypto = require('crypto');
 const { queryOne, query } = require('../db/pool');
 const { getConfig } = require('../utils/config');
 const { getGuestAuthRequirements } = require('../utils/guest-auth');
+const { resolveGuestFingerprint, newGuestFingerprintId, setGuestFingerprintCookie } = require('../utils/guestFingerprint');
 
 const router = express.Router({ mergeParams: true });
 
 router.post('/generate', async (req, res) => {
   try {
     const instanceId = req.instanceId;
-    const fingerprintId = req.cookies.fingerprint_id || crypto.randomBytes(16).toString('hex');
+    const fingerprintId = resolveGuestFingerprint(req) || newGuestFingerprintId();
     const username = req.body.username || null;
     const requireUsername = (await getConfig(instanceId, 'require_username')) === 'true';
 
@@ -41,11 +41,7 @@ router.post('/generate', async (req, res) => {
       }
     }
 
-    res.cookie('fingerprint_id', fingerprintId, {
-      httpOnly: true,
-      maxAge: 365 * 24 * 60 * 60 * 1000,
-      sameSite: 'lax'
-    });
+    setGuestFingerprintCookie(res, fingerprintId);
 
     const fingerprint = await queryOne(
       'SELECT * FROM fingerprints WHERE instance_id = $1 AND id = $2',
@@ -54,13 +50,11 @@ router.post('/generate', async (req, res) => {
     const authReq = await getGuestAuthRequirements(fingerprint, instanceId);
 
     res.json({
-      fingerprint_id: fingerprintId,
+      ready: true,
       username: fingerprint.username,
       requires_username: requireUsername && !fingerprint.username,
       requires_github_auth: authReq.needsGithubAuth,
       requires_google_auth: authReq.needsGoogleAuth,
-      requires_guest_local_auth: authReq.needsLocalAuth,
-      guest_local_auth_enabled: authReq.requireLocalAuth,
       github_oauth_configured: authReq.githubOAuthConfigured,
       google_oauth_configured: authReq.googleOAuthConfigured
     });
@@ -72,7 +66,7 @@ router.post('/generate', async (req, res) => {
 router.post('/validate', async (req, res) => {
   try {
     const instanceId = req.instanceId;
-    const fingerprintId = req.body.fingerprint_id || req.cookies.fingerprint_id;
+    const fingerprintId = resolveGuestFingerprint(req);
     const requireUsername = (await getConfig(instanceId, 'require_username')) === 'true';
 
     if (!fingerprintId) return res.status(400).json({ error: 'No fingerprint provided' });
@@ -98,7 +92,7 @@ router.post('/validate', async (req, res) => {
       });
     }
 
-    res.json({ valid: true, fingerprint });
+    res.json({ valid: true });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }

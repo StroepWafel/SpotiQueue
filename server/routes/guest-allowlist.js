@@ -6,7 +6,7 @@ const router = express.Router({ mergeParams: true });
 
 router.use(requireAdminSession);
 
-const VALID_KINDS = new Set(['fingerprint', 'email', 'github_id', 'google_id', 'guest_username']);
+const VALID_KINDS = new Set(['fingerprint', 'email', 'github_id', 'google_id']);
 
 router.get('/', async (req, res) => {
   try {

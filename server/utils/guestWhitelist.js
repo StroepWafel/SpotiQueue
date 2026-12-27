@@ -10,8 +10,7 @@ async function isFingerprintAllowlisted(instanceId, fingerprint) {
   const checks = [
     { kind: 'fingerprint', value: fingerprint.id },
     { kind: 'github_id', value: fingerprint.github_id },
-    { kind: 'google_id', value: fingerprint.google_id },
-    { kind: 'guest_username', value: fingerprint.guest_local_username }
+    { kind: 'google_id', value: fingerprint.google_id }
   ].filter((c) => c.value);
 
   for (const { kind, value } of checks) {
