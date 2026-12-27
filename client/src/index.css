@@ -53,11 +53,43 @@
 }
 
 html.compact .container {
-  padding-top: 0.5rem;
+  padding-top: 0.25rem;
 }
 html.compact header {
+  padding-top: 0.35rem;
+  padding-bottom: 0.35rem;
+}
+html.compact main h1 {
+  margin-bottom: 0.75rem;
+  font-size: 1.125rem;
+}
+html.compact .py-3 {
   padding-top: 0.5rem;
   padding-bottom: 0.5rem;
+}
+html.compact .gap-3 {
+  gap: 0.5rem;
+}
+html.compact .gap-4 {
+  gap: 0.625rem;
+}
+html.compact .mb-4 {
+  margin-bottom: 0.625rem;
+}
+html.compact .mb-6 {
+  margin-bottom: 0.75rem;
+}
+html.compact .mt-6 {
+  margin-top: 0.75rem;
+}
+html.compact .mt-8 {
+  margin-top: 1rem;
+}
+html.compact .space-y-2 > :not([hidden]) ~ :not([hidden]) {
+  margin-top: 0.35rem;
+}
+html.compact .p-3 {
+  padding: 0.5rem;
 }
 
 @layer base {

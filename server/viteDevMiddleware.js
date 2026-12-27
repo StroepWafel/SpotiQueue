@@ -105,21 +105,6 @@ async function attachViteDevMiddleware(app, httpServer) {
   });
 
   const port = parseInt(process.env.PORT, 10) || 3000;
-  app.get('/', (req, res) => {
-    res.type('html').send(`<!DOCTYPE html>
-<html><head><title>SpotiQueue OSS</title></head>
-<body style="font-family:system-ui;padding:2rem;max-width:42rem">
-<h1>SpotiQueue OSS (unified dev)</h1>
-<p>Health: <code>${req.protocol}://${req.get('host')}/api/health</code></p>
-<ul>
-<li>Account: <code>/account/</code></li>
-<li>Guest queue: <code>/{slug}</code></li>
-<li>Instance admin: <code>/{slug}/admin</code></li>
-<li>API: <code>/api/...</code> and <code>/{slug}/api/...</code></li>
-</ul>
-</body></html>`);
-  });
-
   logger.info('vite_dev_middleware_ready', {
     authRoot,
     clientRoot,

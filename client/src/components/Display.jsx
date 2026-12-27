@@ -5,7 +5,7 @@ import { Music, ChevronUp, ChevronDown, WifiOff, GripHorizontal } from 'lucide-r
 import { useAuraColor } from '../hooks/useAuraColor'
 import { useQueueTheme } from '../hooks/useQueueTheme'
 import { cn } from '@/lib/utils'
-import { SPONSOR_URL } from '../../../shared/donation.cjs'
+import { SPONSOR_URL } from '../../../shared/donation.js'
 import { isGuestDonationSeen, markGuestDonationSeen } from '../../../shared/donationGuest.js'
 
 const QR_SIZE_KEY = 'spotiqueue-display-qr-size'

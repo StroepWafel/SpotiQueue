@@ -7,7 +7,7 @@ describe('donation config', () => {
     const fields = getPublicDonationFields();
     assert.equal(fields.donation_url, SPONSOR_URL);
     assert.equal(fields.donation_url, 'https://github.com/sponsors/stroepwafel');
-    assert.equal(fields.donation_banner_enabled, true);
+    assert.equal(fields.donation_banner_enabled, false);
     assert.equal(fields.donation_footer_enabled, true);
   });
 });

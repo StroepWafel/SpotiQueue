@@ -16,7 +16,7 @@ const { routeHandler } = require('../utils/routeHandler');
 
 const router = express.Router({ mergeParams: true });
 const DISPLAY_NAME_MAX = 80;
-const DEFAULT_INSTANCE_ID_KEY = 'default_instance_id';
+const { DEFAULT_INSTANCE_ID_KEY } = require('../utils/defaultQueueRedirectLogic');
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 router.use(requirePlatformSession);
