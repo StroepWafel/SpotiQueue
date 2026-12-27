@@ -4,7 +4,7 @@ const { routeHandler } = require('../utils/routeHandler');
 const { requireAdminSession } = require('../middleware/adminSession');
 const { resetSpotifyConnection } = require('../utils/localQueue');
 const { resolveSpotifyDisplayName } = require('../utils/spotifyProfile');
-const { resolveSpotifyAppCredentials } = require('../utils/spotifyAppCredentials');
+const { resolveSpotifyAppCredentials, hasSpotifyConnection } = require('../utils/spotifyAppCredentials');
 const { startInstanceSpotifyAuthorize, completeInstanceSpotifyCallback } = require('../utils/spotifyOwnerOAuth');
 const { getSpotifyAccountRedirect } = require('../utils/domains');
 const logger = require('../utils/logger');
@@ -26,7 +26,7 @@ router.get('/status', routeHandler('instance_spotify_status_failed', 'Could not 
   const app = await resolveSpotifyAppCredentials(instance);
   const { redirectUri, fallbackFrom } = await getSpotifyAccountRedirect();
   res.json({
-    connected: !!(instance.spotify_refresh_token_enc && (profile.spotify_user_id || instance.spotify_user_id)),
+    connected: hasSpotifyConnection(instance),
     spotify_user_id: profile.spotify_user_id,
     spotify_display_name: profile.spotify_display_name,
     has_client_credentials: !!(app.clientId && app.clientSecret),

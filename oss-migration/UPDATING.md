@@ -2,6 +2,8 @@
 
 SpotiQueue checks [GitHub releases](https://github.com/stroepwafel/spotiqueue/releases) and shows new ones after you sign in. The Updates page at `/account/updates` lists every release and holds the update options.
 
+The running version is the newest release contained in the commit this install runs. Set `OSS_APP_VERSION` to override it.
+
 ## Git checkout with systemd
 
 Install the service and its update unit once:
@@ -46,7 +48,7 @@ Updates started from the Updates page log to `.deploy/update.log`. The last resu
 | Track main branch | `OSS_TRACK_MAIN_ENABLED` (off) | Installs the newest commit on `main` instead of the latest release. |
 | Auto-update | `OSS_AUTO_UPDATE_ENABLED` (off) | Checks every hour and installs new updates. A failed update is not retried until a newer one appears. |
 
-A choice saved on the Updates page takes precedence over the environment default.
+A choice saved on the Updates page takes precedence over the environment default. Installs that cannot update themselves only offer Track main branch.
 
 ### GitHub webhook
 
@@ -59,7 +61,7 @@ To follow `main` without waiting for the hourly check, turn on Track main branch
 
 ## Docker
 
-Docker installs cannot update themselves. The Updates page shows this command to run in the SpotiQueue folder:
+Docker installs cannot update themselves. The image records the commit it was built from, so the Updates page can tell when `main` has moved on. It shows this command to run in the SpotiQueue folder:
 
 ```bash
 git pull && docker compose up -d --build
@@ -67,16 +69,16 @@ git pull && docker compose up -d --build
 
 ## Other installs
 
-Back up the database and `.env`, then:
+The Updates page shows these steps for the next release. Back up the database and `.env`, then:
 
 ```bash
 git fetch origin --tags
-git checkout vX.Y.Z
+git checkout --detach refs/tags/vX.Y.Z
 npm run install:all
 npm run build
 ```
 
-Restart SpotiQueue. Pending migrations run when it starts, or run `npm run migrate` beforehand.
+To follow `main`, use `git checkout main && git pull --ff-only origin main` instead of the tag. Restart SpotiQueue afterwards. Pending migrations run when it starts, or run `npm run migrate` beforehand.
 
 Set `OSS_UPDATE_SCRIPT` to run your own command from the Updates page. It receives `OSS_UPDATE_REF` and `OSS_UPDATE_TRIGGER`, and its output goes to `.deploy/update.log`.
 

@@ -5,8 +5,8 @@ const path = require('path');
 const { getPlatformSetting, setPlatformSetting } = require('./config');
 const logger = require('./logger');
 const { encrypt, decrypt } = require('./encryption');
-const { fetchGithubReleases, fetchMainCommit, pickLatestRelease } = require('./githubReleases');
-const { getRunningVersion, getRunningCommit, compareVersions } = require('./ossVersion');
+const { fetchGithubReleases, fetchMainCommit, pickLatestRelease, resolveRunningVersion } = require('./githubReleases');
+const { getRunningCommit, compareVersions } = require('./ossVersion');
 
 const ROOT = path.join(__dirname, '../..');
 const DEPLOY_DIR = process.env.SPOTIQUEUE_DEPLOY_DIR || path.join(ROOT, '.deploy');
@@ -105,9 +105,27 @@ function systemdUnit() {
   return match ? match[1] : 'spotiqueue';
 }
 
-function unitFileExists(unit) {
+function unitFile(unit) {
   return ['/etc/systemd/system', '/lib/systemd/system', '/usr/lib/systemd/system', '/run/systemd/system']
-    .some((dir) => fs.existsSync(path.join(dir, `${unit}.service`)));
+    .map((dir) => path.join(dir, `${unit}.service`))
+    .find((file) => fs.existsSync(file)) || '';
+}
+
+/** Whether a unit file runs from this checkout. */
+function unitRunsCheckout(file, root = ROOT) {
+  const text = file && readText(file);
+  if (!text) return false;
+  const roots = new Set([root]);
+  try { roots.add(fs.realpathSync(root)); } catch { /* keep the given path */ }
+  return [...roots].some((r) => text.includes(`${r}/`) || text.split('\n').some((line) => line.trim().replace(/\/$/, '').endsWith(`=${r}`)));
+}
+
+/** Commands that update a git checkout outside systemd. */
+function manualUpdateCommand(ref) {
+  const checkout = ref !== 'main' && TAG_RE.test(ref || '')
+    ? `git checkout --detach refs/tags/${ref}`
+    : 'git checkout main && git pull --ff-only origin main';
+  return `git fetch origin --tags && ${checkout} && npm run install:all && npm run build`;
 }
 
 /** How this install can be updated. */
@@ -118,14 +136,15 @@ function detectInstall() {
     return { kind: 'docker', supported: false, command: DOCKER_UPDATE_COMMAND };
   }
   if (!fs.existsSync(path.join(ROOT, '.git'))) return { kind: 'manual', supported: false };
+  const manual = { kind: 'git', supported: false, command: manualUpdateCommand('main') };
+  if (!process.env.INVOCATION_ID || !fs.existsSync('/run/systemd/system')) return manual;
   const unit = systemdUnit();
-  if (!process.env.INVOCATION_ID || !fs.existsSync('/run/systemd/system')) {
-    return { kind: 'git', supported: false, command: 'npm run update:prod' };
-  }
-  if (!unitFileExists(`${unit}-update`)) {
-    return { kind: 'systemd', supported: false, unit, command: 'sudo bash scripts/deploy/install-systemd.sh' };
-  }
-  return { kind: 'systemd', supported: true, unit };
+  const updateUnit = unitFile(`${unit}-update`);
+  if (updateUnit && (process.env.SPOTIQUEUE_SYSTEMD_UNIT || unitRunsCheckout(updateUnit))) return { kind: 'systemd', supported: true, unit };
+  // Other services, such as PM2 started by systemd, also pass down INVOCATION_ID.
+  if (updateUnit || !(process.env.SPOTIQUEUE_SYSTEMD_UNIT || unitRunsCheckout(unitFile(unit)))) return manual;
+  const prefix = unit === 'spotiqueue' ? '' : `SPOTIQUEUE_SYSTEMD_UNIT=${unit} `;
+  return { kind: 'systemd', supported: false, unit, command: `sudo ${prefix}bash scripts/deploy/install-systemd.sh` };
 }
 
 function readUpdateState() {
@@ -146,8 +165,9 @@ function isUpdateRunning(state = readUpdateState()) {
   return Date.now() - Date.parse(state.startedAt) < 60 * 60 * 1000;
 }
 
-function getUpdaterStatus() {
+function getUpdaterStatus(target) {
   const install = detectInstall();
+  if (install.kind === 'git' && target?.ref) install.command = manualUpdateCommand(target.ref);
   const state = readUpdateState();
   return {
     ...install,
@@ -162,15 +182,17 @@ async function resolveUpdateTarget(settings, { refresh = false, releases } = {})
   if (settings.trackMainEnabled) {
     const sha = await fetchMainCommit({ refresh });
     const current = getRunningCommit();
-    return { ref: 'main', kind: 'branch', commit: sha || null, available: !!sha && sha !== current };
+    return { ref: 'main', kind: 'branch', commit: sha || null, known: !!current, available: !!sha && !!current && sha !== current };
   }
-  const latest = pickLatestRelease(releases || await fetchGithubReleases(30, { refresh }));
+  const list = releases || await fetchGithubReleases(30, { refresh });
+  const latest = pickLatestRelease(list);
   if (!latest) return null;
   return {
     ref: latest.tag,
     kind: 'tag',
     commit: null,
-    available: compareVersions(latest.tag, getRunningVersion()) > 0
+    known: true,
+    available: compareVersions(latest.tag, await resolveRunningVersion(list)) > 0
   };
 }
 
@@ -279,6 +301,8 @@ module.exports = {
   getWebhookSecret,
   verifyWebhookSignature,
   detectInstall,
+  manualUpdateCommand,
+  unitRunsCheckout,
   getUpdaterStatus,
   resolveUpdateTarget,
   resolveToggle,

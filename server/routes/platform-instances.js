@@ -8,7 +8,7 @@ const { deleteInstanceById } = require('../utils/userAdmin');
 const { createOwnedInstance, listOwnedInstances } = require('../utils/createInstance');
 const { userHasSpotifyAppReady } = require('../utils/spotifyAppCredentials');
 const { startInstanceSpotifyAuthorize } = require('../utils/spotifyOwnerOAuth');
-const { resolveSpotifyAppCredentials } = require('../utils/spotifyAppCredentials');
+const { resolveSpotifyAppCredentials, hasSpotifyConnection } = require('../utils/spotifyAppCredentials');
 const { getUserSetting, setUserSetting, setPlatformSetting } = require('../utils/config');
 const logger = require('../utils/logger');
 const { routeHandler } = require('../utils/routeHandler');
@@ -152,7 +152,7 @@ router.get('/:slug/spotify/status', routeHandler('instance_route_failed', 'Could
   res.json({
     slug: instance.slug,
     display_name: instance.display_name,
-    connected: !!(instance.spotify_refresh_token_enc && profile.spotify_user_id),
+    connected: hasSpotifyConnection(instance),
     spotify_user_id: profile.spotify_user_id,
     spotify_display_name: profile.spotify_display_name,
     has_client_credentials: !!(app.clientId && app.clientSecret),

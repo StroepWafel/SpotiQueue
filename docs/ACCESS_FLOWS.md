@@ -72,7 +72,7 @@ The guest page checks access in this order:
 
 When Spotify is not set up, not connected or rejecting its credentials, the guest page explains that the queue is not ready. The host also sees a link to fix it.
 
-Guest footer in the default OSS build shows GitHub only. Terms, privacy, and contact mailto links are not shipped (`OSS_GUEST_LEGAL_FOOTER` is off by default).
+The guest footer links to the GitHub repository. Terms, privacy and contact links appear only when `OSS_GUEST_LEGAL_FOOTER` is on.
 
 The guest header links to `{origin}/{slug}/bigscreen`. When the whitelist or blacklist is visible to guests, the queue form links to `{origin}/{slug}/songs`.
 

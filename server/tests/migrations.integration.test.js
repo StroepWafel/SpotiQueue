@@ -81,15 +81,20 @@ describe('migrations keep existing data', { skip: ADMIN_URL ? false : 'Set TEST_
     }
   });
 
-  it('008 keeps earlier bans enforced', async () => {
+  it('012 keeps earlier bans enforced', async () => {
     const { db, id, userId, one, apply } = await upTo('008_song_lists.sql');
     try {
+      await db.query('CREATE TABLE schema_migrations (name TEXT PRIMARY KEY, applied_at TIMESTAMPTZ NOT NULL DEFAULT NOW())');
       const other = (await one(`INSERT INTO instances (slug, owner_user_id) VALUES ('other', $1) RETURNING id`, [userId])).id;
       for (const inst of [id, other]) {
         await db.query(`INSERT INTO instance_config (instance_id, key, value) VALUES ($1, 'song_blacklist_enabled', 'false')`, [inst]);
       }
       await db.query(`INSERT INTO banned_tracks (instance_id, track_id) VALUES ($1, 't1')`, [id]);
+      const list = await one(`INSERT INTO song_playlists (instance_id, list_type, name) VALUES ($1, 'blacklist', 'x') RETURNING id`, [other]);
+      await db.query(`INSERT INTO song_playlist_tracks (playlist_id, track_id, track_name) VALUES ($1, 't2', 'Name')`, [list.id]);
       await apply();
+      await db.query(`INSERT INTO schema_migrations (name) VALUES ('008_song_lists.sql')`);
+      for (const file of FILES.filter((f) => f > '008_song_lists.sql')) await db.query(fs.readFileSync(path.join(DIR, file), 'utf8'));
       const value = async (inst) => (await one(`SELECT value FROM instance_config WHERE instance_id = $1 AND key = 'song_blacklist_enabled'`, [inst])).value;
       assert.equal(await value(id), 'true');
       assert.equal(await value(other), 'false');

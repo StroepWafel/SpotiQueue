@@ -121,6 +121,67 @@ describe('release notes and updater', { skip }, () => {
     }
   });
 
+  it('gives git checkouts outside systemd the manual update steps', async () => {
+    delete process.env.OSS_UPDATE_SCRIPT;
+    const saved = process.env.INVOCATION_ID;
+    delete process.env.INVOCATION_ID;
+    try {
+      const { body } = await api('/status');
+      if (body.updater.kind !== 'git') return;
+      assert.equal(body.updater.command, 'git fetch origin --tags && git checkout --detach refs/tags/v1.2.0 && npm run install:all && npm run build');
+      assert.match(updater.manualUpdateCommand('main'), /git pull --ff-only origin main/);
+      for (const key of ['uiUpdateEnabled', 'autoUpdateEnabled']) {
+        const res = await settings({ [key]: true });
+        assert.equal(res.status, 409);
+        assert.equal(res.body.code, 'update_unsupported');
+      }
+      assert.equal((await settings({ trackMainEnabled: true })).status, 200);
+    } finally {
+      if (saved !== undefined) process.env.INVOCATION_ID = saved;
+    }
+  });
+
+  it('only treats a systemd unit for this checkout as its own', () => {
+    const file = path.join(dir, 'unit.service');
+    fs.writeFileSync(file, '[Service]\nWorkingDirectory=/opt/spotiqueue\n');
+    assert.equal(updater.unitRunsCheckout(file, '/opt/spotiqueue'), true);
+    assert.equal(updater.unitRunsCheckout(file, '/opt/spoti'), false);
+    fs.writeFileSync(file, '[Service]\nExecStart=/usr/bin/pm2 resurrect\n');
+    assert.equal(updater.unitRunsCheckout(file, '/opt/spotiqueue'), false);
+  });
+
+  it('compares main and finds the running release through GitHub', async () => {
+    const { getRunningCommit } = require('../utils/ossVersion');
+    const commit = getRunningCommit();
+    assert.match(commit, /^[0-9a-f]{40}$/);
+    const mock = process.env.OSS_RELEASE_MOCK_JSON;
+    delete process.env.OSS_RELEASE_MOCK_JSON;
+    delete process.env.OSS_APP_VERSION;
+    const main = commit;
+    app.spotify.routes.push(({ url }) => {
+      if (url.host !== 'api.github.com') return null;
+      if (url.pathname.endsWith('/releases')) return { data: RELEASES };
+      if (url.pathname.endsWith('/commits/main')) return { data: { sha: main } };
+      const m = url.pathname.match(/\/compare\/([^.]+\.[^.]+\.[^.]+)\.\.\./);
+      if (m) return { data: { status: m[1] === 'v1.2.0' ? 'behind' : 'ahead' } };
+      return { status: 404, data: {} };
+    });
+    try {
+      const { body } = await api('/status');
+      assert.equal(body.runningVersion, '1.1.0');
+      assert.equal(body.updateTarget.ref, 'v1.2.0');
+      assert.equal(body.updateAvailable, true);
+      await settings({ trackMainEnabled: true });
+      const same = (await api('/status')).body;
+      assert.equal(same.updateTarget.known, true);
+      assert.equal(same.updateAvailable, false);
+    } finally {
+      app.spotify.routes.length = 0;
+      process.env.OSS_RELEASE_MOCK_JSON = mock;
+      process.env.OSS_APP_VERSION = '1.0.0';
+    }
+  });
+
   it('auto-updates once and does not retry a failed release', async () => {
     assert.equal(await updater.checkForAutoUpdate(), false);
     await settings({ autoUpdateEnabled: true });

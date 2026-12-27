@@ -14,20 +14,20 @@ import { ReleaseNotesList } from '@/components/ReleaseNotes'
 import ProductHeader, { PAGE_SHELL } from '@/components/ProductHeader'
 
 const OPTIONS = [
-  { key: 'uiUpdateEnabled', label: 'Show update button', help: 'Allow installing updates from this page.' },
+  { key: 'uiUpdateEnabled', label: 'Show update button', help: 'Allow installing updates from this page.', needsUpdater: true },
   { key: 'trackMainEnabled', label: 'Track main branch', help: 'Install the newest commit on main instead of the latest release.' },
-  { key: 'autoUpdateEnabled', label: 'Auto-update', help: 'Check every hour and install new updates automatically.' }
+  { key: 'autoUpdateEnabled', label: 'Auto-update', help: 'Check every hour and install new updates automatically.', needsUpdater: true }
 ]
 
 const INSTALL_NOTICES = {
   docker: 'This install runs in Docker. Run this command in the SpotiQueue folder on the host to update.',
-  git: 'Updates from this page need SpotiQueue to run as a systemd service. You can update from the command line.',
+  git: 'Updates from this page need SpotiQueue to run as a systemd service. To update by hand, run this command in the SpotiQueue folder and then restart SpotiQueue.',
   systemd: 'The update service is not installed yet. Run this command in the SpotiQueue folder on the host.',
   manual: 'Updates from this page need a git checkout run by systemd.'
 }
 
 function Command({ children }) {
-  return <code className="mt-2 block overflow-x-auto whitespace-nowrap rounded-md border border-border bg-muted px-3 py-2 font-mono text-xs text-foreground">{children}</code>
+  return <code className="mt-2 block break-words rounded-md border border-border bg-muted px-3 py-2 font-mono text-xs text-foreground">{children}</code>
 }
 
 function LastRun({ run }) {
@@ -182,7 +182,7 @@ export default function UpdatesPage() {
                     </dd>
                     {target && (target.kind === 'tag' || target.commit) ? (
                       <dd className={`text-xs ${status.updateAvailable ? 'text-primary' : 'text-muted-foreground'}`}>
-                        {status.updateAvailable ? 'Update available' : 'Up to date'}
+                        {target.known === false ? 'Running commit unknown' : status.updateAvailable ? 'Update available' : 'Up to date'}
                       </dd>
                     ) : null}
                   </div>
@@ -235,8 +235,12 @@ export default function UpdatesPage() {
                   </>
                 }
               >
-                {OPTIONS.map((o) => (
-                  <SettingsRow key={o.key} label={o.label} help={o.help}>
+                {OPTIONS.filter((o) => updater.supported || !o.needsUpdater).map((o) => (
+                  <SettingsRow
+                    key={o.key}
+                    label={o.label}
+                    help={o.key === 'trackMainEnabled' && !updater.supported ? 'Look for new commits on main instead of new releases.' : o.help}
+                  >
                     <Switch
                       checked={!!settings[o.key]}
                       onCheckedChange={(v) => toggle(o.key, v)}
@@ -245,7 +249,7 @@ export default function UpdatesPage() {
                     />
                   </SettingsRow>
                 ))}
-                {settings.trackMainEnabled ? (
+                {settings.trackMainEnabled && updater.supported ? (
                   <form
                     onSubmit={(e) => {
                       e.preventDefault()

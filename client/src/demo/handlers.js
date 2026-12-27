@@ -436,6 +436,7 @@ function createApi(s) {
       id: e.id, fingerprint_id: e.fingerprint_id, guest_identity_id: d?.guest_identity_id || null,
       allowed_email: e.allowed_email || null, note: e.note || null, created_at: e.created_at,
       allowed_google_id: d?.google_id || null, allowed_github_id: d?.github_id || null, allowed_discord_id: d?.discord_id || null,
+      provider_account: d?.github_id ? `GitHub ID ${d.github_id}` : d?.google_id ? `Google ID ${d.google_id}` : d?.discord_id ? `Discord ID ${d.discord_id}` : null,
       fingerprint_username: d?.username || null,
       google_username: d?.google_username || null, github_username: d?.github_username || null, discord_username: d?.discord_username || null,
       verified_email: d?.guest_identity_id ? DEMO_EMAIL : null,

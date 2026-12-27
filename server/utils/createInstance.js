@@ -3,7 +3,7 @@ const { seedDefaultInstanceConfig } = require('../db');
 const { isValidInstanceSlug } = require('./domains');
 const { getAccountOrigin } = require('./domains');
 const logger = require('./logger');
-const { decrypt } = require('./encryption');
+const { hasSpotifyConnection } = require('./spotifyAppCredentials');
 
 async function createOwnedInstance({ user, slug, displayName, req }) {
   if (!user?.id) {
@@ -69,17 +69,10 @@ async function listOwnedInstances(userId, { includeDisabled = false } = {}) {
      ORDER BY created_at ASC`,
     [userId]
   );
-  return result.rows.map(({ spotify_refresh_token_enc: token, spotify_user_id: spotifyUser, ...row }) => {
-    let connected = false;
-    if (token && spotifyUser) {
-      try {
-        connected = !!decrypt(token);
-      } catch {
-        connected = false;
-      }
-    }
-    return { ...row, spotify_connected: connected };
-  });
+  return result.rows.map(({ spotify_refresh_token_enc, spotify_user_id, ...row }) => ({
+    ...row,
+    spotify_connected: hasSpotifyConnection({ spotify_refresh_token_enc, spotify_user_id })
+  }));
 }
 
 module.exports = { createOwnedInstance, listOwnedInstances };

@@ -11,7 +11,7 @@ const POLL_MS = 30 * 60 * 1000
 export function UpdatesProvider({ children }) {
   const { user, readOnly } = useSession()
   const userId = user?.id
-  const { pathname } = useLocation()
+  const { pathname, key: locationKey } = useLocation()
   const [status, setStatus] = useState(null)
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
@@ -60,6 +60,9 @@ export function UpdatesProvider({ children }) {
     const timer = setInterval(() => load({ quiet: true }), POLL_MS)
     return () => clearInterval(timer)
   }, [userId, load])
+
+  // Following a link inside the notes closes them.
+  useEffect(() => { setModalReleases([]) }, [locationKey])
 
   useEffect(() => {
     const unread = status?.releasesSinceAcknowledged || []

@@ -61,7 +61,7 @@ The app accepts these Spotify URL formats:
 
 ## Authentication Errors
 
-### "Spotify authentication failed"
+### "Spotify connection failed"
 
 **Check:**
 1. The Spotify redirect URI in the Developer Dashboard matches the one in **System settings > Spotify**
@@ -75,7 +75,7 @@ Spotify only accepts HTTPS redirect URIs, or HTTP on `127.0.0.1`. When `PUBLIC_O
 
 ## Queue Not Working
 
-### "No active Spotify device found"
+### "Nothing is playing on Spotify right now"
 
 **Solution:**
 1. Open Spotify on any device (phone, computer, web player)

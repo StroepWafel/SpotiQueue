@@ -75,6 +75,7 @@ describe('demo backend', () => {
     assert.equal(post('/api/fingerprint/whitelist-request', { message: 'hi' }).status, 200);
     const request = get('/api/admin/guest-whitelist/requests').data.requests.find((r) => r.message === 'hi');
     assert.equal(post(`/api/admin/guest-whitelist/requests/${request.id}/approve`).status, 200);
+    assert.ok(get('/api/admin/guest-whitelist').data.entries.every((e) => 'provider_account' in e));
     assert.equal(post('/api/fingerprint/generate').data.guest_allowlisted, true);
   });
 

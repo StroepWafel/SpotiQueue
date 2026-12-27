@@ -62,7 +62,11 @@ describe('parity audit fixes', { skip }, () => {
     const row = instances.find((i) => i.id === q.id);
     assert.equal(row.spotify_connected, false);
     assert.equal(row.spotify_refresh_token_enc, undefined);
-    assert.equal((await q.admin('/auth/status')).status, 200);
+    const status = await q.admin('/auth/status');
+    assert.equal(status.status, 200);
+    assert.equal(status.body.connected, false);
+    assert.equal((await q.admin('/admin/session')).body.instance.spotifyConnected, false);
+    assert.equal((await app.owner(`/api/platform/instances/${q.slug}/spotify/status`)).body.connected, false);
   });
 
   it('keeps the queue available when only the Spotify queue read fails', async () => {

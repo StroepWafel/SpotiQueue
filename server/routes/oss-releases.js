@@ -1,10 +1,10 @@
 const express = require('express');
 const { requirePlatformSession, requireWritablePlatformSession } = require('../middleware/auth');
 const { query, queryOne } = require('../db/pool');
-const { fetchGithubReleases, releasesNewerThan, pickLatestRelease, resolveRepo } = require('../utils/githubReleases');
-const { getRunningVersion, getRunningCommit, compareVersions } = require('../utils/ossVersion');
+const { fetchGithubReleases, releasesNewerThan, pickLatestRelease, resolveRepo, resolveRunningVersion } = require('../utils/githubReleases');
+const { getRunningCommit, compareVersions } = require('../utils/ossVersion');
 const { getOssUpdateSettings, applyOssUpdateSettings, startUpdate, getWebhookSecret, verifyWebhookSignature,
-  getUpdaterStatus, resolveUpdateTarget } = require('../utils/ossUpdate');
+  getUpdaterStatus, resolveUpdateTarget, detectInstall } = require('../utils/ossUpdate');
 const { routeHandler, readString } = require('../utils/routeHandler');
 const logger = require('../utils/logger');
 
@@ -31,7 +31,7 @@ router.get('/status', requirePlatformSession, routeHandler('oss_release_status_f
   }
   const latest = pickLatestRelease(releases);
   let acknowledgedTag = await getAcknowledgedTag(req.session.userId);
-  const runningVersion = getRunningVersion();
+  const runningVersion = await resolveRunningVersion(releases);
   if (!acknowledgedTag && latest) {
     // A new install has already seen everything up to the version it runs.
     acknowledgedTag = releases.find((r) => compareVersions(r.tag, runningVersion) <= 0)?.tag || '';
@@ -60,7 +60,7 @@ router.get('/status', requirePlatformSession, routeHandler('oss_release_status_f
     updateTarget: target,
     checkError,
     settings: updateSettings,
-    updater: getUpdaterStatus()
+    updater: getUpdaterStatus(target)
   });
 }));
 
@@ -88,6 +88,9 @@ router.patch('/settings', requireWritablePlatformSession, routeHandler('oss_upda
       return res.status(400).json({ error: 'Webhook secret must be 512 characters or fewer' });
     }
     patch.webhookSecret = body.webhookSecret;
+  }
+  if ((patch.uiUpdateEnabled || patch.autoUpdateEnabled) && !detectInstall().supported) {
+    return res.status(409).json({ error: 'This install cannot update itself.', code: 'update_unsupported' });
   }
   const changed = await applyOssUpdateSettings(patch);
   if (!changed.length) return res.status(400).json({ error: 'No settings to save' });

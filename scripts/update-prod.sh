@@ -128,7 +128,7 @@ main() {
 
   if [[ "${SPOTIQUEUE_SKIP_BACKUP:-}" != "1" ]]; then
     echo "==> database backup"
-    bash "$ROOT/scripts/backup-server.sh" || fail "The database backup failed."
+    SPOTIQUEUE_BACKUP_REV="$OLD_REV" bash "$ROOT/scripts/backup-server.sh" || fail "The database backup failed."
   fi
 
   PHASE="cutover"

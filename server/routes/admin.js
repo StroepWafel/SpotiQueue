@@ -1,6 +1,7 @@
 const express = require('express');
 const { query, queryOne, queryMany } = require('../db/pool');
 const { getConfig } = require('../utils/config');
+const { hasSpotifyConnection } = require('../utils/spotifyAppCredentials');
 const { requireAdminSession, resolveAdminAuth } = require('../middleware/adminSession');
 const { clearSessionCookie } = require('../utils/sessionCookies');
 const { routeHandler, readString } = require('../utils/routeHandler');
@@ -55,7 +56,7 @@ router.get('/session', routeHandler('admin_session_failed', 'Could not load your
     payload.instance = {
       slug: req.instance.slug,
       displayName: (req.instance.display_name || '').trim() || req.instance.slug,
-      spotifyConnected: !!(req.instance.spotify_refresh_token_enc && req.instance.spotify_user_id)
+      spotifyConnected: hasSpotifyConnection(req.instance)
     };
   }
   res.json(payload);
