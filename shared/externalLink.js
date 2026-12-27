@@ -16,3 +16,12 @@ export function isOffSiteHref(href, host = globalThis.location?.host) {
 export function externalLinkProps(href, { openInNewTab = false } = {}) {
   return openInNewTab || isOffSiteHref(href) ? NEW_TAB_LINK_PROPS : {}
 }
+
+/** True when a click follows a link to another page of this install in the same tab. */
+export function followsLocalLink(event) {
+  if (event.button > 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return false
+  const link = event.target?.closest?.('a[href]')
+  if (!link || (link.target && link.target !== '_self')) return false
+  const href = link.getAttribute('href') || ''
+  return href.startsWith('/') && !href.startsWith('//')
+}

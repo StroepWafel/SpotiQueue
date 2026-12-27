@@ -72,7 +72,7 @@ The guest page checks access in this order:
 
 When Spotify is not set up, not connected or rejecting its credentials, the guest page explains that the queue is not ready. The host also sees a link to fix it.
 
-The guest footer links to the GitHub repository. Terms, privacy and contact links appear only when `OSS_GUEST_LEGAL_FOOTER` is on.
+The guest footer links to the GitHub repository.
 
 The guest header links to `{origin}/{slug}/bigscreen`. When the whitelist or blacklist is visible to guests, the queue form links to `{origin}/{slug}/songs`.
 
@@ -117,7 +117,7 @@ Not mounted and not linked in the default UI:
 - Marketing SPA routes (`/gallery`, `/what-is`, landing funnel pages)
 - Host legal policy pages (`/terms`, `/privacy`, `/data-retention`, `/hosting-policy`)
 
-Production server returns 404 for those page paths.
+The public API paths and `/{slug}/guest-auth` return 404. Paths such as `/gallery` or `/terms` are ordinary queue URLs.
 
 ## Demo (GitHub Pages only)
 

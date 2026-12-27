@@ -1,9 +1,6 @@
 const { describe, it } = require('node:test');
 const assert = require('node:assert/strict');
-const {
-  isSaasOnlyPagePath,
-  guestLegalFooterEnabled
-} = require('../ossProductSurface');
+const { isSaasOnlyPagePath } = require('../ossProductSurface');
 
 describe('ossProductSurface', () => {
   it('flags SaaS-only marketing and legal paths', () => {
@@ -15,13 +12,10 @@ describe('ossProductSurface', () => {
     assert.equal(isSaasOnlyPagePath('/party/guest-auth'), true);
   });
 
-  it('guest legal footer is off unless OSS_GUEST_LEGAL_FOOTER is set', () => {
-    const prev = process.env.OSS_GUEST_LEGAL_FOOTER;
-    delete process.env.OSS_GUEST_LEGAL_FOOTER;
-    assert.equal(guestLegalFooterEnabled(), false);
-    process.env.OSS_GUEST_LEGAL_FOOTER = '1';
-    assert.equal(guestLegalFooterEnabled(), true);
-    if (prev === undefined) delete process.env.OSS_GUEST_LEGAL_FOOTER;
-    else process.env.OSS_GUEST_LEGAL_FOOTER = prev;
+  it('ships no guest legal footer', () => {
+    const fs = require('fs');
+    const path = require('path');
+    const footer = fs.readFileSync(path.join(__dirname, '../../client/src/components/GuestFooter.jsx'), 'utf8');
+    assert.doesNotMatch(footer, /LEGAL_FOOTER|CONTACT_EMAIL|\/terms|\/privacy/);
   });
 });

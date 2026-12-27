@@ -33,3 +33,18 @@ it('lays out chart axis labels without overlap', async () => {
     }
   }
 });
+
+it('detects clicks that follow a local link', async () => {
+  const { followsLocalLink } = await loadEsm('shared/externalLink.js');
+  const click = (href, extra = {}, target = '') => ({
+    button: 0,
+    target: { closest: () => (href == null ? null : { target, getAttribute: () => href }) },
+    ...extra
+  });
+  assert.equal(followsLocalLink(click('/account/settings?p=host')), true);
+  assert.equal(followsLocalLink(click(null)), false);
+  assert.equal(followsLocalLink(click('https://github.com', {}, '_blank')), false);
+  assert.equal(followsLocalLink(click('#notes')), false);
+  assert.equal(followsLocalLink(click('//example.com')), false);
+  assert.equal(followsLocalLink(click('/account', { ctrlKey: true })), false);
+});

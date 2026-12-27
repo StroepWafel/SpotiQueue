@@ -19,12 +19,7 @@ function isSaasOnlyPagePath(pathname) {
   return false;
 }
 
-function guestLegalFooterEnabled() {
-  return process.env.OSS_GUEST_LEGAL_FOOTER === '1' || process.env.OSS_GUEST_LEGAL_FOOTER === 'true';
-}
-
 module.exports = {
   SAAS_ONLY_PAGE_PATHS,
-  isSaasOnlyPagePath,
-  guestLegalFooterEnabled
+  isSaasOnlyPagePath
 };
