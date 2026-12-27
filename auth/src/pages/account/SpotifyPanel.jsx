@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import api, { apiError, getInstanceAdminUrl } from '@/lib/api'
 import { useSession } from '@/lib/session'
 import Panel, { Loading } from '@/components/Panel'
@@ -38,7 +38,23 @@ function RedirectFallbackNote({ status }) {
   )
 }
 
+const CALLBACK_ERRORS = {
+  spotify_auth_invalid: 'That Spotify sign-in link expired. Try connecting again.',
+  spotify_connection_failed: 'Could not connect Spotify. Check your app credentials and try again.'
+}
+
 export default function SpotifyPanel({ readOnly }) {
+  const [params, setParams] = useSearchParams()
+  const [callbackError] = useState(() => {
+    const code = params.get('error')
+    return code ? CALLBACK_ERRORS[code] || 'Spotify sign-in was cancelled or failed.' : ''
+  })
+  useEffect(() => {
+    if (!params.has('error')) return
+    const next = new URLSearchParams(params)
+    next.delete('error')
+    setParams(next, { replace: true })
+  }, [params, setParams])
   const { instances } = useSession()
   const [status, setStatus] = useState(null)
   const [loading, setLoading] = useState(true)
@@ -108,6 +124,7 @@ export default function SpotifyPanel({ readOnly }) {
 
   return (
     <Panel title="Spotify" description="Your Spotify Developer app credentials are shared by all of your queues.">
+      <Notice className="mb-4">{callbackError}</Notice>
       {loading ? <Loading /> : (
         <fieldset disabled={readOnly} className="min-w-0 border-0 p-0">
           <section className="card space-y-4">

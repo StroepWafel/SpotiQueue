@@ -153,7 +153,7 @@ Queue settings live in `/{slug}/admin`:
 - **Devices**: Block devices and reset cooldowns
 - **Configuration**: Queue name and URL, cooldowns, voting, guest sign-in, filtering and display options
 - **Host settings**: The install-wide host settings and integration status
-- **Statistics**: Device and queue activity
+- **Statistics**: Queue attempts, guest activity, top tracks, votes and queue depth over 24 hours, 7 days or 30 days
 - **Danger zone**: Reset settings, clear guest data or delete the queue
 
 ## Usage

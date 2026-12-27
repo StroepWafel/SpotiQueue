@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Link, useSearchParams } from 'react-router-dom'
+import { Link } from 'react-router-dom'
 import api, { apiError, getInstanceAdminUrl, getInstanceQueueUrl } from '@/lib/api'
 import { spotifyConnectTarget } from '@/lib/spotifyConnect'
 import usePageTitle from '@/lib/usePageTitle'
@@ -10,12 +10,6 @@ import DefaultQueueSetting from '@/components/DefaultQueueSetting'
 import Field, { useFieldErrors } from '@/components/Field'
 import Notice from '@/components/Notice'
 import ProductHeader, { PAGE_SHELL } from '@/components/ProductHeader'
-
-const SPOTIFY_ERRORS = {
-  spotify_auth_failed: 'Spotify sign-in was cancelled or failed.',
-  spotify_auth_invalid: 'That Spotify sign-in link expired. Try connecting again.',
-  spotify_connection_failed: 'Could not connect Spotify. Check your app credentials and try again.'
-}
 
 const textAction = 'inline-flex min-h-[44px] items-center text-sm text-muted-foreground underline-offset-2 hover:text-foreground hover:underline sm:min-h-0'
 
@@ -196,16 +190,10 @@ export default function DashboardPage() {
   usePageTitle('Dashboard')
   const { user, instances, setInstances, readOnly, refresh } = useSession()
   const { status: updates } = useUpdates()
-  const [params, setParams] = useSearchParams()
-  const [spotifyError] = useState(() => SPOTIFY_ERRORS[params.get('error')] || '')
 
   useEffect(() => {
     refresh().catch(() => {})
   }, [refresh])
-
-  useEffect(() => {
-    if (params.get('error')) setParams({}, { replace: true })
-  }, [params, setParams])
 
   return (
     <div className="product-shell flex min-h-dvh flex-col">
@@ -217,7 +205,6 @@ export default function DashboardPage() {
             <p className="mt-1 break-all text-sm text-muted-foreground">{user?.email}</p>
           </div>
 
-          <Notice>{spotifyError}</Notice>
           {readOnly ? <Notice tone="warning">This account is disabled. You can view your queues but cannot change them.</Notice> : null}
           {updates?.hasUnacknowledged ? (
             <Notice tone="success">

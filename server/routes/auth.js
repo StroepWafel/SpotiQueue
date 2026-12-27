@@ -1,115 +1,66 @@
 const express = require('express');
-const axios = require('axios');
-const { routeHandler } = require('../utils/routeHandler');
-const { startInstanceSpotifyAuthorize } = require('../utils/spotifyOwnerOAuth');
 const { query, queryOne } = require('../db/pool');
-const { encrypt, decrypt } = require('../utils/encryption');
-const { requireAdminSession, resolveAdminAuth } = require('../middleware/adminSession');
+const { routeHandler } = require('../utils/routeHandler');
+const { requireAdminSession } = require('../middleware/adminSession');
 const { clearTokenCache, clearPlayerCaches } = require('../utils/spotify');
+const { resolveSpotifyDisplayName } = require('../utils/spotifyProfile');
+const { isSpotifyByoRequired } = require('../utils/platformSettings');
 const { resolveSpotifyAppCredentials } = require('../utils/spotifyAppCredentials');
-const { getPublicOrigin, getInstanceAdminUrl, toSpotifyRedirectUri, getSpotifyAccountRedirect } = require('../utils/domains');
+const { startInstanceSpotifyAuthorize, completeInstanceSpotifyCallback } = require('../utils/spotifyOwnerOAuth');
+const { getSpotifyAccountRedirect } = require('../utils/domains');
+const logger = require('../utils/logger');
 
 const router = express.Router({ mergeParams: true });
 
-function instanceSpotifyRedirectUri(slug) {
-  const raw = `${getPublicOrigin()}/${slug}/api/auth/callback`;
-  return toSpotifyRedirectUri(raw);
-}
+/** Legacy per-slug callback. The OAuth state still identifies the queue. */
+router.get('/callback', routeHandler('spotify_callback_failed', 'Could not finish Spotify sign-in', completeInstanceSpotifyCallback));
 
-router.get('/authorize', requireAdminSession, routeHandler('instance_spotify_authorize_failed', 'Could not start Spotify sign-in', async (req, res) => {
-  const { authUrl, redirectUri, redirectFallbackFrom } = await startInstanceSpotifyAuthorize(req.instance, req, { res });
-  res.json({ authUrl, redirectUri, redirectFallbackFrom });
+router.use(requireAdminSession);
+
+router.get('/authorize', routeHandler('instance_spotify_authorize_failed', 'Could not start Spotify sign-in', async (req, res) => {
+  res.json(await startInstanceSpotifyAuthorize(req.instance, req, { res }));
 }));
 
-router.get('/callback', async (req, res) => {
-  const { code, error, state } = req.query;
-  const slug = req.instanceSlug;
-  const adminUrl = getInstanceAdminUrl(slug);
+router.get('/status', routeHandler('instance_spotify_status_failed', 'Could not load Spotify status', async (req, res) => {
+  const instance = req.instance;
+  const profile = await resolveSpotifyDisplayName(instance);
+  const requireByo = await isSpotifyByoRequired();
+  const app = await resolveSpotifyAppCredentials(instance);
+  const owner = await queryOne('SELECT spotify_client_id, spotify_client_secret_enc FROM users WHERE id = $1', [instance.owner_user_id]);
+  const { redirectUri, fallbackFrom } = await getSpotifyAccountRedirect();
+  res.json({
+    connected: !!(instance.spotify_refresh_token_enc && (profile.spotify_user_id || instance.spotify_user_id)),
+    spotify_user_id: profile.spotify_user_id,
+    spotify_display_name: profile.spotify_display_name,
+    has_client_credentials: requireByo
+      ? !!(owner?.spotify_client_id && owner?.spotify_client_secret_enc)
+      : !!(app.clientId && app.clientSecret),
+    requireByo,
+    redirectUri,
+    redirectFallbackFrom: fallbackFrom
+  });
+}));
 
-  if (error || !code || !state) {
-    return res.redirect(`${adminUrl}?error=spotify_auth_failed`);
-  }
+router.post('/disconnect', routeHandler('instance_spotify_disconnect_failed', 'Failed to disconnect Spotify account', async (req, res) => {
+  await query(
+    `UPDATE instances SET spotify_refresh_token_enc = NULL, spotify_user_id = NULL, spotify_display_name = NULL, updated_at = NOW()
+     WHERE id = $1`,
+    [req.instanceId]
+  );
+  clearTokenCache(req.instanceId);
+  clearPlayerCaches(req.instanceId);
+  logger.info('instance_spotify_disconnected', { ...logger.requestFields(req), instanceId: req.instanceId });
+  res.json({ success: true });
+}));
 
-  try {
-    const instance = await queryOne(
-      `SELECT * FROM instances WHERE id = $1 AND spotify_oauth_state = $2 AND spotify_oauth_state_at > NOW() - INTERVAL '15 minutes'`,
-      [req.instanceId, state]
-    );
-    if (!instance) {
-      return res.redirect(`${adminUrl}?error=spotify_auth_invalid`);
-    }
-
-    const app = await resolveSpotifyAppCredentials(instance);
-    const redirectUri = instanceSpotifyRedirectUri(slug);
-    const authHeader = Buffer.from(`${app.clientId}:${app.clientSecret}`).toString('base64');
-    const tokenResponse = await axios.post(
-      'https://accounts.spotify.com/api/token',
-      new URLSearchParams({ grant_type: 'authorization_code', code, redirect_uri: redirectUri }),
-      { headers: { 'Content-Type': 'application/x-www-form-urlencoded', Authorization: `Basic ${authHeader}` } }
-    );
-
-    const userResponse = await axios.get('https://api.spotify.com/v1/me', {
-      headers: { Authorization: `Bearer ${tokenResponse.data.access_token}` }
-    });
-
-    const displayName =
-      typeof userResponse.data.display_name === 'string' && userResponse.data.display_name.trim()
-        ? userResponse.data.display_name.trim()
-        : null;
-
-    await query(
-      `UPDATE instances SET spotify_refresh_token_enc = $2, spotify_user_id = $3, spotify_display_name = $4,
-        spotify_oauth_state = NULL, spotify_oauth_state_at = NULL, updated_at = NOW() WHERE id = $1`,
-      [instance.id, encrypt(tokenResponse.data.refresh_token), userResponse.data.id, displayName]
-    );
-    clearTokenCache(instance.id);
-
-    res.redirect(`${adminUrl}?p=spotify&connected=1`);
-  } catch (err) {
-    console.error('Token exchange error:', err.response?.data || err.message);
-    res.redirect(`${adminUrl}?error=spotify_connection_failed`);
-  }
-});
-
-router.get('/status', async (req, res) => {
-  try {
-    const instance = req.instance;
-    const refreshEnc = instance.spotify_refresh_token_enc;
-    const hasRefreshToken = !!(refreshEnc && decrypt(refreshEnc));
-    const app = await resolveSpotifyAppCredentials(instance);
-    let redirect = {};
-    if ((await resolveAdminAuth(req)).authenticated) {
-      const { redirectUri, fallbackFrom } = await getSpotifyAccountRedirect();
-      redirect = { redirectUri, redirectFallbackFrom: fallbackFrom };
-    }
-    res.json({
-      ...redirect,
-      connected: hasRefreshToken && !!app.clientId && !!app.clientSecret && !!instance.spotify_user_id,
-      hasRefreshToken,
-      hasClientId: !!app.clientId,
-      hasClientSecret: !!app.clientSecret,
-      userId: instance.spotify_user_id || null
-    });
-  } catch (err) {
-    res.status(500).json({ error: err.message });
-  }
-});
-
-router.post('/disconnect', requireAdminSession, async (req, res) => {
-  try {
-    const instanceId = req.instanceId;
-    await query(
-      `UPDATE instances SET spotify_refresh_token_enc = NULL, spotify_user_id = NULL, spotify_display_name = NULL, updated_at = NOW()
-       WHERE id = $1`,
-      [instanceId]
-    );
-    clearTokenCache(instanceId);
-    clearPlayerCaches(instanceId);
-    res.json({ success: true, message: 'Spotify account disconnected successfully' });
-  } catch (error) {
-    console.error('Disconnect error:', error);
-    res.status(500).json({ error: 'Failed to disconnect Spotify account' });
-  }
-});
+function credentialsMoved(req, res) {
+  res.status(410).json({
+    error: 'Spotify app credentials are managed in System settings, not per queue.',
+    code: 'byok_account_scoped'
+  });
+}
+router.put('/credentials', credentialsMoved);
+router.delete('/credentials', credentialsMoved);
 
 module.exports = router;
+module.exports.credentialsMoved = credentialsMoved;
