@@ -77,7 +77,6 @@ async function start(t) {
   app.use('/fingerprint', require('../routes/fingerprint'));
   app.use('/queue', require('../routes/queue'));
   app.use('/prequeue', require('../routes/prequeue'));
-  app.use('/song-lists', require('../routes/song-lists'));
   app.use('/config', require('../routes/config'));
   app.use('/admin', require('../routes/admin'));
   const server = await new Promise((resolve) => {
@@ -132,7 +131,7 @@ test('validate uses the cookie and reports device state', async (t) => {
 
 test('guest routes ignore body and query fingerprint ids', async (t) => {
   const call = await start(t);
-  const posts = ['/queue/search', '/queue/add', '/queue/vote', '/queue/undo', '/prequeue/submit', '/song-lists/guest/request', '/fingerprint/whitelist-request'];
+  const posts = ['/queue/search', '/queue/add', '/queue/vote', '/queue/undo', '/prequeue/submit', '/fingerprint/whitelist-request'];
   for (const url of posts) {
     const res = await call(url, { method: 'POST', body: { fingerprint_id: OTHER, track_id: 't1' } });
     assert.equal(res.status, 400, url);
@@ -148,12 +147,6 @@ test('votes belong to the cookie device', async (t) => {
   assert.equal(votes[0].fingerprint_id, MINE);
   assert.deepEqual((await call('/queue/votes', { cookie: MINE })).data.userVotes, { [ITEM]: 1 });
   assert.deepEqual((await call(`/queue/votes?fingerprint_id=${MINE}`, { cookie: OTHER })).data.userVotes, {});
-});
-
-test('song requests need a known device', async (t) => {
-  const call = await start(t);
-  const res = await call('/song-lists/guest/request', { method: 'POST', cookie: 'c'.repeat(32), body: { track_id: 't1' } });
-  assert.equal(res.status, 400);
 });
 
 test('admin device responses include the full device record', async (t) => {

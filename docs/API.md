@@ -65,8 +65,9 @@ The guest device comes only from the `fingerprint_id` cookie. Ids in the request
 | GET | `/{google,github,discord}/status` | Whether the provider is configured and linked |
 | POST | `/{google,github,discord}/unlink` | Unlink the provider and end the guest session |
 | POST | `/prequeue/submit` | Prequeue request |
-| GET | `/song-lists/guest/browse` | Browse lists |
-| POST | `/song-lists/guest/request` | Request a song |
+| GET | `/songs` | Visible whitelist (`list=allow`) or blacklist (`list=deny`), with `q`, `page` and `limit` |
+| POST | `/songs/search` | Search Spotify for a song request |
+| POST | `/songs/requests` | Request a song for the whitelist with `track_id` or `track_url` |
 
 ### Instance admin (account session of the queue owner)
 
@@ -80,7 +81,7 @@ The guest device comes only from the `fingerprint_id` cookie. Ids in the request
 | POST | `/admin/devices/:id/reset-cooldown`, `/admin/devices/reset-all-cooldowns` | Reset cooldowns |
 | POST/DELETE | `/admin/devices/:id/allowlist` | Add or remove a device from the guest allowlist |
 | GET | `/admin/pending-counts` | Pending prequeue, song request and access request counts |
-| GET/POST/DELETE | `/admin/banned-tracks` | Bans |
+| GET/POST/DELETE | `/admin/banned-tracks` | Legacy bans, stored on the blacklist |
 | GET | `/admin/client-url`, `/admin/stats` | URLs and stats |
 | POST | `/admin/reset-all-data` | Danger zone |
 | GET | `/admin/queue` | Live queue with guest labels |
@@ -89,7 +90,18 @@ The guest device comes only from the `fingerprint_id` cookie. Ids in the request
 | POST | `/admin/queue/items/:id/ban-track`, `/block-device`, `/force-cooldown` | Moderate a pending song |
 | POST | `/admin/queue/play`, `/pause`, `/seek`, `/skip` | Playback control |
 | POST | `/admin/queue/clear`, `/admin/queue/clear-spotify` | Clear pending SpotiQueue songs or Spotify's own queue |
-| GET/POST/DELETE | `/admin/song-lists/*` | Playlists, imports, requests |
+| GET/POST | `/admin/songs` | Whitelist (`allow`) or blacklist (`deny`). Add with `list` and `track_id` |
+| DELETE | `/admin/songs/:list/:trackId` | Remove every entry for a song on that list |
+| GET | `/admin/songs/check?track_id=` | Whether a song is whitelisted or banned |
+| POST | `/admin/songs/search` | Search Spotify with list membership |
+| GET | `/admin/songs/whitelist/enabled` | Whether the whitelist is enforced |
+| GET/POST | `/admin/songs/playlists` | Playlist and album sources. Import with `list_type`, `playlist_id` and `auto_push` |
+| PATCH/DELETE | `/admin/songs/playlists/:id` | Set `auto_push` or remove a source |
+| POST | `/admin/songs/playlists/:id/sync` | Sync a source from Spotify |
+| GET | `/admin/songs/playlists/:id/songs` | Songs from one source |
+| DELETE | `/admin/songs/playlists/:id/songs/:trackId` | Remove a song from one source |
+| GET | `/admin/songs/requests` | Guest song requests by `status` |
+| POST | `/admin/songs/requests/:id/approve`, `/admin/songs/requests/:id/deny` | Resolve a song request |
 | GET/POST | `/admin/guest-whitelist` | Guest allowlist. Add with `fingerprint_id`, `guest_identity_id` or `email` |
 | DELETE | `/admin/guest-whitelist/:id` | Remove an allowlist entry |
 | GET | `/admin/guest-whitelist/requests` | Access requests by `status` |

@@ -6,7 +6,6 @@ import { useDialog } from './components/DialogProvider'
 import { ThemeToggle } from './components/theme-toggle'
 import AdminLogin from './components/AdminLogin'
 import DeviceManagement from './components/DeviceManagement'
-import BannedTracks from './components/BannedTracks'
 import Configuration from './components/Configuration'
 import HostSettings from './components/HostSettings'
 import PrequeueManagement from './components/PrequeueManagement'
@@ -20,6 +19,8 @@ import GuestAllowlist from './components/GuestAllowlist'
 import DonationNudge from './components/DonationNudge'
 import { Button, buttonVariants } from './components/ui/button'
 import { cn } from '@/lib/utils'
+import { registerAdminMainScroll } from './lib/adminMainScroll'
+import { readUrlParam, resolveUrlSection, writeUrlParams } from '@shared/urlSection'
 import useAdminPendingCounts from './lib/useAdminPendingCounts'
 import PendingCountBadge from './lib/PendingCountBadge'
 
@@ -37,6 +38,21 @@ function displaySlug(slug) {
   }
 }
 
+const TABS = [
+  { id: 'live', label: 'Live queue' },
+  { id: 'spotify', label: 'Spotify' },
+  { id: 'songs', label: 'Song rules' },
+  { id: 'allowlist', label: 'Whitelist' },
+  { id: 'theme', label: 'Theme' },
+  { id: 'qr', label: 'QR code' },
+  { id: 'prequeue', label: 'Prequeue' },
+  { id: 'devices', label: 'Devices' },
+  { id: 'config', label: 'Configuration' },
+  { id: 'host', label: 'Host settings' },
+  { id: 'stats', label: 'Statistics' }
+]
+const TAB_IDS = TABS.map((tab) => tab.id)
+
 function App() {
   const isDemoMode = import.meta.env.VITE_DEMO_MODE === 'true'
   const [authReady, setAuthReady] = useState(false)
@@ -46,8 +62,7 @@ function App() {
   const [authError, setAuthError] = useState('')
   const [loggingOut, setLoggingOut] = useState(false)
   const [activeTab, setActiveTab] = useState(() => {
-    const requested = new URLSearchParams(window.location.search).get('p')
-    return requested === 'spotify' || requested === 'host' ? requested : 'live'
+    return resolveUrlSection(readUrlParam('p'), TAB_IDS, 'live')
   })
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const [instanceName, setInstanceName] = useState('')
@@ -182,22 +197,11 @@ function App() {
     setAuthenticated(false)
   }
 
-  const tabs = [
-    { id: 'live', label: 'Live queue' },
-    { id: 'spotify', label: 'Spotify' },
-    { id: 'songs', label: 'Song lists' },
-    { id: 'allowlist', label: 'Whitelist' },
-    { id: 'theme', label: 'Theme' },
-    { id: 'qr', label: 'QR code' },
-    { id: 'prequeue', label: 'Prequeue' },
-    { id: 'devices', label: 'Devices' },
-    { id: 'banned', label: 'Banned tracks' },
-    { id: 'config', label: 'Configuration' },
-    { id: 'host', label: 'Host settings' },
-    { id: 'stats', label: 'Statistics' }
-  ]
+
+  const tabs = TABS
 
   const selectTab = (id) => {
+    if (id !== activeTab) writeUrlParams({ p: id, s: '' })
     setActiveTab(id)
     setSidebarOpen(false)
   }
@@ -433,7 +437,7 @@ function App() {
               <div className="shrink-0 pt-3">{sidebarFooter}</div>
             </div>
 
-            <main ref={mainRef} className="min-h-0 min-w-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-y-contain p-3 pb-safe sm:p-4 lg:p-5 [-webkit-overflow-scrolling:touch]">
+            <main ref={(el) => { mainRef.current = el; registerAdminMainScroll(el) }} className="min-h-0 min-w-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-y-contain p-3 pb-safe sm:p-4 lg:p-5 [-webkit-overflow-scrolling:touch]">
               <div key={activeTab} className="panel-enter w-full">
                 {activeTab === 'live' && <LiveQueue />}
                 {activeTab === 'spotify' && <SpotifyConnect onStatusChange={setSpotifyConnected} />}
@@ -443,7 +447,6 @@ function App() {
                 {activeTab === 'qr' && <QrCode />}
                 {activeTab === 'prequeue' && <PrequeueManagement />}
                 {activeTab === 'devices' && <DeviceManagement />}
-                {activeTab === 'banned' && <BannedTracks />}
                 {activeTab === 'config' && <Configuration />}
                 {activeTab === 'host' && <HostSettings />}
                 {activeTab === 'stats' && <Stats />}

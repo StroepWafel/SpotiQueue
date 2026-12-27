@@ -86,15 +86,11 @@ const SECTIONS = [
     ]
   },
   {
-    id: 'config-songs',
-    title: 'Songs',
-    description: 'Content filtering and song lists.',
+    id: 'config-content',
+    title: 'Content',
+    description: 'What guests are allowed to request.',
     items: [
-      toggle('ban_explicit', 'Ban explicit songs', 'Block songs marked explicit by Spotify.'),
-      toggle('song_whitelist_enabled', 'Enforce song whitelist'),
-      toggle('song_blacklist_enabled', 'Enforce song blacklist', undefined, true),
-      toggle('song_lists_visible', 'Show song lists on the guest queue'),
-      toggle('song_requests_enabled', 'Allow guests to request allow-list songs')
+      toggle('ban_explicit', 'Ban explicit songs', 'Block tracks marked explicit by Spotify.')
     ]
   },
   {
