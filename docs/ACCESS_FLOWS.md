@@ -41,6 +41,8 @@ Platform session APIs live under `{origin}/api/platform/*` (see [API.md](./API.m
 
 Instance APIs: `{origin}/{slug}/api/*`.
 
+An unknown `{slug}` on any of these pages or on `{origin}/{slug}/admin` shows a **Queue not found** page. The production server returns HTTP 404 for it. A disabled queue shows **Queue unavailable**.
+
 When Spotify is not set up, not connected or rejecting its credentials, the guest page explains that the queue is not ready. The host also sees a link to fix it.
 
 Guest footer in the default OSS build shows GitHub only. Terms, privacy, and contact mailto links are not shipped (`OSS_GUEST_LEGAL_FOOTER` is off by default).
@@ -56,7 +58,7 @@ When this device has an authenticated **host session** for `{slug}`, the guest h
 | Admin shell | `{origin}/{slug}/admin` |
 | Signed-out visitor | Redirects to `{origin}/account/login?admin=/{slug}/admin` and returns after sign-in |
 
-Instance admin uses the same account session as `/account`. Only the owner of `{slug}` can open it. Logging out in instance admin ends the account session. The admin header links back to `{origin}/{slug}`, and the sidebar links to `{origin}/account/dashboard` and `{origin}/account/settings`.
+Instance admin uses the same account session as `/account`. Only the owner of `{slug}` can open it. Logging out in instance admin ends the account session. The admin header links back to `{origin}/{slug}`, and the sidebar has **Dashboard** (`{origin}/account/dashboard`) and **System settings** (`{origin}/account/settings`) links.
 
 Theme and compact mode are shared by `/account`, the guest queue, display mode and instance admin.
 

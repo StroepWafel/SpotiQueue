@@ -5,7 +5,7 @@ const path = require('path');
 
 const { initDatabase } = require('./db');
 const { createSessionMiddleware } = require('./sessionMiddleware');
-const { instanceResolver } = require('./middleware/instanceResolver');
+const { instanceResolver, instanceExists } = require('./middleware/instanceResolver');
 const { assertHardenedSecrets, isHardenedRuntime } = require('./utils/runtime');
 const { getPublicOrigin, RESERVED_SLUGS } = require('./utils/domains');
 const logger = require('./utils/logger');
@@ -129,24 +129,38 @@ function attachOssErrorHandler(app) {
   });
 }
 
+/** Serve a queue page shell, with HTTP 404 when the queue does not exist. */
+function sendQueuePage(indexPath, exists = instanceExists) {
+  return async (req, res, next) => {
+    try {
+      if (!(await exists(req.params.instanceSlug))) res.status(404);
+      res.sendFile(indexPath);
+    } catch (err) {
+      next(err);
+    }
+  };
+}
+
 function attachOssProductionSpa(app) {
   const clientBuild = path.join(__dirname, '../client/build');
   const adminBuild = path.join(__dirname, '../admin/build');
   const authBuild = path.join(__dirname, '../auth/build');
+  const clientPage = sendQueuePage(path.join(clientBuild, 'index.html'));
+  const adminPage = sendQueuePage(path.join(adminBuild, 'index.html'));
   // registerRootRedirectRoutes already mounted GET / before static assets.
   app.use('/account', express.static(authBuild));
   app.get('/account/*', (req, res) => res.sendFile(path.join(authBuild, 'index.html')));
   app.use('/_admin', express.static(adminBuild, { index: false }));
-  app.get('/:instanceSlug/admin', (req, res) => res.sendFile(path.join(adminBuild, 'index.html')));
-  app.get('/:instanceSlug/admin/*', (req, res) => res.sendFile(path.join(adminBuild, 'index.html')));
+  app.get('/:instanceSlug/admin', adminPage);
+  app.get('/:instanceSlug/admin/*', adminPage);
   app.use(express.static(clientBuild));
-  app.get('/:instanceSlug/display', (req, res) => res.sendFile(path.join(clientBuild, 'index.html')));
-  app.get('/:instanceSlug/bigscreen', (req, res) => res.sendFile(path.join(clientBuild, 'index.html')));
-  app.get('/:instanceSlug/songs', (req, res) => res.sendFile(path.join(clientBuild, 'index.html')));
-  app.get('/:instanceSlug/oauth/link-consent', (req, res) => res.sendFile(path.join(clientBuild, 'index.html')));
+  app.get('/:instanceSlug/display', clientPage);
+  app.get('/:instanceSlug/bigscreen', clientPage);
+  app.get('/:instanceSlug/songs', clientPage);
+  app.get('/:instanceSlug/oauth/link-consent', clientPage);
   app.get('/:instanceSlug', (req, res, next) => {
     if (req.path.startsWith('/api')) return next();
-    res.sendFile(path.join(clientBuild, 'index.html'));
+    return clientPage(req, res, next);
   });
 }
 
@@ -208,6 +222,7 @@ function isClientViteAssetPath(pathname) {
 module.exports = {
   createOssApp,
   attachOssProductionSpa,
+  sendQueuePage,
   attachOssErrorHandler,
   startOssBackgroundJobs,
   isAdminPagePath,

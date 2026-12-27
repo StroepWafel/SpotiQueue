@@ -13,6 +13,7 @@ import App from './App'
 import Display from './components/Display'
 import SongListsPage from './components/SongListsPage'
 import OAuthLinkConsent from './components/OAuthLinkConsent'
+import InstanceExistenceGate from './components/InstanceExistenceGate'
 
 const root = ReactDOM.createRoot(document.getElementById('root'))
 
@@ -74,6 +75,14 @@ function routeKind() {
 
 function Root() {
   const kind = routeKind()
+  return (
+    <InstanceExistenceGate slug={guestSlugFromPath()} surface={kind}>
+      <Route kind={kind} />
+    </InstanceExistenceGate>
+  )
+}
+
+function Route({ kind }) {
   if (kind === 'display') return <Display />
   if (kind === 'songs') return <SongListsPage />
   if (kind === 'oauth-consent') return <OAuthLinkConsent />

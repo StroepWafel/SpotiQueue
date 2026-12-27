@@ -39,7 +39,7 @@ Prefix legend:
 
 ## Instance (guest + admin)
 
-Mounted under `/{slug}/api` after `instanceResolver`.
+Mounted under `/{slug}/api` after `instanceResolver`. An unknown `{slug}` returns 404 `Instance not found`, and a disabled one returns 403 with `adminDisabled: true`. The guest and admin apps use these responses to show their not-found pages.
 
 ### Guest-facing
 

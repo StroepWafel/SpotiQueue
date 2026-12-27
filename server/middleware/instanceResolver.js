@@ -8,6 +8,13 @@ async function resolveInstanceBySlug(slug) {
   return queryOne(`SELECT * FROM instances WHERE slug = $1 AND status = 'active'`, [slug.toLowerCase()]);
 }
 
+/** True when a queue row exists for the slug, whether active or disabled. */
+async function instanceExists(slug) {
+  if (!slug || !isValidInstanceSlug(slug)) return false;
+  const row = await queryOne('SELECT 1 FROM instances WHERE slug = $1', [slug.toLowerCase()]);
+  return !!row;
+}
+
 async function instanceResolver(req, res, next) {
   const slug = req.params.instanceSlug;
   if (!slug) return res.status(400).json({ error: 'Instance slug required' });
@@ -29,4 +36,4 @@ async function instanceResolver(req, res, next) {
   next();
 }
 
-module.exports = { instanceResolver, resolveInstanceBySlug };
+module.exports = { instanceResolver, resolveInstanceBySlug, instanceExists };
