@@ -25,7 +25,7 @@ export function GuestFooter({ publicConfig: _publicConfig, className = '' }) {
 
   return (
     <footer
-      className={`border-t border-border/60 pt-3 mt-auto flex flex-col gap-2 ${className}`.trim()}
+      className={`border-t border-border/60 pt-3 mt-auto shrink-0 w-full flex flex-col gap-2 ${className}`.trim()}
     >
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
         <span>SpotiQueue is free to self-host.</span>

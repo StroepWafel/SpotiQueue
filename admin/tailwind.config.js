@@ -1,9 +1,15 @@
+import path from 'path'
+import { fileURLToPath } from 'url'
+
+const appDir = path.dirname(fileURLToPath(import.meta.url))
+
 /** @type {import('tailwindcss').Config} */
 export default {
   darkMode: 'class',
   content: [
-    './index.html',
-    './src/**/*.{js,jsx}',
+    path.join(appDir, 'index.html'),
+    path.join(appDir, 'src/**/*.{js,jsx,ts,tsx}'),
+    path.join(appDir, '../client/src/**/*.{js,jsx,ts,tsx}'),
   ],
   theme: {
     extend: {
