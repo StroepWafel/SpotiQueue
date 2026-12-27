@@ -133,4 +133,4 @@ The guest device comes only from the `fingerprint_id` cookie. Ids in the request
 | Integrator guest-auth handoff | `/{slug}/guest-auth` |
 | Billing webhooks | Removed |
 
-Returns **404** from `index.oss.js` for `/api/v1` and SaaS-only marketing/legal page paths (see [ACCESS_FLOWS.md](./ACCESS_FLOWS.md)).
+The server returns **404** for `/api/v1`, `/docs/public-api` and `/{slug}/guest-auth`. Marketing and legal pages are not served, and paths such as `/gallery` or `/terms` are ordinary queue URLs (see [ACCESS_FLOWS.md](./ACCESS_FLOWS.md)).
