@@ -4,6 +4,7 @@ import { useDialog } from './DialogProvider'
 import { Card, CardContent } from './ui/card'
 import { Button } from './ui/button'
 import { Input } from './ui/input'
+import PageHeader from './PageHeader'
 
 function BannedTracks() {
   const dialog = useDialog()
@@ -11,6 +12,8 @@ function BannedTracks() {
   const [loading, setLoading] = useState(true)
   const [newTrackId, setNewTrackId] = useState('')
   const [newReason, setNewReason] = useState('')
+  const [adding, setAdding] = useState(false)
+  const [invalid, setInvalid] = useState(false)
 
   useEffect(() => { loadBannedTracks() }, [])
 
@@ -24,13 +27,19 @@ function BannedTracks() {
 
   const addBannedTrack = async (e) => {
     e.preventDefault()
-    if (!newTrackId.trim()) return
+    if (adding) return
+    if (!newTrackId.trim()) {
+      setInvalid(true)
+      return
+    }
+    setAdding(true)
     try {
       await axios.post('/api/admin/banned-tracks', { track_id: newTrackId, reason: newReason || null })
       setNewTrackId('')
       setNewReason('')
       loadBannedTracks()
     } catch (e) { dialog.alert('Could not ban this track', e.response?.data?.error || 'Try again in a moment.') }
+    finally { setAdding(false) }
   }
 
   const removeBannedTrack = async (trackId) => {
@@ -46,52 +55,54 @@ function BannedTracks() {
   if (loading) return <Card><CardContent className="py-12 text-center text-muted-foreground">Loading banned tracks...</CardContent></Card>
 
   return (
-    <div className="space-y-6">
+    <div className="w-full space-y-6">
+      <PageHeader title="Banned tracks" description="Stop guests from queueing specific songs." />
       <Card>
         <CardContent className="pt-6">
-          <h2 className="text-lg font-semibold mb-4">Ban a Track</h2>
-          <form onSubmit={addBannedTrack} className="space-y-4">
-            <div>
-              <label className="block text-sm font-medium mb-1">Spotify Track ID</label>
-              <Input value={newTrackId} onChange={(e) => setNewTrackId(e.target.value)} placeholder="e.g., 4uLU6hMCjMI75M1A2tKUQC" />
+          <h3 className="mb-4 text-lg font-semibold">Ban a track</h3>
+          <form noValidate onSubmit={addBannedTrack} className="space-y-4">
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div>
+                <label htmlFor="ban-track-id" className="mb-1.5 block text-sm font-medium">Spotify track ID</label>
+                <Input
+                  id="ban-track-id"
+                  value={newTrackId}
+                  onChange={(e) => { setNewTrackId(e.target.value); setInvalid(false) }}
+                  placeholder="e.g. 4uLU6hMCjMI75M1A2tKUQC"
+                  aria-invalid={invalid}
+                  aria-describedby={invalid ? 'ban-track-error' : undefined}
+                  className={invalid ? 'field-shake font-mono' : 'font-mono'}
+                />
+                {invalid && <p id="ban-track-error" role="alert" className="mt-2 text-sm text-red-600 dark:text-red-400">Enter a Spotify track ID.</p>}
+              </div>
+              <div>
+                <label htmlFor="ban-reason" className="mb-1.5 block text-sm font-medium">Reason (optional)</label>
+                <Input id="ban-reason" value={newReason} onChange={(e) => setNewReason(e.target.value)} placeholder="e.g. Meme song" />
+              </div>
             </div>
-            <div>
-              <label className="block text-sm font-medium mb-1">Reason (optional)</label>
-              <Input value={newReason} onChange={(e) => setNewReason(e.target.value)} placeholder="e.g., Meme song" />
-            </div>
-            <Button type="submit">Ban Track</Button>
+            <Button type="submit" disabled={adding}>{adding ? 'Banning…' : 'Ban track'}</Button>
           </form>
         </CardContent>
       </Card>
 
       <Card>
         <CardContent className="pt-6">
-          <h2 className="text-lg font-semibold mb-4">Banned Tracks ({tracks.length})</h2>
+          <h3 className="mb-4 text-lg font-semibold">Banned ({tracks.length})</h3>
           {tracks.length === 0 ? (
             <div className="py-8 text-center text-muted-foreground">No banned tracks</div>
           ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead>
-                  <tr className="border-b">
-                    <th className="text-left py-2 font-medium">Track ID</th>
-                    <th className="text-left py-2 font-medium">Reason</th>
-                    <th className="text-left py-2 font-medium">Banned At</th>
-                    <th className="text-left py-2 font-medium">Actions</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {tracks.map((t) => (
-                    <tr key={t.id} className="border-b">
-                      <td className="py-2 font-mono text-xs">{t.track_id}</td>
-                      <td className="py-2">{t.reason || '-'}</td>
-                      <td className="py-2">{formatTime(t.created_at)}</td>
-                      <td className="py-2"><Button variant="destructive" size="sm" onClick={() => removeBannedTrack(t.track_id)}>Unban</Button></td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            <ul className="divide-y rounded-lg border border-border">
+              {tracks.map((t) => (
+                <li key={t.id} className="flex items-center justify-between gap-3 px-3 py-3">
+                  <div className="min-w-0">
+                    <p className="break-all font-mono text-xs">{t.track_id}</p>
+                    {t.reason && <p className="mt-1 break-words text-sm">{t.reason}</p>}
+                    <p className="mt-1 text-xs text-muted-foreground">Banned {formatTime(t.created_at)}</p>
+                  </div>
+                  <Button variant="outline" size="sm" className="shrink-0" onClick={() => removeBannedTrack(t.track_id)}>Unban</Button>
+                </li>
+              ))}
+            </ul>
           )}
         </CardContent>
       </Card>

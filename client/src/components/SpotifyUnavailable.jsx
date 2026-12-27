@@ -1,5 +1,3 @@
-import { useEffect, useState } from 'react'
-import axios from '@/lib/api'
 import { buttonVariants } from './ui/button'
 
 const HOST_ACTIONS = {
@@ -9,23 +7,13 @@ const HOST_ACTIONS = {
   reconnect_required: { label: 'Reconnect Spotify' }
 }
 
-export default function SpotifyUnavailable({ spotify }) {
-  const [adminUrl, setAdminUrl] = useState(null)
-
-  useEffect(() => {
-    axios.get('/api/guest/host-access')
-      .then((res) => {
-        if (res.data?.is_host && res.data.admin_url) setAdminUrl(res.data.admin_url)
-      })
-      .catch(() => {})
-  }, [])
-
+export default function SpotifyUnavailable({ spotify, adminUrl }) {
   const action = HOST_ACTIONS[spotify.state]
   const transient = spotify.state === 'unreachable'
 
   return (
-    <section role="status" className="mb-6 rounded-xl border bg-card p-6">
-      <h2 className="text-base font-semibold">
+    <section role="status" className="rounded-xl border border-border bg-card/40 p-4 sm:p-6">
+      <h2 className="font-display text-lg font-semibold">
         {transient ? 'Spotify is unavailable' : 'This queue is not ready yet'}
       </h2>
       <p className="mt-2 text-sm text-muted-foreground">{spotify.message}</p>
@@ -35,6 +23,7 @@ export default function SpotifyUnavailable({ spotify }) {
       {adminUrl && action && (
         <a
           href={action.href || `${adminUrl}?p=spotify`}
+          data-press
           className={buttonVariants({ className: 'mt-4 h-11 sm:h-9' })}
         >
           {action.label}

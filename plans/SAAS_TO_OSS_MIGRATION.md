@@ -150,6 +150,14 @@ Use a short subject line as usual; keep the body disclaimer on each substantive 
 - [x] Google and GitHub each use one fixed callback under `/api/oauth/{provider}/callback`, with one-time server-side state in `oauth_states`.
 - [x] README, DEPLOYMENT, QUICKSTART and env.example describe the multi-queue Postgres setup.
 
+### Phase 7: Guest and admin styling
+
+- [x] `client/` and `admin/` use the SaaS and account styling through `shared/product-theme.css` and `shared/compact-mode.css`.
+- [x] Guest queue, display mode and song lists follow the SaaS layouts. Display mode supports light and dark.
+- [x] Instance admin uses the SaaS header, sidebar and page layouts, including collapsible configuration sections and a save bar.
+- [x] Theme and compact mode stay in sync across the account, guest and admin apps.
+- [x] The default queue theme uses the product palette, and the other presets recolor both light and dark.
+
 ## Verification (ongoing)
 
 - Every new/changed `server/routes/*` async handler: try/catch per `never-crash-on-request.mdc`.

@@ -56,9 +56,9 @@ function Dialog({ request, onDone }) {
       <form
         ref={panelRef}
         onSubmit={(e) => { e.preventDefault(); if (!blocked) onDone(true) }}
-        className="admin-dialog relative w-full max-w-sm rounded-xl border border-black/10 bg-background p-6 dark:border-white/10 dark:bg-secondary"
+        className="dialog-enter relative w-full max-w-sm rounded-2xl border border-border bg-background p-5 shadow-xl dark:bg-card dark:shadow-none"
       >
-        <h2 id={titleId} className="text-lg font-semibold text-foreground">{title}</h2>
+        <h2 id={titleId} className="font-display text-lg font-semibold text-foreground">{title}</h2>
         {body ? <p id={bodyId} className="mt-2 break-words text-sm text-muted-foreground">{body}</p> : null}
         {requireText ? (
           <div className="mt-4">

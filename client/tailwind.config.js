@@ -12,7 +12,14 @@ export default {
   ],
   theme: {
     extend: {
+      fontFamily: {
+        display: ['"DM Sans"', 'system-ui', 'sans-serif'],
+        body: ['"IBM Plex Sans"', 'system-ui', 'sans-serif'],
+      },
       colors: {
+        brand: { DEFAULT: '#1DB954', dark: '#169c46' },
+        ink: '#0a0f0d',
+        paper: '#f6f8f7',
         border: 'hsl(var(--border))',
         input: 'hsl(var(--input))',
         ring: 'hsl(var(--ring))',

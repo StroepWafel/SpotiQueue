@@ -14,16 +14,16 @@ export default function DonationNudge() {
   if (hidden) return null;
 
   return (
-    <MotionBar className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-muted/40 px-4 py-2 text-sm text-foreground">
+    <MotionBar className="relative flex shrink-0 items-center justify-between gap-2 border-b border-border/80 bg-muted/40 px-4 py-1.5 text-xs text-foreground sm:text-sm">
       <p className="min-w-0">
         SpotiQueue is open source.{' '}
-        <a href={SPONSOR_URL} target="_blank" rel="noopener noreferrer" className="font-medium underline">
+        <a href={SPONSOR_URL} target="_blank" rel="noopener noreferrer" className="font-medium text-primary underline-offset-2 hover:underline">
           Support upstream development
         </a>
       </p>
       <button
         type="button"
-        className="shrink-0 text-xs text-muted-foreground hover:text-foreground"
+        className="shrink-0 rounded-md px-2 py-1 text-xs text-muted-foreground hover:bg-accent hover:text-foreground"
         onClick={() => {
           dismissAdminDonationFor30Days();
           setHidden(true);

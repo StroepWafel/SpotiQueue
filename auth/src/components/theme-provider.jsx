@@ -1,7 +1,14 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react'
 import api, { apiError } from '@/lib/api'
 import { useSession } from '@/lib/session'
-import { readLocalCompact, readLocalTheme, writeLocalCompact, writeLocalTheme } from '@shared/accountThemeApi.js'
+import {
+  ACCOUNT_COMPACT_STORAGE_KEY,
+  ACCOUNT_THEME_STORAGE_KEY,
+  readLocalCompact,
+  readLocalTheme,
+  writeLocalCompact,
+  writeLocalTheme
+} from '@shared/accountThemeApi.js'
 import { applyAccountThemeToDocument } from '@shared/applyAccountTheme.js'
 
 const VALID = new Set(['light', 'dark', 'system'])
@@ -40,6 +47,16 @@ export function ThemeProvider({ children }) {
     writeLocalTheme(nextTheme)
     writeLocalCompact(!!user.compactMode)
   }, [user])
+
+  // Follow changes made in another tab, such as a queue or its admin.
+  useEffect(() => {
+    const onStorage = (e) => {
+      if (e.key === ACCOUNT_THEME_STORAGE_KEY && VALID.has(e.newValue)) setThemeState(e.newValue)
+      if (e.key === ACCOUNT_COMPACT_STORAGE_KEY) setCompactState(e.newValue === '1')
+    }
+    window.addEventListener('storage', onStorage)
+    return () => window.removeEventListener('storage', onStorage)
+  }, [])
 
   useEffect(() => {
     apply(theme, compactMode)

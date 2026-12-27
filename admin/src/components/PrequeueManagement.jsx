@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react'
 import axios from '@/lib/api'
 import { Card, CardContent } from './ui/card'
 import { Button } from './ui/button'
+import PageHeader from './PageHeader'
 import { Loader2, Check, X, Music } from 'lucide-react'
 
 function PrequeueManagement() {
@@ -62,14 +63,13 @@ function PrequeueManagement() {
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between">
-        <h2 className="text-lg font-semibold">Prequeue Requests</h2>
+      <PageHeader title="Prequeue" description="Approve or decline song requests before they reach Spotify.">
         {pending.length > 0 && (
           <span className="rounded-full bg-primary/10 px-2 py-0.5 text-sm text-primary">
             {pending.length} pending
           </span>
         )}
-      </div>
+      </PageHeader>
 
       {pending.length === 0 ? (
         <Card>
@@ -86,7 +86,7 @@ function PrequeueManagement() {
                   {request.album_art ? (
                     <img
                       src={request.album_art}
-                      alt={request.track_name}
+                      alt=""
                       className="w-12 h-12 rounded object-cover flex-shrink-0"
                     />
                   ) : (
@@ -98,13 +98,14 @@ function PrequeueManagement() {
                     <p className="font-medium truncate">{request.track_name}</p>
                     <p className="text-sm text-muted-foreground truncate">{request.artist_name}</p>
                     {request.approved_by && (
-                      <p className="text-xs text-muted-foreground">Reviewed by: {request.approved_by}</p>
+                      <p className="text-xs text-muted-foreground">Reviewed by {request.approved_by}</p>
                     )}
                   </div>
                   <div className="flex gap-1.5 flex-shrink-0">
                     <Button
                       size="sm"
                       onClick={() => approve(request.id)}
+                      aria-label={`Approve ${request.track_name}`}
                       disabled={actionInProgress === request.id}
                     >
                       {actionInProgress === request.id ? (
@@ -117,6 +118,7 @@ function PrequeueManagement() {
                       size="sm"
                       variant="destructive"
                       onClick={() => decline(request.id)}
+                      aria-label={`Decline ${request.track_name}`}
                       disabled={actionInProgress === request.id}
                     >
                       {actionInProgress === request.id ? (

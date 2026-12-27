@@ -45,7 +45,9 @@ When Spotify is not set up, not connected or rejecting its credentials, the gues
 
 Guest footer in the default OSS build shows GitHub only. Terms, privacy, and contact mailto links are not shipped (`OSS_GUEST_LEGAL_FOOTER` is off by default).
 
-When this device has an authenticated **host session** for `{slug}`, the guest shell shows a small control linking to `{origin}/{slug}/admin`. Otherwise it stays hidden.
+The guest header links to `{origin}/{slug}/display` and, when song lists are visible, `{origin}/{slug}/songs`.
+
+When this device has an authenticated **host session** for `{slug}`, the guest header also links to `{origin}/{slug}/admin`, `{origin}/account/dashboard` and `{origin}/account/settings`. Otherwise those links stay hidden.
 
 ## Instance admin
 
@@ -54,7 +56,9 @@ When this device has an authenticated **host session** for `{slug}`, the guest s
 | Admin shell | `{origin}/{slug}/admin` |
 | Signed-out visitor | Redirects to `{origin}/account/login?admin=/{slug}/admin` and returns after sign-in |
 
-Instance admin uses the same account session as `/account`. Only the owner of `{slug}` can open it. Logging out in instance admin ends the account session.
+Instance admin uses the same account session as `/account`. Only the owner of `{slug}` can open it. Logging out in instance admin ends the account session. The admin header links back to `{origin}/{slug}`, and the sidebar links to `{origin}/account/dashboard` and `{origin}/account/settings`.
+
+Theme and compact mode are shared by `/account`, the guest queue, display mode and instance admin.
 
 Dev: Vite admin on port 3002 with the same `/{slug}/admin` path prefix.
 

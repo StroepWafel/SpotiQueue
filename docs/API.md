@@ -47,7 +47,7 @@ Mounted under `/{slug}/api` after `instanceResolver`.
 |--------|------|---------|
 | POST | `/fingerprint/generate` | Device id + cooldown state |
 | POST | `/fingerprint/validate` | Validate fingerprint |
-| GET | `/config/public` | Public config and themes |
+| GET | `/config/public` | Public config, queue name (`instance_name`) and themes |
 | GET | `/queue/current` | Queue snapshot. `spotify.available` is false with a `state` and `message` when Spotify is not usable |
 | POST | `/queue/search` | Spotify search |
 | POST | `/queue/add` | Add track (grace period flows) |

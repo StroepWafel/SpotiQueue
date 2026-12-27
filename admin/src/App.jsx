@@ -1,6 +1,8 @@
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useCallback, useRef } from 'react'
 import axios, { authHandlers } from '@/lib/api'
-import { Menu, X, Github, LogOut } from 'lucide-react'
+import { Menu, X, Github, LogOut, UserRound, ListMusic, LayoutDashboard, Compass } from 'lucide-react'
+import BrandMark from './components/BrandMark'
+import { useDialog } from './components/DialogProvider'
 import { ThemeToggle } from './components/theme-toggle'
 import AdminLogin from './components/AdminLogin'
 import DeviceManagement from './components/DeviceManagement'
@@ -38,6 +40,14 @@ function App() {
     return requested === 'spotify' || requested === 'host' ? requested : 'live'
   })
   const [sidebarOpen, setSidebarOpen] = useState(false)
+  const [instanceName, setInstanceName] = useState('')
+  const [spotifyConnected, setSpotifyConnected] = useState(null)
+  const [tourRun, setTourRun] = useState(0)
+  const mainRef = useRef(null)
+  const dialog = useDialog()
+  const slug = axios.defaults.baseURL?.replace(/^\//, '') || ''
+  const queueHref = isDemoMode ? import.meta.env.BASE_URL.replace(/\/?admin\/?$/, '/') : `/${slug}`
+  const adminTitle = instanceName || slug || 'Admin'
 
   useEffect(() => {
     syncViewportHeight()
@@ -100,12 +110,43 @@ function App() {
     }
   }, [sidebarOpen])
 
+  useEffect(() => {
+    if (!authenticated) return undefined
+    let cancelled = false
+    axios.get('/api/config/public')
+      .then(({ data }) => { if (!cancelled) setInstanceName((data?.instance_name || '').trim()) })
+      .catch(() => {})
+    axios.get('/api/auth/status')
+      .then(({ data }) => { if (!cancelled) setSpotifyConnected(!!data?.connected) })
+      .catch(() => {})
+    return () => { cancelled = true }
+  }, [authenticated, activeTab])
+
+  useEffect(() => {
+    mainRef.current?.scrollTo(0, 0)
+  }, [activeTab])
+
+  useEffect(() => {
+    if (!sidebarOpen) return undefined
+    const onKey = (e) => { if (e.key === 'Escape') setSidebarOpen(false) }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [sidebarOpen])
+
   const handleLoginSuccess = () => {
     setAuthenticated(true)
     refreshSession()
   }
 
   const handleLogout = async () => {
+    setSidebarOpen(false)
+    const confirmed = await dialog.confirm({
+      title: 'Log out?',
+      body: 'You will need to sign in again to manage this queue.',
+      confirmLabel: 'Log out',
+      danger: true
+    })
+    if (!confirmed) return
     setLoggingOut(true)
     try {
       await axios.post('/api/admin/logout')
@@ -126,162 +167,230 @@ function App() {
     { id: 'songs', label: 'Song lists' },
     { id: 'allowlist', label: 'Allow / block guests' },
     { id: 'theme', label: 'Theme' },
-    { id: 'qr', label: 'QR Code' },
+    { id: 'qr', label: 'QR code' },
     { id: 'prequeue', label: 'Prequeue' },
     { id: 'devices', label: 'Devices' },
-    { id: 'banned', label: 'Banned Tracks' },
+    { id: 'banned', label: 'Banned tracks' },
     { id: 'config', label: 'Configuration' },
     { id: 'host', label: 'Host settings' },
     { id: 'stats', label: 'Statistics' }
   ]
-
-  const activeLabel = tabs.find((t) => t.id === activeTab)?.label ?? ''
 
   const selectTab = (id) => {
     setActiveTab(id)
     setSidebarOpen(false)
   }
 
+  const navBtn = (tab) => (
+    <button
+      type="button"
+      key={tab.id}
+      onClick={() => selectTab(tab.id)}
+      aria-current={activeTab === tab.id ? 'page' : undefined}
+      className={cn(
+        'relative min-h-[44px] shrink-0 rounded-lg px-3 py-2.5 text-left text-sm font-medium transition-colors touch-manipulation md:min-h-0 md:py-2',
+        activeTab === tab.id
+          ? 'bg-accent text-foreground before:absolute before:inset-y-2 before:left-0 before:w-0.5 before:rounded-full before:bg-primary'
+          : 'text-muted-foreground hover:bg-accent/60 hover:text-foreground'
+      )}
+    >
+      {tab.label}
+    </button>
+  )
+
+  const footerLink = 'flex min-h-[44px] w-full items-center gap-2 rounded-lg border border-border/80 px-3 py-2 text-left text-sm font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground md:min-h-0'
+  const sidebarFooter = (
+    <div className="space-y-2">
+      {!isDemoMode && (
+        <>
+          <a href="/account/dashboard" className={footerLink}>
+            <LayoutDashboard className="h-4 w-4 shrink-0" aria-hidden />
+            Dashboard
+          </a>
+          <a href="/account/settings" className={footerLink}>
+            <UserRound className="h-4 w-4 shrink-0" aria-hidden />
+            Account
+          </a>
+        </>
+      )}
+      <button type="button" className={footerLink} onClick={() => { setSidebarOpen(false); setTourRun((n) => n + 1) }}>
+        <Compass className="h-4 w-4 shrink-0" aria-hidden />
+        Retake admin tour
+      </button>
+      <div className="border-t border-border/80 pt-2">
+        <button
+          type="button"
+          onClick={handleLogout}
+          disabled={loggingOut}
+          className="flex min-h-[44px] w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:opacity-50 md:min-h-0"
+        >
+          <LogOut className="h-4 w-4 shrink-0" aria-hidden />
+          {loggingOut ? 'Signing out…' : 'Log out'}
+        </button>
+        <a
+          href="https://github.com/stroepwafel/spotiqueue"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="flex min-h-[44px] items-center gap-2 rounded-lg px-3 py-1.5 text-xs text-muted-foreground transition-colors hover:text-foreground md:min-h-0"
+        >
+          <Github className="h-3.5 w-3.5 shrink-0" aria-hidden />
+          GitHub
+        </a>
+      </div>
+    </div>
+  )
+
+  const brand = (
+    <>
+      <BrandMark size="sm" />
+      <span className="shrink-0 font-display text-sm font-semibold tracking-tight text-primary max-sm:sr-only">SpotiQueue</span>
+    </>
+  )
+
   return (
     <div
-      className="fixed left-0 right-0 top-0 z-0 flex flex-col overflow-hidden bg-background"
+      className="product-shell fixed left-0 right-0 top-0 z-0 flex min-h-0 flex-col overflow-hidden"
       style={{
         height: 'var(--vh, 100dvh)',
         maxHeight: 'var(--vh, 100dvh)'
       }}
     >
+      <div
+        className="pointer-events-none absolute inset-0"
+        aria-hidden
+        style={{ background: 'radial-gradient(ellipse 70% 40% at 0% 0%, hsl(var(--primary) / 0.08), transparent 55%)' }}
+      />
       {!authReady ? (
-        <div className="flex flex-1 items-center justify-center text-muted-foreground">Loading…</div>
+        <div className="relative flex flex-1 items-center justify-center text-muted-foreground">Loading…</div>
       ) : !authenticated && !isDemoMode ? (
-        <div className="flex flex-1 flex-col items-center justify-center gap-4 p-6 text-center">
-          <p role="alert" className="text-sm text-muted-foreground">{authError || 'Could not open this queue.'}</p>
-          <div className="flex flex-wrap justify-center gap-2">
-            <Button type="button" variant="outline" onClick={() => { setAuthReady(false); refreshSession() }}>Try again</Button>
-            <a href="/account/dashboard" className={buttonVariants()}>Go to dashboard</a>
+        <div className="relative flex min-h-0 flex-1 flex-col items-center justify-center overflow-y-auto p-6">
+          <div className="w-full max-w-md space-y-6 text-center">
+            <div className="flex items-center justify-center gap-3">
+              <BrandMark size="hero" />
+              <span className="font-display text-3xl font-bold tracking-tight text-primary">SpotiQueue</span>
+            </div>
+            <div className="space-y-2">
+              <h1 className="font-display text-2xl font-semibold tracking-tight sm:text-3xl">Queue admin</h1>
+              <p role="alert" className="text-sm text-muted-foreground">{authError || 'Could not open this queue.'}</p>
+            </div>
+            <div className="flex flex-col gap-2">
+              <a href="/account/dashboard" className={cn(buttonVariants(), 'w-full')}>Go to dashboard</a>
+              <Button type="button" variant="outline" className="w-full" onClick={() => { setAuthReady(false); refreshSession() }}>Try again</Button>
+            </div>
           </div>
         </div>
       ) : !authenticated ? (
-        <div className="flex min-h-0 flex-1 flex-col overflow-y-auto overflow-x-hidden overscroll-y-contain scroll-pb-8 [-webkit-overflow-scrolling:touch]">
+        <div className="relative flex min-h-0 flex-1 flex-col overflow-y-auto overflow-x-hidden overscroll-y-contain scroll-pb-8 [-webkit-overflow-scrolling:touch]">
           {isDemoMode && (
             <div className="bg-amber-500/90 text-amber-950 text-center text-xs sm:text-sm py-1.5 px-3 shrink-0">
-              Demo mode: admin password is <strong>demo</strong>. Data is stored locally in your browser.
+              Demo mode. The admin password is <strong>demo</strong> and data is stored locally in your browser.
             </div>
           )}
           <AdminLogin totpRequired={totpRequired} onSuccess={handleLoginSuccess} />
         </div>
       ) : (
         <>
-          <ProductTour onJumpToTab={selectTab} />
+          <ProductTour key={tourRun} onJumpToTab={selectTab} forceOpen={tourRun > 0} />
           {isDemoMode && (
-            <div className="bg-amber-500/90 text-amber-950 text-center text-xs sm:text-sm py-1.5 px-3 shrink-0">
-              Demo mode: guest UI uses browser storage. Admin password is <strong>demo</strong>.{' '}
-              <a href={import.meta.env.BASE_URL.replace(/\/?admin\/?$/, '/')} className="underline font-medium">
+            <div className="relative bg-amber-500/90 text-amber-950 text-center text-xs sm:text-sm py-1.5 px-3 shrink-0">
+              Demo mode. The guest UI uses browser storage and the admin password is <strong>demo</strong>.{' '}
+              <a href={queueHref} className="underline font-medium">
                 Open guest app
               </a>
             </div>
           )}
           <DonationNudge />
-          <header className="flex shrink-0 items-center justify-between gap-2 border-b px-4 py-3 pt-safe pl-safe pr-safe">
-            <div className="flex min-w-0 flex-1 items-center gap-2">
+          <header className="relative z-30 flex shrink-0 items-center justify-between gap-2 border-b border-border/80 bg-background px-4 py-3 pt-safe pl-safe pr-safe">
+            <div className="flex min-w-0 flex-1 items-center gap-1 sm:gap-2">
               <button
                 type="button"
                 onClick={() => setSidebarOpen(true)}
-                className="inline-flex h-11 min-w-11 shrink-0 items-center justify-center rounded-lg text-foreground hover:bg-accent active:bg-accent/80 md:hidden touch-manipulation"
+                className="-ml-2 inline-flex h-11 min-w-11 shrink-0 items-center justify-center rounded-lg text-foreground hover:bg-accent active:bg-accent/80 md:hidden touch-manipulation"
                 aria-label="Open menu"
                 aria-expanded={sidebarOpen}
               >
-                <Menu className="h-6 w-6" />
+                <Menu className="h-6 w-6" aria-hidden />
               </button>
-              <div className="min-w-0">
-                <h1 className="truncate text-lg font-bold leading-tight sm:text-xl">SpotiQueue Admin</h1>
-                <p className="truncate text-xs text-muted-foreground md:hidden">{activeLabel}</p>
+              <div className="flex min-w-0 items-center gap-2.5">
+                {isDemoMode ? (
+                  <div className="flex shrink-0 items-center gap-2.5">{brand}</div>
+                ) : (
+                  <a href="/account/dashboard" title="SpotiQueue dashboard" aria-label="SpotiQueue dashboard" className="flex shrink-0 items-center gap-2.5 rounded-md">
+                    {brand}
+                  </a>
+                )}
+                <div className="flex min-w-0 items-baseline gap-1.5">
+                  <span className="shrink-0 text-sm text-muted-foreground/50" aria-hidden>/</span>
+                  <h1 className="truncate font-display text-sm font-semibold text-foreground">{adminTitle}</h1>
+                </div>
               </div>
             </div>
-            <div className="flex shrink-0 items-center gap-2">
-              {!isDemoMode && (
-                <a href="/account/dashboard" className="inline-flex h-10 items-center rounded-md px-2 text-sm text-muted-foreground hover:text-foreground sm:h-8">
-                  Dashboard
-                </a>
+            <div className="flex shrink-0 items-center gap-1 sm:gap-2">
+              {spotifyConnected != null && (
+                <span
+                  className={cn(
+                    'hidden rounded-full border px-2 py-0.5 text-xs font-medium lg:inline',
+                    spotifyConnected
+                      ? 'border-primary/30 bg-primary/10 text-primary'
+                      : 'border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-200'
+                  )}
+                  title="Spotify account for this queue"
+                >
+                  {spotifyConnected ? 'Spotify connected' : 'Spotify not connected'}
+                </span>
               )}
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                aria-label="Log out"
-                disabled={loggingOut}
-                onClick={handleLogout}
-                className="h-10 min-h-[40px] gap-1.5 px-3 sm:h-8 sm:min-h-0"
+              <a
+                href={queueHref}
+                title="Open guest queue"
+                aria-label="Open guest queue"
+                data-press
+                className={cn(buttonVariants({ variant: 'outline', size: 'sm' }), 'h-11 min-w-11 gap-1.5 px-3 sm:h-8 sm:min-w-0')}
               >
-                <LogOut className="h-4 w-4" />
-                <span className="hidden sm:inline">{loggingOut ? 'Signing out…' : 'Log out'}</span>
-              </Button>
+                <ListMusic className="h-4 w-4" aria-hidden />
+                <span className="hidden sm:inline">Queue</span>
+              </a>
               <ThemeToggle />
             </div>
           </header>
 
           {sidebarOpen && (
             <div className="fixed inset-0 z-50 md:hidden" role="dialog" aria-modal="true" aria-label="Navigation menu">
-              <div
-                className="absolute inset-0 bg-black/50"
-                onClick={() => setSidebarOpen(false)}
-                aria-hidden="true"
-              />
-              <div className="absolute inset-y-0 left-0 flex w-[min(20rem,calc(100vw-2.5rem))] max-w-[min(20rem,85vw)] flex-col border-r bg-background shadow-xl">
-                <div className="flex items-center justify-between border-b px-4 py-3 pt-safe">
-                  <span className="text-sm font-semibold">Sections</span>
+              <div className="absolute inset-0 bg-black/50" onClick={() => setSidebarOpen(false)} aria-hidden="true" />
+              <div className="absolute inset-y-0 left-0 flex w-[min(20rem,calc(100vw-2.5rem))] max-w-[min(20rem,85vw)] flex-col border-r border-border bg-background shadow-xl">
+                <div className="flex items-center justify-between border-b border-border px-4 py-3 pt-safe">
+                  <span className="font-display text-sm font-semibold">Sections</span>
                   <button
                     type="button"
+                    autoFocus
                     onClick={() => setSidebarOpen(false)}
                     className="inline-flex h-11 min-w-11 items-center justify-center rounded-lg hover:bg-accent touch-manipulation"
                     aria-label="Close menu"
                   >
-                    <X className="h-5 w-5" />
+                    <X className="h-5 w-5" aria-hidden />
                   </button>
                 </div>
-                <nav className="flex flex-1 flex-col gap-1 overflow-y-auto p-3 pb-safe" aria-label="Admin sections">
-                  {tabs.map((tab) => (
-                    <button
-                      type="button"
-                      key={tab.id}
-                      onClick={() => selectTab(tab.id)}
-                      className={cn(
-                        'min-h-[48px] rounded-xl px-4 py-3 text-left text-base font-medium transition-colors touch-manipulation',
-                        activeTab === tab.id
-                          ? 'bg-primary text-primary-foreground'
-                          : 'text-foreground hover:bg-accent active:bg-accent/80'
-                      )}
-                    >
-                      {tab.label}
-                    </button>
-                  ))}
-                </nav>
+                <div className="min-h-0 flex-1 overflow-y-auto overscroll-y-contain">
+                  <nav className="flex flex-col gap-0.5 p-3" aria-label="Admin sections">
+                    {tabs.map(navBtn)}
+                  </nav>
+                  <div className="border-t border-border p-3 pb-safe">{sidebarFooter}</div>
+                </div>
               </div>
             </div>
           )}
 
-          <div className="flex min-h-0 flex-1 flex-col">
-            <div className="flex min-h-0 flex-1">
-              <nav className="hidden w-48 shrink-0 flex-col gap-1 border-r p-4 md:flex">
-                {tabs.map((tab) => (
-                  <button
-                    type="button"
-                    key={tab.id}
-                    onClick={() => setActiveTab(tab.id)}
-                    className={cn(
-                      'rounded-lg px-4 py-2 text-left text-sm font-medium transition-colors',
-                      activeTab === tab.id
-                        ? 'bg-primary text-primary-foreground'
-                        : 'hover:bg-accent text-foreground'
-                    )}
-                  >
-                    {tab.label}
-                  </button>
-                ))}
+          <div className="relative flex min-h-0 flex-1">
+            <div className="hidden w-52 min-h-0 shrink-0 flex-col overflow-y-auto border-r border-border/80 p-3 md:flex">
+              <nav aria-label="Admin sections" className="min-h-40 flex-1 overflow-y-auto overscroll-y-contain">
+                <div className="flex flex-col gap-0.5">{tabs.map(navBtn)}</div>
               </nav>
+              <div className="shrink-0 pt-3">{sidebarFooter}</div>
+            </div>
 
-              <main className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-y-contain p-4 sm:p-6 pb-safe [-webkit-overflow-scrolling:touch]">
+            <main ref={mainRef} className="min-h-0 min-w-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-y-contain p-3 pb-safe sm:p-4 lg:p-5 [-webkit-overflow-scrolling:touch]">
+              <div key={activeTab} className="panel-enter w-full">
                 {activeTab === 'live' && <LiveQueue />}
-                {activeTab === 'spotify' && <SpotifyConnect />}
+                {activeTab === 'spotify' && <SpotifyConnect onStatusChange={setSpotifyConnected} />}
                 {activeTab === 'songs' && <SongLists />}
                 {activeTab === 'allowlist' && <GuestAllowlist />}
                 {activeTab === 'theme' && <QueueTheme />}
@@ -292,20 +401,8 @@ function App() {
                 {activeTab === 'config' && <Configuration />}
                 {activeTab === 'host' && <HostSettings />}
                 {activeTab === 'stats' && <Stats />}
-              </main>
-            </div>
-
-            <footer className="shrink-0 border-t px-4 py-2 pb-safe pl-safe pr-safe flex flex-wrap items-center gap-x-4 gap-y-1">
-              <a
-                href="https://github.com/stroepwafel/spotiqueue"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex min-h-[44px] items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground/80 sm:min-h-0"
-              >
-                <Github className="h-3.5 w-3.5" />
-                GitHub
-              </a>
-            </footer>
+              </div>
+            </main>
           </div>
         </>
       )}

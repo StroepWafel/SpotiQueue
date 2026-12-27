@@ -84,18 +84,28 @@ function Queue({ fingerprintId, onSpotifyChange }) {
   if (loading || !queue) return null
 
   const upNext = queue.queue || []
-  if (upNext.length === 0) return null
+  if (upNext.length === 0) {
+    if (queue.spotify?.available === false) return null
+    return (
+      <div className="mt-8">
+        <h2 className="mb-3 font-display text-lg font-semibold">Up Next</h2>
+        <p className="border-t border-border pt-4 text-sm text-muted-foreground">
+          Nothing queued yet. Add the first song above.
+        </p>
+      </div>
+    )
+  }
 
   return (
-    <div className="mt-6">
-      <h2 className="text-lg font-semibold mb-3">Up Next</h2>
-      <div className="space-y-2">
+    <div className="mt-8">
+      <h2 className="mb-3 font-display text-lg font-semibold">Up Next</h2>
+      <div className="divide-y divide-border border-t border-border">
         {upNext.slice(0, 10).map((track, i) => (
           <div
-            key={track.id}
-            className="flex items-center gap-3 p-3 rounded-lg border bg-card"
+            key={`${track.id}-${i}`}
+            className="flex items-center gap-3 py-3"
           >
-            <span className="text-sm text-muted-foreground w-6 shrink-0">{i + 1}</span>
+            <span className="text-sm tabular-nums text-muted-foreground w-6 shrink-0">{i + 1}</span>
             {track.album_art && (
               <img src={track.album_art} alt="" className="w-10 h-10 sm:w-12 sm:h-12 rounded-lg object-cover shrink-0" />
             )}
@@ -109,7 +119,9 @@ function Queue({ fingerprintId, onSpotifyChange }) {
                   variant={userVotes[track.id] === 1 ? 'default' : 'outline'}
                   size="sm"
                   onClick={() => handleVote(track.id, 1)}
-                  className="h-9 w-9 sm:h-8 sm:w-auto sm:px-2 p-0 touch-manipulation"
+                  aria-label={`Upvote ${track.name}`}
+                  aria-pressed={userVotes[track.id] === 1}
+                  className="h-10 w-10 shrink-0 p-0 touch-manipulation sm:h-8 sm:w-8"
                 >
                   <ThumbsUp className={cn('h-4 w-4', userVotes[track.id] === 1 && 'fill-current')} />
                 </Button>
@@ -118,12 +130,14 @@ function Queue({ fingerprintId, onSpotifyChange }) {
                     variant={userVotes[track.id] === -1 ? 'destructive' : 'outline'}
                     size="sm"
                     onClick={() => handleVote(track.id, -1)}
-                    className="h-9 w-9 sm:h-8 sm:w-auto sm:px-2 p-0 touch-manipulation"
+                    aria-label={`Downvote ${track.name}`}
+                    aria-pressed={userVotes[track.id] === -1}
+                    className="h-10 w-10 shrink-0 p-0 touch-manipulation sm:h-8 sm:w-8"
                   >
                     <ThumbsDown className={cn('h-4 w-4', userVotes[track.id] === -1 && 'fill-current')} />
                   </Button>
                 )}
-                <span className={cn('text-sm font-medium min-w-[1.5rem] text-center', (votes[track.id] ?? 0) < 0 && 'text-destructive')}>
+                <span className={cn('inline-block w-8 shrink-0 text-center text-sm font-medium tabular-nums', (votes[track.id] ?? 0) < 0 && 'text-destructive')}>
                   {votes[track.id] ?? 0}
                 </span>
               </div>

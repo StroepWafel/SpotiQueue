@@ -1,6 +1,5 @@
 import { useState, useEffect, useCallback } from 'react'
 import axios from '@/lib/api'
-import { Card, CardContent } from './ui/card'
 import { Button } from './ui/button'
 import { Input } from './ui/input'
 import { cn } from '@/lib/utils'
@@ -243,8 +242,7 @@ function QueueForm({ fingerprintId, unavailable = false }) {
   if (unavailable && !pendingQueue) return null
 
   return (
-    <Card>
-      <CardContent className="pt-6">
+    <div className="rounded-xl border border-border bg-card/40 p-4 sm:p-5">
         {pendingQueue && (
           <div className="mb-4 rounded-lg border border-primary/30 bg-primary/5 p-4">
             <div className="flex items-center gap-3 mb-3">
@@ -281,9 +279,9 @@ function QueueForm({ fingerprintId, unavailable = false }) {
         )}
 
         {message && !pendingQueue && (
-          <div className={cn(
+          <div role={messageType === 'error' ? 'alert' : 'status'} className={cn(
             'mb-4 rounded-lg p-3 text-sm',
-            messageType === 'error' ? 'bg-destructive/10 text-destructive' : 'bg-primary/10 text-primary'
+            messageType === 'error' ? 'bg-destructive/10 text-red-700 dark:text-red-300' : 'bg-primary/10 text-primary'
           )}>
             {message}
             {rateLimitedAdminUrl && (
@@ -307,6 +305,7 @@ function QueueForm({ fingerprintId, unavailable = false }) {
               variant={inputMethod === 'search' ? 'default' : 'outline'}
               size="sm"
               onClick={() => setInputMethod('search')}
+              aria-pressed={inputMethod === 'search'}
               disabled={!!pendingQueue}
               className="min-h-[44px] px-4 touch-manipulation"
             >
@@ -318,6 +317,7 @@ function QueueForm({ fingerprintId, unavailable = false }) {
               variant={inputMethod === 'url' ? 'default' : 'outline'}
               size="sm"
               onClick={() => setInputMethod('url')}
+              aria-pressed={inputMethod === 'url'}
               disabled={!!pendingQueue}
               className="min-h-[44px] px-4 touch-manipulation"
             >
@@ -334,6 +334,7 @@ function QueueForm({ fingerprintId, unavailable = false }) {
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Search for a song..."
+                aria-label="Search for a song"
                 disabled={inputsDisabled}
                 className="flex-1 min-h-[44px] text-base sm:text-sm"
                 autoComplete="off"
@@ -379,11 +380,12 @@ function QueueForm({ fingerprintId, unavailable = false }) {
               value={urlInput}
               onChange={(e) => setUrlInput(e.target.value)}
               placeholder="Paste Spotify track URL"
+              aria-label="Spotify track URL"
               disabled={inputsDisabled}
               className="min-h-[44px] text-base sm:text-sm"
             />
             <div className="text-xs text-muted-foreground space-y-1">
-              <div>Examples:</div>
+              <div>Examples</div>
               <code className="block break-all">https://open.spotify.com/track/4uLU6hMCjMI75M1A2tKUQC</code>
               <code className="block break-all">spotify:track:4uLU6hMCjMI75M1A2tKUQC</code>
             </div>
@@ -392,8 +394,7 @@ function QueueForm({ fingerprintId, unavailable = false }) {
             </Button>
           </form>
         )}
-      </CardContent>
-    </Card>
+    </div>
   )
 }
 

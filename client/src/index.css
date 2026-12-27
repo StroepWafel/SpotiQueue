@@ -3,107 +3,11 @@
 @tailwind utilities;
 
 @layer base {
-  :root {
-    --background: 0 0% 100%;
-    --foreground: 240 10% 3.9%;
-    --card: 0 0% 100%;
-    --card-foreground: 240 10% 3.9%;
-    --primary: 142 71% 45%;
-    --primary-foreground: 0 0% 100%;
-    --secondary: 240 4.8% 95.9%;
-    --secondary-foreground: 240 5.9% 10%;
-    --muted: 240 4.8% 95.9%;
-    --muted-foreground: 240 3.8% 46.1%;
-    --accent: 240 4.8% 95.9%;
-    --accent-foreground: 240 5.9% 10%;
-    --destructive: 0 84.2% 60.2%;
-    --destructive-foreground: 0 0% 98%;
-    --border: 240 5.9% 90%;
-    --input: 240 5.9% 90%;
-    --ring: 142 71% 45%;
-    --radius: 0.5rem;
-  }
-
-  .dark {
-    --background: 240 10% 3.9%;
-    --foreground: 0 0% 98%;
-    --card: 240 10% 3.9%;
-    --card-foreground: 0 0% 98%;
-    --primary: 142 71% 45%;
-    --primary-foreground: 0 0% 100%;
-    --secondary: 240 3.7% 15.9%;
-    --secondary-foreground: 0 0% 98%;
-    --muted: 240 3.7% 15.9%;
-    --muted-foreground: 240 5% 64.9%;
-    --accent: 240 3.7% 15.9%;
-    --accent-foreground: 0 0% 98%;
-    --destructive: 0 62.8% 30.6%;
-    --destructive-foreground: 0 0% 98%;
-    --border: 240 3.7% 15.9%;
-    --input: 240 3.7% 15.9%;
-    --ring: 142 71% 45%;
-  }
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  html.theme-transition,
-  html.theme-transition * {
-    transition: background-color 0.35s ease, color 0.35s ease, border-color 0.35s ease;
-  }
-}
-
-html.compact .container {
-  padding-top: 0.25rem;
-}
-html.compact header {
-  padding-top: 0.35rem;
-  padding-bottom: 0.35rem;
-}
-html.compact main h1 {
-  margin-bottom: 0.75rem;
-  font-size: 1.125rem;
-}
-html.compact .py-3 {
-  padding-top: 0.5rem;
-  padding-bottom: 0.5rem;
-}
-html.compact .gap-3 {
-  gap: 0.5rem;
-}
-html.compact .gap-4 {
-  gap: 0.625rem;
-}
-html.compact .mb-4 {
-  margin-bottom: 0.625rem;
-}
-html.compact .mb-6 {
-  margin-bottom: 0.75rem;
-}
-html.compact .mt-6 {
-  margin-top: 0.75rem;
-}
-html.compact .mt-8 {
-  margin-top: 1rem;
-}
-html.compact .space-y-2 > :not([hidden]) ~ :not([hidden]) {
-  margin-top: 0.35rem;
-}
-html.compact .p-3 {
-  padding: 0.5rem;
-}
-
-@layer base {
   * {
     @apply border-border;
   }
-  body {
-    @apply bg-background text-foreground antialiased;
-    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', 'Oxygen',
-      'Ubuntu', 'Cantarell', 'Fira Sans', 'Droid Sans', 'Helvetica Neue', sans-serif;
-  }
 }
 
-/* Bigscreen lyrics: hide scrollbar but keep scroll (wheel / touch / keyboard) */
 @layer utilities {
   .no-scrollbar {
     -ms-overflow-style: none;
@@ -111,5 +15,26 @@ html.compact .p-3 {
   }
   .no-scrollbar::-webkit-scrollbar {
     display: none;
+  }
+}
+
+@layer components {
+  .guest-gate {
+    @apply flex min-h-dvh items-start justify-center overflow-y-auto p-4 py-8 pt-[max(2rem,env(safe-area-inset-top))] sm:items-center sm:py-6;
+  }
+  .guest-gate-card {
+    @apply w-full max-w-md rounded-xl border border-border bg-card p-6 shadow dark:shadow-none sm:p-8;
+  }
+  .guest-input {
+    @apply flex h-12 min-h-[44px] w-full rounded-md border border-input bg-transparent px-3 py-2 text-base placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring;
+  }
+  .guest-primary {
+    @apply inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-md bg-primary px-4 py-3 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/85 active:bg-primary/80 disabled:opacity-50 touch-manipulation;
+  }
+  .guest-secondary {
+    @apply inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-md border border-input bg-background px-4 py-3 transition-colors hover:bg-accent active:bg-accent/80 disabled:opacity-50 touch-manipulation;
+  }
+  .guest-icon-link {
+    @apply inline-flex h-11 min-w-11 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-accent/50 hover:text-foreground touch-manipulation sm:h-9 sm:min-w-9;
   }
 }

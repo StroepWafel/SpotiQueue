@@ -3,6 +3,7 @@ import axios from '@/lib/api'
 import { Card, CardContent } from './ui/card'
 import { Button } from './ui/button'
 import { Input } from './ui/input'
+import PageHeader from './PageHeader'
 
 const isDemoMode = import.meta.env.VITE_DEMO_MODE === 'true'
 
@@ -109,7 +110,7 @@ export default function HostSettings() {
     value: draft[key] ?? '',
     'aria-invalid': !!fieldError(key),
     'aria-describedby': `${key}-note`,
-    className: fieldError(key) ? 'admin-shake border-red-500' : undefined,
+    className: fieldError(key) ? 'field-shake' : undefined,
     onChange: (e) => {
       const value = e.target.value
       setDraft((prev) => ({ ...prev, [key]: value }))
@@ -130,17 +131,16 @@ export default function HostSettings() {
   ]
 
   return (
-    <div className="max-w-3xl space-y-6">
+    <div className="w-full space-y-6">
+      <PageHeader title="Host settings" description="These apply to every queue on this SpotiQueue install and take effect when you save." />
       <Card>
         <CardContent className="pt-6">
-          <h2 className="text-lg font-semibold">Host settings</h2>
-          <p className="mt-1 text-sm text-muted-foreground">These apply to every queue on this SpotiQueue install and take effect when you save.</p>
-          <form noValidate onSubmit={save} className="mt-6 space-y-4">
+          <form noValidate onSubmit={save} className="space-y-4">
             <div className="grid gap-4 sm:grid-cols-2">
               <Field id="log_level" label="Log level" help="Password reset codes are always printed." error={fieldError('log_level')}>
                 <select
                   {...bind('log_level')}
-                  className="flex h-11 w-full rounded-md border border-input bg-background px-3 text-base focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring sm:h-9 sm:text-sm"
+                  className={fieldError('log_level') ? 'admin-select field-shake' : 'admin-select'}
                 >
                   {['debug', 'info', 'warn', 'error'].map((level) => <option key={level} value={level}>{level}</option>)}
                 </select>
@@ -168,7 +168,7 @@ export default function HostSettings() {
 
       <Card>
         <CardContent className="pt-6">
-          <h2 className="text-lg font-semibold">Integrations</h2>
+          <h3 className="text-lg font-semibold">Integrations</h3>
           <p className="mb-2 mt-1 text-sm text-muted-foreground">Managed in your account settings.</p>
           <dl>
             {INTEGRATIONS.map(({ key, label, panel }) => (
@@ -177,7 +177,7 @@ export default function HostSettings() {
                 <a
                   href={`/account/settings?p=${panel}`}
                   aria-label={`Manage ${label}`}
-                  className="inline-flex min-h-11 items-center text-primary underline underline-offset-2 sm:min-h-0"
+                  className="inline-flex min-h-11 items-center admin-link sm:min-h-0"
                 >
                   Manage
                 </a>
@@ -189,7 +189,7 @@ export default function HostSettings() {
 
       <Card>
         <CardContent className="pt-6">
-          <h2 className="text-lg font-semibold">Startup environment</h2>
+          <h3 className="text-lg font-semibold">Startup environment</h3>
           <p className="mb-2 mt-1 text-sm text-muted-foreground">Set in .env or your container. Restart SpotiQueue after changing these.</p>
           <dl>
             {runtimeRows.map(([key, value]) => (
