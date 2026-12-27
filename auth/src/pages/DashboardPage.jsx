@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom';
 export default function DashboardPage() {
   const [instances, setInstances] = useState([]);
   const [error, setError] = useState('');
+  const [releaseAlert, setReleaseAlert] = useState(false);
 
   const load = useCallback(() => {
     fetch('/api/platform/session', { credentials: 'include' })
@@ -18,6 +19,13 @@ export default function DashboardPage() {
   useEffect(() => {
     load();
   }, [load]);
+
+  useEffect(() => {
+    fetch('/api/platform/releases/status', { credentials: 'include' })
+      .then((r) => r.json())
+      .then((data) => setReleaseAlert(!!data.hasUnacknowledged))
+      .catch(() => {});
+  }, []);
 
   async function rename(slug, currentName) {
     const displayName = window.prompt('New display name', currentName);
@@ -58,6 +66,12 @@ export default function DashboardPage() {
   return (
     <div>
       <h1>Your queues</h1>
+      {releaseAlert && (
+        <p className="updates-banner">
+          New GitHub release notes are waiting.{' '}
+          <Link to="/updates">Open updates</Link>
+        </p>
+      )}
       <p>
         <Link to="/create">Create queue</Link>
       </p>

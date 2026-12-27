@@ -1,5 +1,7 @@
 # Quick Start Guide
 
+If SpotiQueue saves you a party, consider [supporting the project on GitHub Sponsors](https://github.com/sponsors/stroepwafel) (optional). Per-queue donate links are set in instance admin **Support the project** or via `DONATION_URL` in `.env`.
+
 ## Prerequisites
 
 - Node.js 18+ installed

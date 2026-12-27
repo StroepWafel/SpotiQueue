@@ -21,9 +21,9 @@ export default function DonationBanner() {
   return (
     <motionBanner>
       <p className="text-sm">
-        Enjoying the queue?{' '}
+        SpotiQueue is free to self-host.{' '}
         <a href={config.donation_url} target="_blank" rel="noopener noreferrer" className="underline font-medium">
-          Support SpotiQueue
+          Support development
         </a>
       </p>
       <button

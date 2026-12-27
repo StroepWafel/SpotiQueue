@@ -23,7 +23,8 @@ export default defineConfig(({ command, mode }) => {
     resolve: {
       alias: {
         '@': path.resolve(__dirname, './src'),
-        '@demo': path.resolve(__dirname, '../demo'),
+        '@demo': path.resolve(__dirname, '../client/src/demo'),
+        '@shared': path.resolve(__dirname, '../shared'),
       },
     },
     build: {

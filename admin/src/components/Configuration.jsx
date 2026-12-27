@@ -39,13 +39,24 @@ function Configuration() {
     finally { setLoading(false) }
   }
 
+  const maybeDonationNudge = (nextConfig) => {
+    const url = (nextConfig?.donation_url || '').trim()
+    if (!url) {
+      setMessage('Saved. Add a donation URL in Support the project if you want guest donate links.')
+      setMessageType('success')
+      return
+    }
+    setMessage('Configuration updated!')
+    setMessageType('success')
+  }
+
   const updateConfig = async (key, value) => {
     try {
       await axios.put(`/api/config/${key}`, { value })
-      setConfig(prev => ({ ...prev, [key]: value }))
-      setMessage('Configuration updated!')
-      setMessageType('success')
-      setTimeout(() => setMessage(null), 3000)
+      const next = { ...config, [key]: value }
+      setConfig(next)
+      maybeDonationNudge(next)
+      setTimeout(() => setMessage(null), 4000)
     } catch (e) {
       alert('Failed to update configuration')
     }
@@ -82,9 +93,8 @@ function Configuration() {
       const res = await axios.put('/api/config', updates)
       setConfig(res.data.config || config)
       if (adminPasswordDraft.trim()) setAdminPasswordDraft('')
-      setMessage('All configuration saved!')
-      setMessageType('success')
-      setTimeout(() => setMessage(null), 3000)
+      maybeDonationNudge(res.data.config || config)
+      setTimeout(() => setMessage(null), 4000)
     } catch (e) {
       setMessage('Failed to save configuration')
       setMessageType('error')
@@ -248,9 +258,13 @@ function Configuration() {
 
       <Card>
         <CardContent className="pt-6">
-          <h2 className="text-lg font-semibold mb-4">Donation (Phase 3 expands copy)</h2>
-          <ConfigItem config={config} updateConfig={updateConfig} label="Donation URL" saveKey="donation_url" help="Link for banner and footer placeholders.">
-            <Input type="url" value={config.donation_url || ''} onChange={(e) => handleChange('donation_url', e.target.value)} placeholder="https://github.com/sponsors/..." className="w-full sm:w-80" />
+          <h2 className="text-lg font-semibold mb-4">Support the project</h2>
+          <p className="text-sm text-muted-foreground mb-4">
+            SpotiQueue is open source. Point guests to your sponsor or tip link. You can also set a deploy-wide default with the{' '}
+            <code className="text-xs">DONATION_URL</code> environment variable.
+          </p>
+          <ConfigItem config={config} updateConfig={updateConfig} label="Donation URL" saveKey="donation_url" help="Used by the guest banner and footer when enabled below.">
+            <Input type="url" value={config.donation_url || ''} onChange={(e) => handleChange('donation_url', e.target.value)} placeholder="https://github.com/sponsors/stroepwafel" className="w-full sm:w-80" />
           </ConfigItem>
           <ConfigItem config={config} updateConfig={updateConfig} label={<label className="flex items-center gap-2"><input type="checkbox" checked={config.donation_banner_enabled === 'true'} onChange={(e) => handleChange('donation_banner_enabled', e.target.checked ? 'true' : 'false')} /> Show donation banner on guest queue</label>} saveKey="donation_banner_enabled" saveVal={config.donation_banner_enabled || 'false'} />
           <ConfigItem config={config} updateConfig={updateConfig} label={<label className="flex items-center gap-2"><input type="checkbox" checked={config.donation_footer_enabled === 'true'} onChange={(e) => handleChange('donation_footer_enabled', e.target.checked ? 'true' : 'false')} /> Show donation footer on guest and bigscreen</label>} saveKey="donation_footer_enabled" saveVal={config.donation_footer_enabled || 'false'} />

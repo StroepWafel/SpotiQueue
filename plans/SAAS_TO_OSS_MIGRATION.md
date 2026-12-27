@@ -119,12 +119,12 @@ Use a short subject line as usual; keep the body disclaimer on each substantive 
 
 ### Phase 3: OSS-specific product
 
-- [ ] Donation CTAs (inventory rows).
-- [ ] Release checker: poll GitHub releases/API; notify in account UI.
-- [ ] Update flow: documented manual update + optional UI trigger (scripted pull/restart); optional webhook/auto-update behind toggles.
-- [ ] Demo mode build target for GH Pages only.
-- [ ] Account-synced theme with smooth CSS transition across guest/admin.
-- [ ] **Checkpoint:** Update check shows fake/newer release in dev; theme persists across browser.
+- [x] Donation CTAs (inventory rows).
+- [x] Release checker: poll GitHub releases/API; notify in account UI.
+- [x] Update flow: documented manual update + optional UI trigger (scripted pull/restart); optional webhook/auto-update behind toggles.
+- [x] Demo mode build target for GH Pages only.
+- [x] Account-synced theme with smooth CSS transition across guest/admin.
+- [x] **Checkpoint:** Update check shows fake/newer release in dev; theme persists across browser.
 
 ### Phase 4: Docs and cleanup
 

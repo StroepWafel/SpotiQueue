@@ -43,7 +43,10 @@ router.get('/public', async (req, res) => {
         (await getConfig(instanceId, 'queue_theme_preset')) || 'default',
         'dark'
       ).vars,
-      donation_url: (await getConfig(instanceId, 'donation_url')) || '',
+      donation_url:
+        (await getConfig(instanceId, 'donation_url')) ||
+        process.env.DONATION_URL ||
+        '',
       donation_banner_enabled: (await getConfig(instanceId, 'donation_banner_enabled')) === 'true',
       donation_footer_enabled: (await getConfig(instanceId, 'donation_footer_enabled')) === 'true'
     });

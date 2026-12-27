@@ -506,4 +506,38 @@ router.post('/sessions/revoke-others', requireWritablePlatformSession, async (re
   }
 });
 
+const VALID_THEMES = new Set(['light', 'dark', 'system']);
+
+router.put('/theme', requireWritablePlatformSession, async (req, res) => {
+  try {
+    const { theme, compactMode } = req.body || {};
+    if (theme != null && !VALID_THEMES.has(theme)) {
+      return res.status(400).json({ error: 'theme must be light, dark, or system' });
+    }
+    if (theme != null) {
+      await query('UPDATE users SET theme = $2, updated_at = NOW() WHERE id = $1', [
+        req.session.userId,
+        theme
+      ]);
+    }
+    if (compactMode != null) {
+      await query('UPDATE users SET compact_mode = $2, updated_at = NOW() WHERE id = $1', [
+        req.session.userId,
+        !!compactMode
+      ]);
+    }
+    const user = await queryOne(
+      'SELECT theme, compact_mode FROM users WHERE id = $1',
+      [req.session.userId]
+    );
+    res.json({
+      success: true,
+      theme: user?.theme || 'system',
+      compactMode: !!user?.compact_mode
+    });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
 module.exports = router;

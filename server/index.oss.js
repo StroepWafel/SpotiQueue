@@ -30,6 +30,7 @@ const songListsRouter = require('./routes/song-lists');
 const guestLocalAuthRouter = require('./routes/guest-local-auth');
 const guestHostAccessRouter = require('./routes/guest-host-access');
 const oauthLinkConsentRouter = require('./routes/oauth-link-consent');
+const ossReleasesRouter = require('./routes/oss-releases');
 
 assertHardenedSecrets();
 const PORT = parseInt(process.env.PORT, 10) || 5000;
@@ -41,12 +42,18 @@ async function bootstrap() {
   const sessionMiddleware = createSessionMiddleware();
 
   app.use(cors({ origin: getPublicOrigin(), credentials: true }));
+  app.post(
+    '/api/platform/releases/github-webhook',
+    express.raw({ type: 'application/json' }),
+    ossReleasesRouter.handleGithubWebhook
+  );
   app.use(express.json());
   app.use(cookieParser());
   app.use(sessionMiddleware);
 
   app.use('/api', statusRouter);
   app.use('/api/platform', platformAuthRouter);
+  app.use('/api/platform/releases', ossReleasesRouter);
   app.use('/api/platform/instances', platformInstancesRouter);
   app.use('/api/platform/account', accountRouter);
 
