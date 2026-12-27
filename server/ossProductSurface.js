@@ -4,14 +4,6 @@
  */
 
 const SAAS_ONLY_PAGE_PATHS = new Set([
-  '/terms',
-  '/privacy',
-  '/data-retention',
-  '/hosting-policy',
-  '/gallery',
-  '/what-is',
-  '/use-cases',
-  '/compare',
   '/docs/public-api',
   '/docs/public-api/v1'
 ]);
@@ -23,7 +15,7 @@ function isSaasOnlyPagePath(pathname) {
   if (SAAS_ONLY_PAGE_PATHS.has(normalized)) return true;
   if (SAAS_ONLY_PAGE_PREFIXES.some((prefix) => normalized.startsWith(prefix))) return true;
   // Integrator guest-auth handoff (Public API); not used in OSS.
-  if (/\/guest-auth\/?$/.test(normalized)) return true;
+  if (/^\/[^/]+\/guest-auth\/?$/.test(normalized)) return true;
   return false;
 }
 

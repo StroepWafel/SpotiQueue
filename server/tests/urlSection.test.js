@@ -13,6 +13,23 @@ describe('urlSection', () => {
     assert.equal(url.resolveUrlSection('nope', ['whitelist', 'blacklist'], 'whitelist'), 'whitelist');
   });
 
+  it('normalizes admin page and section parameters', async () => {
+    const tabs = await loadEsm('admin/src/lib/adminTabs.js');
+    assert.deepEqual(tabs.resolveAdminRoute('', 'guests'), { p: 'spotify', s: '' });
+    assert.deepEqual(tabs.resolveAdminRoute('host', ''), { p: 'spotify', s: '' });
+    assert.deepEqual(tabs.resolveAdminRoute('qr', 'x'), { p: 'qr', s: '' });
+    assert.deepEqual(tabs.resolveAdminRoute('queue', 'upcoming'), { p: 'queue', s: 'upcoming' });
+    assert.equal(tabs.isAdminPath('/party/admin'), true);
+    assert.equal(tabs.isAdminPath('/_admin/'), false);
+  });
+
+  it('finds the stacked section a user interacts with', () => {
+    const section = { nodeType: 1, id: 'theme-palette', parentElement: null };
+    const input = { nodeType: 1, id: 'theme-name', parentElement: section };
+    assert.equal(url.sectionFromTarget(input, ['themes', 'palette'], 'theme-'), 'palette');
+    assert.equal(url.sectionFromTarget({ nodeType: 1, id: 'other', parentElement: null }, ['themes'], 'theme-'), '');
+  });
+
   it('replaces history entries and clears empty values', () => {
     const calls = [];
     global.window = {

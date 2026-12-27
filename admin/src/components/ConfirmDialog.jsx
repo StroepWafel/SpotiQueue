@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Button } from './ui/button'
 import { Input } from './ui/input'
@@ -19,6 +19,9 @@ export default function ConfirmDialog({
   children
 }) {
   const titleId = useId()
+  const bodyId = useId()
+  const inputId = useId()
+  const panelRef = useRef(null)
   const [typed, setTyped] = useState('')
 
   useEffect(() => {
@@ -33,6 +36,34 @@ export default function ConfirmDialog({
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [open, busy, onClose])
 
+  useEffect(() => {
+    if (!open) return undefined
+    const previous = document.activeElement
+    panelRef.current?.querySelector('input, button:not(:disabled)')?.focus()
+    const onTab = (e) => {
+      if (e.key !== 'Tab') return
+      const items = [...(panelRef.current?.querySelectorAll('input:not(:disabled), button:not(:disabled), a[href]') || [])]
+      if (!items.length) return
+      const first = items[0]
+      const last = items[items.length - 1]
+      if (!panelRef.current.contains(document.activeElement)) {
+        e.preventDefault()
+        first.focus()
+      } else if (e.shiftKey && document.activeElement === first) {
+        e.preventDefault()
+        last.focus()
+      } else if (!e.shiftKey && document.activeElement === last) {
+        e.preventDefault()
+        first.focus()
+      }
+    }
+    window.addEventListener('keydown', onTab)
+    return () => {
+      window.removeEventListener('keydown', onTab)
+      previous?.focus?.()
+    }
+  }, [open])
+
   if (!open) return null
 
   const needsMatch = !!confirmText
@@ -44,28 +75,23 @@ export default function ConfirmDialog({
       role="dialog"
       aria-modal="true"
       aria-labelledby={titleId}
+      aria-describedby={body ? bodyId : undefined}
     >
-      <button
-        type="button"
-        aria-label="Close"
-        className="absolute inset-0 bg-black/60"
-        onClick={() => !busy && onClose()}
-        disabled={busy}
-      />
-      <div className="relative w-full max-w-sm rounded-2xl border border-border bg-background p-5 shadow-xl">
+      <div className="absolute inset-0 bg-black/60" aria-hidden onClick={() => !busy && onClose()} />
+      <div ref={panelRef} className="dialog-enter relative w-full max-w-sm rounded-2xl border border-border bg-background p-5 shadow-xl dark:bg-card dark:shadow-none">
         <h2 id={titleId} className="font-display text-lg font-semibold text-foreground">
           {title}
         </h2>
-        {body ? <p className="mt-2 text-sm text-muted-foreground">{body}</p> : null}
+        {body ? <p id={bodyId} className="mt-2 break-words text-sm text-muted-foreground">{body}</p> : null}
         {children}
         {shiftHint ? (
           <p className="mt-2 text-xs text-muted-foreground/80">
-            Tip: Hold <kbd className="rounded border border-border bg-muted px-1 py-0.5 font-mono text-[10px] text-foreground">Shift</kbd> while clicking to skip this confirmation next time.
+            Hold <kbd className="rounded border border-border bg-muted px-1 py-0.5 font-mono text-[10px] text-foreground">Shift</kbd> while clicking to skip this confirmation next time.
           </p>
         ) : null}
         {needsMatch ? (
           <div className="mt-4 space-y-2">
-            <label className="block text-xs text-muted-foreground">
+            <label htmlFor={inputId} className="block text-xs text-muted-foreground">
               {confirmTextLabel || (
                 <>
                   Type <span className="font-mono text-foreground">{confirmText}</span> to confirm
@@ -73,6 +99,7 @@ export default function ConfirmDialog({
               )}
             </label>
             <Input
+              id={inputId}
               value={typed}
               onChange={(e) => setTyped(e.target.value)}
               autoComplete="off"

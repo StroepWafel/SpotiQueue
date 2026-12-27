@@ -205,20 +205,8 @@ for (const provider of ['google', 'github']) {
   });
 }
 
-test('admin host settings only accept settings that apply', async (t) => {
+test('host settings are not served from instance admin', async (t) => {
   const call = await start(t);
-  let res = await call('/party/api/admin/host');
-  assert.equal(res.status, 200);
-  assert.equal(res.body.integrations.google, true);
-  assert.equal(res.body.runtime.publicOrigin, 'http://localhost:3000');
-
-  res = await call('/party/api/admin/host', { method: 'PUT', body: { session_remember_days: '14' } });
-  assert.equal(res.body.settings.session_remember_days, '14');
-
-  res = await call('/party/api/admin/host', { method: 'PUT', body: { session_remember_days: '0' } });
-  assert.equal(res.status, 400);
-  assert.equal(res.body.field, 'session_remember_days');
-
-  res = await call('/party/api/admin/host', { method: 'PUT', body: { DB_PATH: 'x' } });
-  assert.equal(res.status, 400);
+  const res = await call('/party/api/admin/host');
+  assert.equal(res.status, 404);
 });

@@ -1,4 +1,5 @@
 import logo from '@/assets/logo-solo.png'
+import logoWebp from '@/assets/logo-solo.webp'
 
 /**
  * LogoSolo mark. Decorative when used next to a visible "SpotiQueue" wordmark.
@@ -7,6 +8,8 @@ import logo from '@/assets/logo-solo.png'
 export default function BrandMark({ size = 'sm', className = '', label = false }) {
   const px = size === 'hero' ? 40 : size === 'md' ? 28 : 22
   return (
+    <picture className="contents">
+    <source srcSet={logoWebp} type="image/webp" />
     <img
       src={logo}
       width={px}
@@ -16,5 +19,6 @@ export default function BrandMark({ size = 'sm', className = '', label = false }
       className={`shrink-0 select-none rounded-md ${className}`.trim()}
       style={{ width: px, height: px }}
     />
+    </picture>
   )
 }

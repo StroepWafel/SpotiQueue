@@ -65,7 +65,9 @@ When this device has an authenticated **host session** for `{slug}`, the guest h
 | Flow | URL |
 |------|-----|
 | Admin shell | `{origin}/{slug}/admin` |
-| Signed-out visitor | Redirects to `{origin}/account/login?admin=/{slug}/admin` and returns after sign-in |
+| Page and section | `{origin}/{slug}/admin?p={page}&s={section}`, defaulting to `p=spotify` |
+| Signed-out visitor | Shows **Instance admin** with a **Sign in** link to `{origin}/account/login?admin=/{slug}/admin?...` and returns after sign-in |
+| Signed in as another account | Offers **Use a different account** or **Go to dashboard** |
 
 Instance admin uses the same account session as `/account`. Only the owner of `{slug}` can open it. Logging out in instance admin ends the account session. The admin header links back to `{origin}/{slug}`, and the sidebar has **Dashboard** (`{origin}/account/dashboard`) and **System settings** (`{origin}/account/settings`) links.
 

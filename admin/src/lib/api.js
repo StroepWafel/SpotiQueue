@@ -28,6 +28,15 @@ export function getDashboardUrl() {
   return '/account/dashboard'
 }
 
+export function getAccountUrl() {
+  return '/account/settings'
+}
+
+/** Sign-in URL that returns to the given admin path afterwards. */
+export function getLoginUrl(returnTo) {
+  return returnTo ? `/account/login?admin=${encodeURIComponent(returnTo)}` : '/account/login'
+}
+
 export async function deleteOwnedInstance(slug, confirmSlug) {
   const normalized = String(slug || '').toLowerCase().trim()
   const confirm = String(confirmSlug || '').toLowerCase().trim()
@@ -71,7 +80,7 @@ axios.interceptors.response.use(
     const url = err.config?.url || ''
     const base = err.config?.baseURL || ''
     const full = `${base}${url}`
-    if (full.includes('/api/admin/login') || full.includes('/api/admin/session')) {
+    if (full.includes('/api/admin/session')) {
       return Promise.reject(err)
     }
     if (

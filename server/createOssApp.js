@@ -186,14 +186,13 @@ function attachOssProductionSpa(app) {
   app.use('/account', express.static(authBuild));
   app.get('/account/*', (req, res) => res.sendFile(path.join(authBuild, 'index.html')));
   app.use('/_admin', express.static(adminBuild, { index: false }));
-  app.get('/:instanceSlug/admin', adminPage);
-  app.get('/:instanceSlug/admin/*', adminPage);
+  app.get(['/:instanceSlug/admin', '/:instanceSlug/admin/*'], (req, res, next) => {
+    if (!isAdminPagePath(req.path)) return next();
+    return adminPage(req, res, next);
+  });
   app.use(express.static(clientBuild));
-  app.get('/:instanceSlug/display', clientPage);
-  app.get('/:instanceSlug/bigscreen', clientPage);
-  app.get('/:instanceSlug/songs', clientPage);
-  app.get('/:instanceSlug', (req, res, next) => {
-    if (req.path.startsWith('/api')) return next();
+  app.get(['/:instanceSlug', '/:instanceSlug/*'], (req, res, next) => {
+    if (!isClientPagePath(req.path)) return next();
     return clientPage(req, res, next);
   });
 }
@@ -224,34 +223,23 @@ function isAdminPagePath(pathname) {
 /** Client SPA page paths (match production static routes). */
 function isClientPagePath(pathname) {
   if (!pathname || pathname === '/') return false;
-  if (pathname.startsWith('/account')) return false;
-  if (pathname.startsWith('/_admin')) return false;
-  if (pathname.startsWith('/api')) return false;
-  if (isAdminPagePath(pathname)) return false;
+  if (isAdminPagePath(pathname) || isApiPath(pathname) || isClientViteAssetPath(pathname)) return false;
 
   const match = pathname.match(/^\/([^/]+)(\/.*)?$/);
   if (!match) return false;
-  if (isReservedOrPlatformPath(match[1])) return false;
-
-  const rest = match[2] || '';
-  if (!rest || rest === '/') return true;
-  const sub = rest.replace(/\/$/, '');
-  return (
-    sub === '/display' ||
-    sub === '/bigscreen' ||
-    sub === '/songs'
-  );
+  const segment = match[1];
+  if (isReservedOrPlatformPath(segment)) return false;
+  // Only slug-shaped segments, so missing asset files still 404.
+  return /^[a-z0-9-]+$/i.test(segment);
 }
 
 /** Vite dev asset paths for the guest client (base `/`). */
 function isClientViteAssetPath(pathname) {
   return (
-    pathname.startsWith('/@vite') ||
-    pathname.startsWith('/@fs') ||
-    pathname.startsWith('/@id') ||
-    pathname.startsWith('/node_modules') ||
-    pathname.startsWith('/src') ||
-    pathname === '/favicon.ico'
+    pathname.startsWith('/@') ||
+    pathname.startsWith('/node_modules/') ||
+    /^\/src\/.*\.[a-z0-9]+$/i.test(pathname) ||
+    /^\/(favicon\.ico|favicon-(16x16|32x32)\.png|apple-touch-icon\.png)$/.test(pathname)
   );
 }
 

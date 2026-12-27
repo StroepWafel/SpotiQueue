@@ -74,25 +74,11 @@ async function requirePlatformAdmin(req, res, next) {
   }
 }
 
-async function requireInstanceOwner(req, res, next) {
-  try {
-    if (!req.session?.userId) return res.status(401).json({ error: 'Unauthorized' });
-    const result = await refreshUserFromDb(req);
-    if (!result || result.banned) return res.status(403).json(readOnlyAccountPayload());
-    if (!req.instance) return res.status(404).json({ error: 'Instance not found' });
-    if (req.instance.owner_user_id !== result.user.id) return res.status(403).json({ error: 'Forbidden' });
-    next();
-  } catch (err) {
-    next(err);
-  }
-}
-
 module.exports = {
   refreshUserFromDb,
   requirePlatformSession,
   requireWritablePlatformSession,
   rejectBannedAccountWrites,
   requirePlatformAdmin,
-  requireInstanceOwner,
   readOnlyAccountPayload
 };

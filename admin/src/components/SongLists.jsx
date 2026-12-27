@@ -15,7 +15,7 @@ const SUBTABS = [
 const SUBTAB_IDS = SUBTABS.map((tab) => tab.id)
 
 export default function SongLists({ active = true }) {
-  const [sub, setSub] = useUrlSection(SUBTAB_IDS, 'whitelist')
+  const [sub, setSub] = useUrlSection(SUBTAB_IDS, 'whitelist', active)
   const { counts: pendingCounts } = useAdminPendingCounts(active)
   const [refreshKey, setRefreshKey] = useState(0)
 
@@ -83,7 +83,7 @@ export default function SongLists({ active = true }) {
           layoutResetKey={sub}
         />
       </div>
-      {sub === 'requests' ? (
+      {active && sub === 'requests' ? (
         <div>
           <SongRequests onResolved={handleRequestResolved} />
         </div>

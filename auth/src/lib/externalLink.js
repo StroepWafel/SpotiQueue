@@ -1,17 +1,1 @@
-export const NEW_TAB_LINK_PROPS = { target: '_blank', rel: 'noopener noreferrer' }
-
-export function isOffSiteHref(href) {
-  if (!href || typeof href !== 'string') return false
-  const trimmed = href.trim()
-  if (!/^https?:\/\//i.test(trimmed)) return false
-  try {
-    return new URL(trimmed).host !== window.location.host
-  } catch {
-    return true
-  }
-}
-
-/** Spread onto `<a>` for third-party links. */
-export function externalLinkProps(href) {
-  return isOffSiteHref(href) ? NEW_TAB_LINK_PROPS : {}
-}
+export * from '@shared/externalLink.js'

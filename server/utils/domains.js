@@ -16,7 +16,7 @@ const BASE_ORIGIN = resolvePublicOrigin();
 const RESERVED_SLUGS = new Set([
   'admin', 'login', 'api', 'www', 'account', 'dashboard', 'demo', 'assets', 'static',
   'favicon.ico', 'robots.txt', 'forgot-password', 'reset-password', 'verify-email',
-  '_admin', 'queues', 'bigscreen'
+  '_admin', 'queues', 'bigscreen', 'dash'
 ]);
 
 function isValidInstanceSlug(slug) {
@@ -113,7 +113,9 @@ function safeInstanceReturnTo(returnTo, instanceSlug) {
   if (!returnTo || typeof returnTo !== 'string') return fallback;
   const trimmed = returnTo.trim();
   if (!trimmed.startsWith('/') || trimmed.startsWith('//')) return fallback;
+  if (trimmed.includes('\\') || trimmed.includes('\0')) return fallback;
   const pathOnly = trimmed.split('?')[0].split('#')[0];
+  if (/(^|\/)(\.|%2e){2}(\/|$)/i.test(pathOnly)) return fallback;
   const prefix = `/${instanceSlug}`;
   if (pathOnly !== prefix && !pathOnly.startsWith(`${prefix}/`)) return fallback;
   return trimmed;
@@ -124,29 +126,14 @@ function resolveSafeClientNext(next) {
   const trimmed = next.trim();
   if (!trimmed || trimmed.length > 2048) return null;
   if (!trimmed.startsWith('/') || trimmed.startsWith('//')) return null;
+  if (/[\\\0\r\n\t]/.test(trimmed)) return null;
   const pathOnly = trimmed.split('?')[0].split('#')[0];
-  if (
-    pathOnly.startsWith('/account') ||
-    pathOnly.startsWith('/dashboard') ||
-    /^\/[a-z0-9-]+\/admin(\/|$)/i.test(pathOnly) ||
-    /^\/[a-z0-9-]+(\/|$)/i.test(pathOnly)
-  ) {
+  if (/(^|\/)(\.|%2e){2}(\/|$)/i.test(pathOnly)) return null;
+  if (/^\/api(\/|$)/i.test(pathOnly) || /^\/[^/]+\/api(\/|$)/i.test(pathOnly)) return null;
+  if (/^\/[a-z0-9-]+(\/|$)/i.test(pathOnly)) {
     return trimmed;
   }
   return null;
-}
-
-function getAllowedHosts() {
-  const hosts = new Set();
-  try {
-    const u = new URL(BASE_ORIGIN);
-    hosts.add(u.hostname);
-  } catch {
-    /* ignore */
-  }
-  hosts.add('localhost');
-  hosts.add('127.0.0.1');
-  return hosts;
 }
 
 module.exports = {
@@ -163,6 +150,5 @@ module.exports = {
   isSpotifyLoopbackHost,
   safeInstanceReturnTo,
   resolveSafeClientNext,
-  getAllowedHosts,
   RESERVED_SLUGS
 };

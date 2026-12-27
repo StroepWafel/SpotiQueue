@@ -6,14 +6,14 @@ import { useUrlSectionScroll } from '@/lib/useUrlSection'
 
 const SECTIONS = ['reset-settings', 'clear-data', 'delete']
 
-export default function DangerZone({ onSettingsReset }) {
+export default function DangerZone({ onSettingsReset, active = true }) {
   const [confirmAction, setConfirmAction] = useState(null)
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState(null)
   const [messageType, setMessageType] = useState('success')
 
   const instanceSlug = getInstanceSlug() || ''
-  useUrlSectionScroll(SECTIONS, { prefix: 'danger-' })
+  useUrlSectionScroll(SECTIONS, { prefix: 'danger-', active })
 
   const showStatus = (text, type = 'success') => {
     setMessage(text)

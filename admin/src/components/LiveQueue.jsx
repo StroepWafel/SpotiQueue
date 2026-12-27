@@ -18,6 +18,9 @@ import ConfirmDialog from './ConfirmDialog'
 import CopyTrackIdButton from './CopyTrackIdButton'
 import LiveQueueRowActions from './LiveQueueRowActions'
 import { formatApiError, formatLiveQueueError } from '@/lib/formatApiError'
+import { useUrlSectionScroll } from '@/lib/useUrlSection'
+
+const SECTIONS = ['now-playing', 'upcoming']
 
 const POLL_QUEUE_MS = 3000
 
@@ -215,6 +218,8 @@ function LiveQueue({ active = true }) {
     return () => clearInterval(interval)
   }, [active, fetchQueue])
 
+  useUrlSectionScroll(SECTIONS, { prefix: 'queue-', ready: !loading, active })
+
   const runAction = async (key, request) => {
     setBusy(key)
     setError(null)
@@ -374,12 +379,12 @@ function LiveQueue({ active = true }) {
 
       {error ? <ErrorBanner error={error} /> : null}
 
-      <Card>
+      <Card id="queue-now-playing" className="scroll-mt-4">
         <CardContent className="p-4">
           <div className="flex items-center gap-3">
             <TrackArt src={playing?.album_art} alt={playing?.name} />
             <div className="min-w-0 flex-1">
-              <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+              <p className="text-xs font-medium text-muted-foreground">
                 Now playing
               </p>
               {playing ? (
@@ -414,6 +419,7 @@ function LiveQueue({ active = true }) {
         </CardContent>
       </Card>
 
+      <section id="queue-upcoming" className="scroll-mt-4 space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="text-sm font-semibold text-muted-foreground">
           Upcoming {queue.length > 0 && `(${queue.length})`}
@@ -516,6 +522,7 @@ function LiveQueue({ active = true }) {
           )}
         </div>
       )}
+      </section>
 
       {active && (
         <ConfirmDialog

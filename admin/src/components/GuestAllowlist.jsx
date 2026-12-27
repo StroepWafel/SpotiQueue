@@ -4,6 +4,9 @@ import { Card, CardContent } from './ui/card'
 import { Button } from './ui/button'
 import ConfirmDialog from './ConfirmDialog'
 import { formatDisplayDateTime } from '@shared/formatDate'
+import { useUrlSectionScroll } from '@/lib/useUrlSection'
+
+const SECTIONS = ['add', 'requests', 'entries']
 
 function formatAddedAt(iso) {
   return formatDisplayDateTime(iso, { fallback: '' })
@@ -52,6 +55,8 @@ export default function GuestAllowlist({ active = true }) {
     const interval = setInterval(loadAllowlist, 8000)
     return () => clearInterval(interval)
   }, [active, loadAllowlist])
+
+  useUrlSectionScroll(SECTIONS, { prefix: 'allowlist-', ready: !loading, active })
 
   const removeEntry = async (id) => {
     setBusyId(id)
@@ -180,6 +185,7 @@ export default function GuestAllowlist({ active = true }) {
             </p>
           )}
 
+          <div id="allowlist-add" className="scroll-mt-4 space-y-3 empty:hidden">
           {enabled && (
             <form onSubmit={addDevice} className="flex flex-col gap-2 sm:flex-row sm:items-end">
               <div className="min-w-0 flex-1">
@@ -240,6 +246,9 @@ export default function GuestAllowlist({ active = true }) {
             </form>
           )}
 
+          </div>
+
+          <div id="allowlist-requests" className="scroll-mt-4 empty:hidden">
           {enabled && pendingRequests.length > 0 && (
             <section className="space-y-3 rounded-lg border border-border p-4">
               <h3 className="text-sm font-semibold text-foreground">
@@ -280,6 +289,9 @@ export default function GuestAllowlist({ active = true }) {
             </section>
           )}
 
+          </div>
+
+          <div id="allowlist-entries" className="scroll-mt-4 space-y-3 empty:hidden">
           {enabled && entries.length === 0 && pendingRequests.length === 0 && (
             <p className="text-sm text-amber-700 dark:text-amber-300" role="status">
               No guests whitelisted yet. Allow a device from the Devices tab, add an email, or approve a guest request.
@@ -321,6 +333,7 @@ export default function GuestAllowlist({ active = true }) {
               ))}
             </ul>
           )}
+          </div>
         </CardContent>
       </Card>
 
