@@ -1,28 +1,21 @@
 import { useEffect, useState } from 'react'
-import axios from '@/lib/api'
-
-const DISMISS_KEY = 'spotiqueue-donation-dismiss'
+import { SPONSOR_URL } from '../../../shared/donation.cjs'
+import { isGuestDonationSeen, markGuestDonationSeen } from '../../../shared/donationGuest.js'
 
 export default function DonationBanner() {
-  const [config, setConfig] = useState(null)
-  const [dismissed, setDismissed] = useState(false)
+  const [hidden, setHidden] = useState(true)
 
   useEffect(() => {
-    try {
-      setDismissed(sessionStorage.getItem(DISMISS_KEY) === '1')
-    } catch {
-      setDismissed(false)
-    }
-    axios.get('/api/config/public').then((r) => setConfig(r.data)).catch(() => {})
+    setHidden(isGuestDonationSeen())
   }, [])
 
-  if (!config?.donation_banner_enabled || !config.donation_url || dismissed) return null
+  if (hidden) return null
 
   return (
     <motionBanner>
       <p className="text-sm">
         SpotiQueue is free to self-host.{' '}
-        <a href={config.donation_url} target="_blank" rel="noopener noreferrer" className="underline font-medium">
+        <a href={SPONSOR_URL} target="_blank" rel="noopener noreferrer" className="underline font-medium">
           Support development
         </a>
       </p>
@@ -30,8 +23,8 @@ export default function DonationBanner() {
         type="button"
         className="text-xs text-muted-foreground hover:text-foreground shrink-0"
         onClick={() => {
-          try { sessionStorage.setItem(DISMISS_KEY, '1') } catch { /* ignore */ }
-          setDismissed(true)
+          markGuestDonationSeen()
+          setHidden(true)
         }}
       >
         Dismiss

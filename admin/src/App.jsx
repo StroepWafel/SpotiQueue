@@ -16,6 +16,7 @@ import SongLists from './components/SongLists'
 import QueueTheme from './components/QueueTheme'
 import GuestAllowlist from './components/GuestAllowlist'
 import ProductTour from './components/ProductTour'
+import DonationNudge from './components/DonationNudge'
 import { Button } from './components/ui/button'
 import { cn } from '@/lib/utils'
 
@@ -146,6 +147,7 @@ function App() {
               </a>
             </div>
           )}
+          <DonationNudge />
           <header className="flex shrink-0 items-center justify-between gap-2 border-b px-4 py-3 pt-safe pl-safe pr-safe">
             <div className="flex min-w-0 flex-1 items-center gap-2">
               <button

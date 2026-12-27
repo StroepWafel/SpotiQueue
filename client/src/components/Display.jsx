@@ -5,6 +5,8 @@ import { Music, ChevronUp, ChevronDown, WifiOff, GripHorizontal } from 'lucide-r
 import { useAuraColor } from '../hooks/useAuraColor'
 import { useQueueTheme } from '../hooks/useQueueTheme'
 import { cn } from '@/lib/utils'
+import { SPONSOR_URL } from '../../../shared/donation.cjs'
+import { isGuestDonationSeen, markGuestDonationSeen } from '../../../shared/donationGuest.js'
 
 const QR_SIZE_KEY = 'spotiqueue-display-qr-size'
 const MIN_QR = 15
@@ -113,8 +115,7 @@ export default function Display() {
   const [votingEnabled, setVotingEnabled] = useState(false)
   const [auraEnabled, setAuraEnabled] = useState(false)
   const [queueUrl, setQueueUrl] = useState('')
-  const [donationUrl, setDonationUrl] = useState('')
-  const [donationFooter, setDonationFooter] = useState(false)
+  const [showDonationFooter, setShowDonationFooter] = useState(false)
   useQueueTheme()
   const [currentLyricIndex, setCurrentLyricIndex] = useState(0)
   const [cachedLyrics, setCachedLyrics] = useState(null)
@@ -304,8 +305,6 @@ export default function Display() {
         setVotingEnabled(res.data?.voting_enabled ?? false)
         setAuraEnabled(res.data?.aura_enabled ?? false)
         setQueueUrl(res.data?.queue_url || '')
-        setDonationUrl(res.data?.donation_url || '')
-        setDonationFooter(!!res.data?.donation_footer_enabled)
       } catch {
         if (!cancelled) setVotingEnabled(false)
       }
@@ -314,6 +313,10 @@ export default function Display() {
     fetchConfig()
     const interval = setInterval(fetchConfig, 10000)
     return () => { cancelled = true; clearInterval(interval) }
+  }, [])
+
+  useEffect(() => {
+    setShowDonationFooter(!isGuestDonationSeen())
   }, [])
 
   useEffect(() => {
@@ -527,10 +530,31 @@ export default function Display() {
             <Music className="h-4 w-4 text-green-400" />
             <span className="text-sm font-semibold tracking-tight">SpotiQueue</span>
           </div>
-          {donationFooter && donationUrl && (
-            <a href={donationUrl} target="_blank" rel="noopener noreferrer" className="text-xs text-white/45 hover:text-white/70 truncate">
-              Support this project
-            </a>
+          {showDonationFooter && (
+            <div className="flex items-center gap-2 min-w-0">
+              <a
+                href={SPONSOR_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-xs text-white/45 hover:text-white/70 truncate"
+                onClick={() => {
+                  markGuestDonationSeen()
+                  setShowDonationFooter(false)
+                }}
+              >
+                Support this project
+              </a>
+              <button
+                type="button"
+                className="shrink-0 text-xs text-white/35 hover:text-white/60"
+                onClick={() => {
+                  markGuestDonationSeen()
+                  setShowDonationFooter(false)
+                }}
+              >
+                Dismiss
+              </button>
+            </div>
           )}
         </div>
         {nowPlaying?.is_playing ? (

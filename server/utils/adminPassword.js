@@ -56,10 +56,15 @@ async function setAdminPasswordFromPlain(instanceId, plain) {
   await deleteConfig(instanceId, 'admin_password');
 }
 
+const { DONATION_CONFIG_KEYS } = require('../../shared/donation.cjs');
+
 async function sanitizeConfigForClient(instanceId, raw) {
   const config = { ...raw };
   delete config.admin_password;
   delete config.admin_password_hash;
+  for (const key of DONATION_CONFIG_KEYS) {
+    delete config[key];
+  }
   const hasHash = !!(await getConfig(instanceId, 'admin_password_hash'));
   const legacy = await getConfig(instanceId, 'admin_password');
   const hasLegacy = legacy != null && String(legacy).length > 0;

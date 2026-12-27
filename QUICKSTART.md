@@ -8,7 +8,7 @@ If SpotiQueue saves you a party, consider [supporting the project on GitHub Spon
 - `/<QueueID>` — guest queue
 - `/<QueueID>/admin` — instance admin
 
-Per-queue donate links: instance admin **Support the project**, or set `DONATION_URL` in `.env` as a default when the queue has no URL configured.
+Donation prompts in the guest queue, bigscreen, and instance admin point to [GitHub Sponsors](https://github.com/sponsors/stroepwafel) to support upstream SpotiQueue development. The sponsor URL is fixed in the app; self-hosters do not configure it.
 
 ## Prerequisites
 
@@ -125,8 +125,6 @@ ENCRYPTION_KEY=change-me-to-at-least-32-random-characters!!
 ALLOW_INSECURE_DEV=1
 PUBLIC_ORIGIN=http://localhost:3000
 PORT=5000
-# Optional default donate link (overridden per queue in admin)
-DONATION_URL=https://github.com/sponsors/stroepwafel
 ```
 
 `ENCRYPTION_KEY` encrypts BYOK Spotify secrets at rest. `ALLOW_INSECURE_DEV=1` allows local HTTP cookies.
