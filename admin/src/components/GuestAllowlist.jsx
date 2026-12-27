@@ -7,7 +7,6 @@ import PageHeader from './PageHeader'
 
 const KINDS = [
   { value: 'fingerprint', label: 'Fingerprint ID' },
-  { value: 'guest_username', label: 'Guest username' },
   { value: 'github_id', label: 'GitHub ID' },
   { value: 'google_id', label: 'Google ID' },
   { value: 'email', label: 'Email' }
@@ -15,7 +14,7 @@ const KINDS = [
 
 export default function GuestAllowlist() {
   const [entries, setEntries] = useState([])
-  const [kind, setKind] = useState('guest_username')
+  const [kind, setKind] = useState('fingerprint')
   const [value, setValue] = useState('')
   const [note, setNote] = useState('')
   const [busy, setBusy] = useState(false)

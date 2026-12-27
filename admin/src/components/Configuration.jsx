@@ -37,7 +37,6 @@ const SECTIONS = [
       toggle('require_username', 'Require username on first visit', 'Prompt guests to enter a username before queueing.'),
       toggle('require_github_auth', 'Require GitHub sign-in', 'Guests must sign in with GitHub to queue or vote. Add a GitHub app in account settings under OAuth apps.'),
       toggle('require_google_auth', 'Require Google sign-in', 'Guests must sign in with Google to queue or vote. Add a Google app in account settings under OAuth apps.'),
-      toggle('guest_local_auth_enabled', 'Local guest username and password', 'Guests create a local account per queue when OAuth is not required.'),
       toggle('guest_whitelist_enabled', 'Invite-only (guest allowlist)', 'Only fingerprints or accounts on the allowlist tab can queue.')
     ]
   },

@@ -26,7 +26,7 @@ function writeCache(data) {
   } catch (e) { /* ignore */ }
 }
 
-function Queue({ fingerprintId, onSpotifyChange }) {
+function Queue({ fingerprintReady, onSpotifyChange }) {
   const [queue, setQueue] = useState(null)
   const [votes, setVotes] = useState({})
   const [userVotes, setUserVotes] = useState({})
@@ -50,8 +50,7 @@ function Queue({ fingerprintId, onSpotifyChange }) {
 
   const fetchVotes = async () => {
     try {
-      const params = fingerprintId ? { fingerprint_id: fingerprintId } : {}
-      const res = await axios.get('/api/queue/votes', { params })
+      const res = await axios.get('/api/queue/votes')
       setVotes(res.data.votes || {})
       setUserVotes(res.data.userVotes || {})
       setVotingEnabled(res.data.enabled !== false)
@@ -65,12 +64,12 @@ function Queue({ fingerprintId, onSpotifyChange }) {
     const qi = setInterval(fetchQueue, 5000)
     const vi = setInterval(fetchVotes, 3000)
     return () => { clearInterval(qi); clearInterval(vi) }
-  }, [fingerprintId])
+  }, [])
 
   const handleVote = async (trackId, direction) => {
-    if (!fingerprintId || !votingEnabled) return
+    if (!fingerprintReady || !votingEnabled) return
     try {
-      const res = await axios.post('/api/queue/vote', { track_id: trackId, fingerprint_id: fingerprintId, direction })
+      const res = await axios.post('/api/queue/vote', { track_id: trackId, direction })
       setVotes(prev => ({ ...prev, [trackId]: res.data.votes }))
       setUserVotes(prev => {
         const next = { ...prev }
@@ -113,7 +112,7 @@ function Queue({ fingerprintId, onSpotifyChange }) {
               <div className="font-medium truncate">{track.name}</div>
               <div className="text-sm text-muted-foreground truncate">{track.artists}</div>
             </div>
-            {votingEnabled && fingerprintId && track.votable && (
+            {votingEnabled && fingerprintReady && track.votable && (
               <div className="flex items-center gap-1 shrink-0">
                 <Button
                   variant={userVotes[track.id] === 1 ? 'default' : 'outline'}

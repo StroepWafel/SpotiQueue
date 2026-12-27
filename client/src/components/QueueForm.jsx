@@ -4,7 +4,7 @@ import { Button } from './ui/button'
 import { Input } from './ui/input'
 import { cn } from '@/lib/utils'
 
-function QueueForm({ fingerprintId, unavailable = false }) {
+function QueueForm({ unavailable = false }) {
   const [searchQuery, setSearchQuery] = useState('')
   const [urlInput, setUrlInput] = useState('')
   const [searchResults, setSearchResults] = useState([])
@@ -43,15 +43,13 @@ function QueueForm({ fingerprintId, unavailable = false }) {
   }, [])
 
   useEffect(() => {
-    if (!pendingQueue || !fingerprintId) return undefined
+    if (!pendingQueue) return undefined
 
     let cancelled = false
 
     const pollPendingStatus = async () => {
       try {
-        const response = await axios.get(`/api/queue/pending/${pendingQueue.pending_id}`, {
-          params: { fingerprint_id: fingerprintId }
-        })
+        const response = await axios.get(`/api/queue/pending/${pendingQueue.pending_id}`)
         if (cancelled) return
 
         const { status, message: statusMessage } = response.data
@@ -99,7 +97,7 @@ function QueueForm({ fingerprintId, unavailable = false }) {
       clearInterval(countdownInterval)
       clearInterval(pollInterval)
     }
-  }, [pendingQueue, fingerprintId, clearPending])
+  }, [pendingQueue, clearPending])
 
   const handleQueueError = (error, latestConfig) => {
     const status = error.response?.status
@@ -180,7 +178,6 @@ function QueueForm({ fingerprintId, unavailable = false }) {
 
       const url = prequeueEnabled ? '/api/prequeue/submit' : '/api/queue/add'
       const response = await axios.post(url, {
-        fingerprint_id: fingerprintId,
         track_id: trackId
       })
       handleQueueResponse(response, prequeueEnabled)
@@ -207,7 +204,6 @@ function QueueForm({ fingerprintId, unavailable = false }) {
 
       const url = prequeueEnabled ? '/api/prequeue/submit' : '/api/queue/add'
       const response = await axios.post(url, {
-        fingerprint_id: fingerprintId,
         track_url: urlInput
       })
       handleQueueResponse(response, prequeueEnabled)
@@ -222,9 +218,7 @@ function QueueForm({ fingerprintId, unavailable = false }) {
   const handleCancelPending = async () => {
     if (!pendingQueue) return
     try {
-      const response = await axios.post(`/api/queue/cancel/${pendingQueue.pending_id}`, {
-        fingerprint_id: fingerprintId
-      })
+      const response = await axios.post(`/api/queue/cancel/${pendingQueue.pending_id}`)
       setMessage(response.data.message || 'Queue request cancelled.')
       setMessageType('success')
       clearPending()

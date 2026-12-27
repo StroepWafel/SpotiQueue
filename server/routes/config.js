@@ -39,7 +39,6 @@ router.get('/public', async (req, res) => {
       song_whitelist_visible: (await getConfig(instanceId, 'song_whitelist_visible')) === 'true',
       song_blacklist_visible: (await getConfig(instanceId, 'song_blacklist_visible')) === 'true',
       song_requests_enabled: (await getConfig(instanceId, 'song_requests_enabled')) === 'true',
-      guest_local_auth_enabled: (await getConfig(instanceId, 'guest_local_auth_enabled')) === 'true',
       queue_theme_preset: (await getConfig(instanceId, 'queue_theme_preset')) || 'default',
       queue_theme_presets: listQueueThemePresets(),
       queue_theme_light: resolveQueueThemeVars(

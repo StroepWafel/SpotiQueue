@@ -1,6 +1,7 @@
 const express = require('express');
 const crypto = require('crypto');
 const { query, queryOne, queryMany } = require('../db/pool');
+const { resolveGuestFingerprint } = require('../utils/guestFingerprint');
 const { getConfig } = require('../utils/config');
 const { getGuestAuthRequirements, sendAuthRequiredResponse } = require('../utils/guest-auth');
 const { getTrack, addToQueue, getQueue, parseSpotifyUrl } = require('../utils/spotify');
@@ -16,7 +17,7 @@ router.post('/submit', async (req, res) => {
       return res.status(503).json({ error: 'Prequeue is currently disabled.' });
     }
 
-    const fingerprintId = req.body.fingerprint_id || req.cookies.fingerprint_id;
+    const fingerprintId = resolveGuestFingerprint(req);
     let trackId = req.body.track_id;
     if (!fingerprintId) return res.status(400).json({ error: 'Missing fingerprint' });
 

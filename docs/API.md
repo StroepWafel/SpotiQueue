@@ -43,10 +43,12 @@ Mounted under `/{slug}/api` after `instanceResolver`. An unknown `{slug}` return
 
 ### Guest-facing
 
+Guest identity comes only from the `fingerprint_id` cookie. Ids in the request body or query are ignored.
+
 | Method | Path | Purpose |
 |--------|------|---------|
-| POST | `/fingerprint/generate` | Device id + cooldown state |
-| POST | `/fingerprint/validate` | Validate fingerprint |
+| POST | `/fingerprint/generate` | Set the `fingerprint_id` cookie and return guest gate state |
+| POST | `/fingerprint/validate` | Check the cookie device. Returns `{ valid: true }` |
 | GET | `/config/public` | Public config, queue name (`instance_name`) and themes |
 | GET | `/queue/current` | Queue snapshot. `spotify.available` is false with a `state` and `message` when Spotify is not usable |
 | POST | `/queue/search` | Spotify search |
@@ -60,8 +62,6 @@ Mounted under `/{slug}/api` after `instanceResolver`. An unknown `{slug}` return
 | POST | `/prequeue/submit` | Prequeue request |
 | GET | `/song-lists/guest/browse` | Browse lists |
 | POST | `/song-lists/guest/request` | Request a song |
-| GET | `/guest-local-auth/status` | Local guest auth enabled |
-| POST | `/guest-local-auth/register`, `/login` | Local guest accounts |
 | GET | `/guest/host-access` | Host admin chip visibility |
 | GET/POST | `/oauth-link-consent/*` | OAuth link consent |
 
@@ -72,7 +72,7 @@ Mounted under `/{slug}/api` after `instanceResolver`. An unknown `{slug}` return
 | POST | `/admin/logout` | End the account session |
 | GET | `/admin/session` | Admin session state |
 | GET/PUT | `/admin/host` | Install-wide host settings and integration status |
-| GET | `/admin/devices`, `/admin/devices/:id` | Devices |
+| GET | `/admin/devices`, `/admin/devices/:id` | Devices, limited to the fields the Devices tab shows |
 | POST | `/admin/devices/*` | Block, cooldown reset |
 | GET/POST/DELETE | `/admin/banned-tracks` | Bans |
 | GET | `/admin/client-url`, `/admin/stats` | URLs and stats |

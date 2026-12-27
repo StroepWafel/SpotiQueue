@@ -23,7 +23,7 @@ Artificial Intelligence (AI) assisted in commenting and cleaning the code and in
 - **Song voting**: Optional up and down voting on queued tracks
 - **Prequeue**: Optional approval before tracks reach Spotify
 - **Song lists**: Allow and block lists, with playlist and album import
-- **Guest sign-in**: Optional GitHub, Google or local guest accounts, and an invite-only allowlist
+- **Guest sign-in**: Optional GitHub or Google sign-in, and an invite-only allowlist
 - **Anti-spam**: Device fingerprinting, cooldowns, banned tracks and explicit content filtering
 - **Queue admin**: Live queue control, devices, configuration and statistics for each queue
 - **Host account**: One admin account with optional 2FA, security keys and session management

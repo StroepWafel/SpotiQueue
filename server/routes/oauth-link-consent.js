@@ -29,7 +29,7 @@ router.post('/confirm', async (req, res) => {
     await new Promise((resolve, reject) => {
       req.session.save((err) => (err ? reject(err) : resolve()));
     });
-    res.json({ success: true, fingerprint_id: pending.fingerprintId });
+    res.json({ success: true });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
