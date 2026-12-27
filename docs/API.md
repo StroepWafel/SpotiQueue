@@ -22,7 +22,7 @@ Prefix legend:
 | POST | `/api/platform/login/totp` | TOTP step-up with `code` and `totpChallenge` |
 | POST | `/api/platform/login/cancel` | Abandon a pending second-factor step |
 | POST | `/api/platform/logout` | End platform session |
-| POST | `/api/platform/password/forgot` | Email reset link with SMTP, otherwise a logged reset code |
+| POST | `/api/platform/password/forgot` | Email reset link with SMTP, otherwise a logged reset code. Returns 429 when the daily email or hourly code limit is reached |
 | POST | `/api/platform/password/reset` | Complete reset |
 | POST | `/api/platform/password/change` | Change password |
 | GET | `/api/platform/google/login` | Google OAuth start with `remember` and `next`. `link=1` links Google to the signed-in account |
@@ -39,7 +39,7 @@ Prefix legend:
 | GET/PUT | `/api/platform/instances/preferences/default-queue` | Default queue for the site root |
 | GET/PUT/DELETE | `/api/platform/account/spotify/credentials` | Spotify app credentials for the account |
 | GET | `/api/platform/account/spotify/callback` | Spotify OAuth callback for every queue |
-| GET/PATCH | `/api/platform/account/settings/platform` | OAuth apps, SMTP and host settings |
+| GET/PATCH | `/api/platform/account/settings/platform` | OAuth apps, SMTP and host settings. An empty value clears a saved override |
 | GET | `/api/platform/account/linked-services` | Linked Google and GitHub accounts |
 | GET | `/api/platform/account/github/link` | Start linking GitHub |
 | DELETE | `/api/platform/account/google`, `/api/platform/account/github` | Unlink a provider with `password` and, with 2FA, `code` |

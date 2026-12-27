@@ -122,6 +122,11 @@ New migrations in `server/db/migrations/`:
 ### 10. Parity audit follow-up
 
 - Fix every gap listed in the independent parity audit of the earlier stages.
+- Spotify failures: keep the playing song through a failed read, report unreadable tokens as needing a reconnect, ignore failures of the Spotify queue read and clear cached state on reconnect.
+- Migration 008 keeps earlier bans enforced, and provider-only allowlist entries show their account.
+- Remove `dev:split`, `start:legacy` and the Vite proxies so every slug loads on the single dev port.
+- Password reset retries after an SMTP failure and keeps one live reset code.
+- Chart axis labels, System settings section routing, environment-backed secrets and the log level default.
 
 ## UI changes
 
@@ -145,4 +150,4 @@ New migrations in `server/db/migrations/`:
 - [x] 7. Admin shell with `p` and `s` routing in a browser on desktop and mobile, light and dark.
 - [x] 8. Account UI in a browser on desktop and mobile, light and dark.
 - [x] 9. Updater, deployment and demo. Production build, smoke tests and demo build.
-- [ ] 10. Parity audit follow-up. Every audited gap fixed and covered by a test.
+- [x] 10. Parity audit follow-up. Every audited gap fixed and covered by a test.
