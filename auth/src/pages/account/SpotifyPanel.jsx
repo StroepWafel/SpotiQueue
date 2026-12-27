@@ -8,6 +8,35 @@ import Notice from '@/components/Notice'
 import ConfirmDialog from '@/components/ConfirmDialog'
 import SpotifyDeveloperAppHelp from '@/components/SpotifyDeveloperAppHelp'
 import SpotifyRedirectUriField from '@/components/SpotifyRedirectUriField'
+import { describeSpotifyRedirect } from '@shared/spotifyRedirect.js'
+
+function RedirectFallbackNote({ status }) {
+  const fallback = describeSpotifyRedirect(status, window.location)
+  if (!fallback) return null
+  if (fallback.kind === 'local') {
+    return (
+      <p className="mt-3 border-t border-border pt-3 text-xs text-muted-foreground">
+        Spotify does not accept localhost for redirect URIs, so SpotiQueue uses 127.0.0.1. Use an HTTPS domain or tunnel when you host SpotiQueue for other devices.
+      </p>
+    )
+  }
+  return (
+    <div role="note" className="mt-3 space-y-2 border-t border-border pt-3 text-sm leading-relaxed text-muted-foreground">
+      <p className="text-sm font-medium text-foreground">Why this address uses 127.0.0.1</p>
+      <p>
+        Spotify only accepts HTTPS redirect URIs, or HTTP on the loopback address 127.0.0.1. It would reject{' '}
+        <code className="break-all font-mono text-foreground/80">{fallback.origin}</code>, so SpotiQueue uses this loopback address for now.
+      </p>
+      <p>
+        To fix this, serve SpotiQueue over HTTPS with your own domain or a tunnel such as Cloudflare Tunnel, set{' '}
+        <code className="font-mono text-foreground/80">PUBLIC_ORIGIN</code> to that HTTPS address, and restart. Then add the new redirect URI to your Spotify app.
+      </p>
+      <p>
+        You can still connect Spotify over plain HTTP. Click Connect Spotify on a queue and follow the steps in its admin Spotify tab.
+      </p>
+    </div>
+  )
+}
 
 export default function SpotifyPanel({ readOnly }) {
   const { instances } = useSession()
@@ -97,7 +126,7 @@ export default function SpotifyPanel({ readOnly }) {
               <>
                 <SpotifyDeveloperAppHelp />
                 <form onSubmit={save} className="space-y-3" noValidate>
-                  <SpotifyRedirectUriField redirectUri={status.redirectUri} />
+                  <SpotifyRedirectUriField redirectUri={status.redirectUri}><RedirectFallbackNote status={status} /></SpotifyRedirectUriField>
                   <Field
                     label="Client ID"
                     value={clientId}
@@ -127,7 +156,7 @@ export default function SpotifyPanel({ readOnly }) {
               </>
             ) : status ? (
               <div className="space-y-3">
-                <SpotifyRedirectUriField redirectUri={status.redirectUri} />
+                <SpotifyRedirectUriField redirectUri={status.redirectUri}><RedirectFallbackNote status={status} /></SpotifyRedirectUriField>
                 <div className="flex flex-wrap gap-2">
                   <button type="button" onClick={() => { setEditing(true); setMessage(''); setError('') }} className="btn-secondary">Update credentials</button>
                   <button type="button" onClick={() => setConfirmClear(true)} className="btn-danger">Clear credentials</button>

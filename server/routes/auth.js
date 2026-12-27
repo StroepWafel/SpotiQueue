@@ -4,10 +4,10 @@ const { routeHandler } = require('../utils/routeHandler');
 const { startInstanceSpotifyAuthorize } = require('../utils/spotifyOwnerOAuth');
 const { query, queryOne } = require('../db/pool');
 const { encrypt, decrypt } = require('../utils/encryption');
-const { requireAdminSession } = require('../middleware/adminSession');
+const { requireAdminSession, resolveAdminAuth } = require('../middleware/adminSession');
 const { clearTokenCache, clearPlayerCaches } = require('../utils/spotify');
 const { resolveSpotifyAppCredentials } = require('../utils/spotifyAppCredentials');
-const { getPublicOrigin, getInstanceAdminUrl, toSpotifyRedirectUri } = require('../utils/domains');
+const { getPublicOrigin, getInstanceAdminUrl, toSpotifyRedirectUri, getSpotifyAccountRedirect } = require('../utils/domains');
 
 const router = express.Router({ mergeParams: true });
 
@@ -17,8 +17,8 @@ function instanceSpotifyRedirectUri(slug) {
 }
 
 router.get('/authorize', requireAdminSession, routeHandler('instance_spotify_authorize_failed', 'Could not start Spotify sign-in', async (req, res) => {
-  const { authUrl, redirectUri } = await startInstanceSpotifyAuthorize(req.instance, req, { res });
-  res.json({ authUrl, redirectUri });
+  const { authUrl, redirectUri, redirectFallbackFrom } = await startInstanceSpotifyAuthorize(req.instance, req, { res });
+  res.json({ authUrl, redirectUri, redirectFallbackFrom });
 }));
 
 router.get('/callback', async (req, res) => {
@@ -77,7 +77,13 @@ router.get('/status', async (req, res) => {
     const refreshEnc = instance.spotify_refresh_token_enc;
     const hasRefreshToken = !!(refreshEnc && decrypt(refreshEnc));
     const app = await resolveSpotifyAppCredentials(instance);
+    let redirect = {};
+    if ((await resolveAdminAuth(req)).authenticated) {
+      const { redirectUri, fallbackFrom } = await getSpotifyAccountRedirect();
+      redirect = { redirectUri, redirectFallbackFrom: fallbackFrom };
+    }
     res.json({
+      ...redirect,
       connected: hasRefreshToken && !!app.clientId && !!app.clientSecret && !!instance.spotify_user_id,
       hasRefreshToken,
       hasClientId: !!app.clientId,

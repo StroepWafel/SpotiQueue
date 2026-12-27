@@ -36,7 +36,7 @@ export default function HostPanel({ readOnly }) {
               className="lg:col-span-2"
               label="Spotify redirect URI override"
               type="url"
-              hint="Leave empty to build it from the public origin."
+              hint="Leave empty to build it from the public origin. Use an HTTPS address, or HTTP on 127.0.0.1."
               {...form.field('spotify_account_redirect_uri')}
             />
           </div>

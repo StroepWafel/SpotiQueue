@@ -3,12 +3,18 @@ import axios from '@/lib/api'
 import { useDialog } from './DialogProvider'
 import { Card, CardContent } from './ui/card'
 import { Button } from './ui/button'
+import { Input } from './ui/input'
+import { describeSpotifyRedirect, manualSpotifyCallbackPath, needsManualSpotifyCallback } from '@shared/spotifyRedirect.js'
 
 function SpotifyConnect() {
   const dialog = useDialog()
   const [status, setStatus] = useState(null)
   const [loading, setLoading] = useState(true)
   const [disconnecting, setDisconnecting] = useState(false)
+  const [pendingAuthUrl, setPendingAuthUrl] = useState('')
+  const [callbackUrl, setCallbackUrl] = useState('')
+  const [callbackError, setCallbackError] = useState('')
+  const [finishing, setFinishing] = useState(false)
 
   useEffect(() => { checkStatus() }, [])
 
@@ -30,10 +36,28 @@ function SpotifyConnect() {
   const handleConnect = async () => {
     try {
       const response = await axios.get('/api/auth/authorize')
+      if (needsManualSpotifyCallback(response.data.redirectUri, window.location)) {
+        setPendingAuthUrl(response.data.authUrl)
+        setCallbackUrl('')
+        setCallbackError('')
+        return
+      }
       window.location.href = response.data.authUrl
     } catch (error) {
       dialog.alert('Could not start Spotify sign-in', error.response?.data?.error || 'Check your Spotify credentials in account settings.')
     }
+  }
+
+  const finishManualCallback = (e) => {
+    e.preventDefault()
+    const path = manualSpotifyCallbackPath(callbackUrl)
+    if (!path) {
+      setCallbackError('Paste the full address from the Spotify tab. It starts with http://127.0.0.1 and contains code= and state=.')
+      return
+    }
+    setCallbackError('')
+    setFinishing(true)
+    window.location.href = path
   }
 
   const handleDisconnect = async () => {
@@ -61,6 +85,8 @@ function SpotifyConnect() {
 
   const showConnectButton = status?.hasClientId && status?.hasClientSecret
   const isConnected = status?.connected
+  const manual = needsManualSpotifyCallback(status?.redirectUri, window.location)
+  const fallback = status ? describeSpotifyRedirect(status, window.location) : null
 
   return (
     <Card>
@@ -79,7 +105,7 @@ function SpotifyConnect() {
             </>
           )}
         </div>
-        {showConnectButton && (
+        {showConnectButton && !pendingAuthUrl && (
           <div className="flex gap-2 justify-center flex-wrap mb-4">
             <Button onClick={handleConnect}>
               {isConnected ? 'Reconnect Spotify Account' : 'Connect Spotify Account'}
@@ -88,6 +114,56 @@ function SpotifyConnect() {
               <Button variant="destructive" onClick={handleDisconnect} disabled={disconnecting}>
                 {disconnecting ? 'Disconnecting...' : 'Disconnect Account'}
               </Button>
+            )}
+          </div>
+        )}
+        {showConnectButton && manual && (
+          <div className="mx-auto mb-4 max-w-xl space-y-4 rounded-lg border p-4 text-sm">
+            <div className="space-y-2 text-muted-foreground">
+              <p className="font-medium text-foreground">Connecting Spotify over plain HTTP</p>
+              <p>
+                Spotify only accepts HTTPS redirect URIs, or HTTP on 127.0.0.1, so it cannot send you back to{' '}
+                <code className="break-all font-mono text-foreground">{fallback?.origin || window.location.origin}</code> directly.
+                For a direct connection, use an HTTPS domain or tunnel and set <code className="font-mono text-foreground">PUBLIC_ORIGIN</code> to it.
+              </p>
+            </div>
+            {pendingAuthUrl && (
+              <form onSubmit={finishManualCallback} className="space-y-4 border-t pt-4" noValidate>
+                <ol className="list-decimal space-y-2 pl-5 text-muted-foreground">
+                  <li>
+                    <a href={pendingAuthUrl} target="_blank" rel="noopener noreferrer" className="font-medium text-primary underline underline-offset-2">
+                      Open Spotify in a new tab
+                    </a>{' '}
+                    and approve access.
+                  </li>
+                  <li>
+                    That tab will try to open a 127.0.0.1 address. If it fails to load, copy the full address from its address bar and paste it below.
+                    If it connects on its own, you are done.
+                  </li>
+                </ol>
+                <div>
+                  <label htmlFor="spotify-callback-url" className="mb-2 block font-medium">Address from the Spotify tab</label>
+                  <Input
+                    id="spotify-callback-url"
+                    type="url"
+                    value={callbackUrl}
+                    onChange={(e) => { setCallbackUrl(e.target.value); setCallbackError('') }}
+                    placeholder={`${status.redirectUri}?code=...&state=...`}
+                    autoComplete="off"
+                    spellCheck={false}
+                    aria-invalid={!!callbackError}
+                    aria-describedby={callbackError ? 'spotify-callback-error' : undefined}
+                    className="font-mono text-sm"
+                  />
+                  {callbackError && <p id="spotify-callback-error" role="alert" className="mt-2 text-red-600 dark:text-red-400">{callbackError}</p>}
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <Button type="submit" disabled={finishing} className="h-11 sm:h-9">
+                    {finishing ? 'Connecting…' : 'Finish connecting'}
+                  </Button>
+                  <Button type="button" variant="ghost" onClick={() => setPendingAuthUrl('')} className="h-11 sm:h-9">Cancel</Button>
+                </div>
+              </form>
             )}
           </div>
         )}

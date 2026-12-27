@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import api, { apiError, getInstanceAdminUrl, getInstanceQueueUrl } from '@/lib/api'
+import { spotifyConnectTarget } from '@/lib/spotifyConnect'
 import usePageTitle from '@/lib/usePageTitle'
 import { useSession } from '@/lib/session'
 import { useUpdates } from '@/lib/updates'
@@ -75,7 +76,7 @@ function InstanceCard({ instance, locked, onUpdated, onDeleted }) {
     try {
       const { data } = await api.get(`/api/platform/instances/${instance.slug}/spotify/authorize`)
       if (!data.authUrl) throw new Error('missing url')
-      window.location.href = data.authUrl
+      window.location.href = spotifyConnectTarget(data, instance.slug)
     } catch (err) {
       setNeedsCreds(err.response?.data?.code === 'byok_missing')
       setError(apiError(err, 'Could not start Spotify sign-in.'))

@@ -2,7 +2,7 @@ const express = require('express');
 const { query, queryOne } = require('../db/pool');
 const { requirePlatformSession, requireWritablePlatformSession, rejectBannedAccountWrites } = require('../middleware/auth');
 const { encrypt } = require('../utils/encryption');
-const { getSpotifyAccountRedirectUri, getPublicOrigin } = require('../utils/domains');
+const { getSpotifyAccountRedirect, getPublicOrigin } = require('../utils/domains');
 const { isSpotifyByoRequired, getAccountSettingsPayload, applyAccountSettingsPatch } = require('../utils/platformSettings');
 const { getUserSetting, setUserSetting } = require('../utils/config');
 const { getOAuthRedirectUri } = require('../utils/oauthState');
@@ -26,11 +26,13 @@ router.get('/spotify/credentials', routeHandler('spotify_credentials_load_failed
   );
   const requireByo = await isSpotifyByoRequired();
   const hasCreds = !!(user?.spotify_client_id && user?.spotify_client_secret_enc);
+  const { redirectUri, fallbackFrom } = await getSpotifyAccountRedirect();
   res.json({
     requireByo,
     has_client_credentials: hasCreds,
     client_id_hint: hasCreds ? `${user.spotify_client_id.slice(0, 6)}…${user.spotify_client_id.slice(-4)}` : null,
-    redirectUri: await getSpotifyAccountRedirectUri()
+    redirectUri,
+    redirectFallbackFrom: fallbackFrom
   });
 }));
 

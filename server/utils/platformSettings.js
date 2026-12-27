@@ -177,11 +177,16 @@ function validateSetting(key, value) {
   }
   if (key === 'log_level' && !LOG_LEVELS.has(v)) fail('Log level must be debug, info, warn, or error');
   if (URL_KEYS.has(key)) {
+    let url;
     try {
-      const url = new URL(v);
-      if (url.protocol !== 'https:' && url.protocol !== 'http:') fail('Redirect URI must be an http or https URL');
+      url = new URL(v);
     } catch {
       fail('Redirect URI must be an http or https URL');
+    }
+    if (url.protocol !== 'https:' && url.protocol !== 'http:') fail('Redirect URI must be an http or https URL');
+    const { isSpotifyLoopbackHost } = require('./domains');
+    if (url.protocol === 'http:' && !isSpotifyLoopbackHost(url.hostname) && url.hostname !== 'localhost') {
+      fail('Spotify only accepts HTTPS redirect URIs, or HTTP on 127.0.0.1');
     }
   }
   return v;
