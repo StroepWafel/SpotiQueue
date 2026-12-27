@@ -10,7 +10,7 @@ const DONATION_CONFIG_KEYS = new Set([
 function getPublicDonationFields() {
   return {
     donation_url: SPONSOR_URL,
-    donation_banner_enabled: true,
+    donation_banner_enabled: false,
     donation_footer_enabled: true
   };
 }
