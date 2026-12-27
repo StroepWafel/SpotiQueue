@@ -1,7 +1,6 @@
 const crypto = require('crypto');
 const { getConfig } = require('./config');
 
-/** RFC 4648 base32 decode (authenticator secrets) */
 function decodeBase32(secret) {
   const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
   let bits = '';
@@ -21,7 +20,6 @@ function decodeBase32(secret) {
   return Buffer.from(bytes);
 }
 
-/** RFC 4226 HOTP → 6-digit string (SHA-1) */
 function hotpCode(key, counter) {
   const buf = Buffer.alloc(8);
   buf.writeBigUInt64BE(BigInt(counter));
@@ -35,22 +33,21 @@ function hotpCode(key, counter) {
   return String(bin % 1000000).padStart(6, '0');
 }
 
-function getTotpSecret() {
+async function getTotpSecret(instanceId) {
   const env = (process.env.ADMIN_TOTP_SECRET || '').trim();
   if (env) return env;
-  const v = getConfig('admin_totp_secret');
+  const v = await getConfig(instanceId, 'admin_totp_secret');
   return v ? String(v).trim() : null;
 }
 
-function isTotpEnabled() {
-  const s = getTotpSecret();
+async function isTotpEnabled(instanceId) {
+  const s = await getTotpSecret(instanceId);
   return !!s && s.length > 0;
 }
 
-/** RFC 6238 TOTP; ±1 step clock skew */
-function verifyTotp(token) {
+async function verifyTotp(instanceId, token) {
   if (!token) return false;
-  const secretStr = getTotpSecret();
+  const secretStr = await getTotpSecret(instanceId);
   if (!secretStr) return true;
   const clean = String(token).replace(/\s/g, '');
   if (!/^\d{6}$/.test(clean)) return false;

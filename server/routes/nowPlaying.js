@@ -2,10 +2,10 @@ const express = require('express');
 const { getNowPlaying, getQueue } = require('../utils/spotify');
 const { getLyrics } = require('../utils/lyrics');
 
-const router = express.Router();
+const router = express.Router({ mergeParams: true });
 const lyricsCache = new Map();
 const lyricsFailureCache = new Map();
-const LYRICS_RETRY_AFTER_MS = 5 * 60 * 1000; // Don't retry failed tracks for 5 minutes
+const LYRICS_RETRY_AFTER_MS = 5 * 60 * 1000;
 
 function ensureLyricsFetch(track, cacheKey) {
   if (!track || !cacheKey) return;
@@ -14,7 +14,7 @@ function ensureLyricsFetch(track, cacheKey) {
   if (failedAt && Date.now() - failedAt < LYRICS_RETRY_AFTER_MS) return;
 
   getLyrics(track.name, track.artists, track.id)
-    .then(lyrics => {
+    .then((lyrics) => {
       if (lyrics) {
         lyricsCache.set(cacheKey, lyrics);
         lyricsFailureCache.delete(cacheKey);
@@ -29,7 +29,8 @@ function ensureLyricsFetch(track, cacheKey) {
 
 router.get('/', async (req, res) => {
   try {
-    const nowPlaying = await getNowPlaying();
+    const instance = req.instance;
+    const nowPlaying = await getNowPlaying(instance);
 
     if (nowPlaying) {
       const cacheKey = nowPlaying.id;
@@ -40,9 +41,8 @@ router.get('/', async (req, res) => {
       }
     }
 
-    // Pre-fetch lyrics for the next song(s) in queue so they're ready when the track changes
     try {
-      const { queue } = await getQueue();
+      const { queue } = await getQueue(instance);
       if (queue?.length > 0) {
         for (let i = 0; i < Math.min(queue.length, 2); i++) {
           const next = queue[i];
@@ -50,7 +50,7 @@ router.get('/', async (req, res) => {
         }
       }
     } catch {
-      // Non-critical; continue with response
+      /* non-critical */
     }
 
     res.json({ track: nowPlaying });
@@ -61,4 +61,3 @@ router.get('/', async (req, res) => {
 });
 
 module.exports = router;
-

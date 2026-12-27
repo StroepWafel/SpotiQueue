@@ -23,6 +23,11 @@ export default defineConfig(({ mode }) => {
       port: 3000,
       host: true,
       proxy: {
+        // Instance-scoped API: /{slug}/api/* → OSS server on :5000
+        '^/(?!account|api|_admin|@vite|@fs|@id|node_modules)[^/]+/api': {
+          target: 'http://localhost:5000',
+          changeOrigin: true,
+        },
         '/api': {
           target: 'http://localhost:5000',
           changeOrigin: true,

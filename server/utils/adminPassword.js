@@ -33,41 +33,35 @@ function timingSafeEqualString(a, b) {
   return crypto.timingSafeEqual(x, y);
 }
 
-/**
- * Verify admin password: scrypt hash, legacy plaintext row, or default "admin" if unset.
- */
-function verifyAdminPassword(plain) {
-  const hash = getConfig('admin_password_hash');
+async function verifyAdminPassword(instanceId, plain) {
+  const hash = await getConfig(instanceId, 'admin_password_hash');
   if (hash) {
     return verifyScrypt(plain, hash);
   }
-  const legacy = getConfig('admin_password');
+  const legacy = await getConfig(instanceId, 'admin_password');
   if (legacy != null && legacy !== '') {
     return timingSafeEqualString(plain, legacy);
   }
   return timingSafeEqualString(plain, 'admin');
 }
 
-/**
- * After successful login: store scrypt hash and remove legacy plaintext row.
- */
-function upgradePasswordToHashIfNeeded(plain) {
-  if (getConfig('admin_password_hash')) return;
-  setConfig('admin_password_hash', hashPassword(plain));
-  deleteConfig('admin_password');
+async function upgradePasswordToHashIfNeeded(instanceId, plain) {
+  if (await getConfig(instanceId, 'admin_password_hash')) return;
+  await setConfig(instanceId, 'admin_password_hash', hashPassword(plain));
+  await deleteConfig(instanceId, 'admin_password');
 }
 
-function setAdminPasswordFromPlain(plain) {
-  setConfig('admin_password_hash', hashPassword(plain));
-  deleteConfig('admin_password');
+async function setAdminPasswordFromPlain(instanceId, plain) {
+  await setConfig(instanceId, 'admin_password_hash', hashPassword(plain));
+  await deleteConfig(instanceId, 'admin_password');
 }
 
-function sanitizeConfigForClient(raw) {
+async function sanitizeConfigForClient(instanceId, raw) {
   const config = { ...raw };
   delete config.admin_password;
   delete config.admin_password_hash;
-  const hasHash = !!getConfig('admin_password_hash');
-  const legacy = getConfig('admin_password');
+  const hasHash = !!(await getConfig(instanceId, 'admin_password_hash'));
+  const legacy = await getConfig(instanceId, 'admin_password');
   const hasLegacy = legacy != null && String(legacy).length > 0;
   config.admin_password_configured = hasHash || hasLegacy;
   return config;

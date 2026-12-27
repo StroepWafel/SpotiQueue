@@ -14,6 +14,7 @@ const logger = require('./utils/logger');
 
 const fingerprintRouter = require('./routes/fingerprint');
 const queueRouter = require('./routes/queue');
+const { processExpiredPendingQueues } = require('./routes/queue');
 const nowPlayingRouter = require('./routes/nowPlaying');
 const adminRouter = require('./routes/admin');
 const configRouter = require('./routes/config');
@@ -60,6 +61,23 @@ async function bootstrap() {
     res.json({ ok: true, hardened: isHardenedRuntime(), origin: getPublicOrigin() });
   });
 
+  if (process.env.NODE_ENV !== 'production') {
+    app.get('/', (req, res) => {
+      res.type('html').send(`<!DOCTYPE html>
+<html><head><title>SpotiQueue OSS</title></head>
+<body style="font-family:system-ui;padding:2rem;max-width:40rem">
+<h1>SpotiQueue OSS (dev)</h1>
+<p>API: <code>http://localhost:${PORT}/api/health</code></p>
+<p>Instance API: <code>http://localhost:${PORT}/&lt;slug&gt;/api/...</code></p>
+<ul>
+<li>Guest client (Vite): port 3000 — open <code>/&lt;slug&gt;</code></li>
+<li>Instance admin (Vite): port 3002 — open <code>/&lt;slug&gt;/admin</code></li>
+<li>Account (Vite): port 3003 — <code>/account</code></li>
+</ul>
+</body></html>`);
+    });
+  }
+
   if (process.env.NODE_ENV === 'production') {
     const clientBuild = path.join(__dirname, '../client/build');
     const adminBuild = path.join(__dirname, '../admin/build');
@@ -81,6 +99,12 @@ async function bootstrap() {
     if (!res.headersSent) res.status(500).json({ error: 'Internal server error' });
     else next(err);
   });
+
+  setInterval(() => {
+    processExpiredPendingQueues().catch((err) => {
+      logger.error('process_expired_pending_queues', logger.errorFields(err));
+    });
+  }, 1000);
 
   app.listen(PORT, () => {
     logger.info('server_started', { port: PORT, mode: 'oss', origin: getPublicOrigin() });

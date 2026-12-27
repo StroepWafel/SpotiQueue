@@ -2,7 +2,22 @@ import axios from 'axios'
 import { installDemoMock } from '@demo/installMock.js'
 
 axios.defaults.withCredentials = true
-installDemoMock(axios)
+
+function resolveQueueSlugFromPath() {
+  if (typeof window === 'undefined') return ''
+  const parts = window.location.pathname.split('/').filter(Boolean)
+  if (!parts.length) return ''
+  const first = parts[0].toLowerCase()
+  if (first === 'account' || first === '_admin') return ''
+  return first
+}
+
+if (import.meta.env.VITE_DEMO_MODE !== 'true') {
+  const slug = resolveQueueSlugFromPath()
+  if (slug) {
+    axios.defaults.baseURL = `/${slug}`
+  }
+}
 
 /** Set from App.jsx so 401 clears login UI */
 export const authHandlers = {
@@ -14,19 +29,23 @@ axios.interceptors.response.use(
   (err) => {
     if (err.response?.status !== 401) return Promise.reject(err)
     const url = err.config?.url || ''
-    if (url.includes('/api/admin/login') || url.includes('/api/admin/session')) {
+    const base = err.config?.baseURL || ''
+    const full = `${base}${url}`
+    if (full.includes('/api/admin/login') || full.includes('/api/admin/session')) {
       return Promise.reject(err)
     }
     if (
-      url.includes('/api/admin/') ||
-      (url.includes('/api/config') && !url.includes('/public')) ||
-      url.includes('/api/prequeue/') ||
-      url.includes('/api/auth/disconnect')
+      full.includes('/api/admin/') ||
+      (full.includes('/api/config') && !full.includes('/public')) ||
+      full.includes('/api/prequeue/') ||
+      full.includes('/api/auth/disconnect')
     ) {
       authHandlers.onUnauthorized?.()
     }
     return Promise.reject(err)
   }
 )
+
+installDemoMock(axios)
 
 export default axios

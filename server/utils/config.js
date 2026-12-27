@@ -54,10 +54,15 @@ async function setUserSetting(userId, key, value) {
   );
 }
 
+async function deleteConfig(instanceId, key) {
+  await query('DELETE FROM instance_config WHERE instance_id = $1 AND key = $2', [instanceId, key]);
+}
+
 module.exports = {
   getConfig,
   setConfig,
   getAllConfig,
+  deleteConfig,
   getPlatformSetting,
   setPlatformSetting,
   getUserSetting,

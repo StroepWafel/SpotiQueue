@@ -1,83 +1,113 @@
 const express = require('express');
 const axios = require('axios');
 const crypto = require('crypto');
-const { getDb } = require('../db');
+const { query, queryOne } = require('../db/pool');
 const { isGithubOAuthConfigured } = require('../utils/guest-auth');
+const { getPublicOrigin, safeInstanceReturnTo } = require('../utils/domains');
 
-const router = express.Router();
+const router = express.Router({ mergeParams: true });
 
-router.get('/login', (req, res) => {
-  const clientId = process.env.GITHUB_CLIENT_ID;
-  const clientSecret = process.env.GITHUB_CLIENT_SECRET;
+function guestRedirectUri(slug) {
+  return `${getPublicOrigin()}/${slug}/api/github/callback`;
+}
 
-  if (!clientId || !clientSecret) {
-    return res.status(400).json({ error: 'GitHub OAuth not configured' });
+router.get('/login', async (req, res) => {
+  try {
+    if (!(await isGithubOAuthConfigured())) {
+      return res.status(400).json({ error: 'GitHub OAuth not configured' });
+    }
+    const { getGithubOAuthConfig } = require('../utils/platformSettings');
+    const gh = await getGithubOAuthConfig();
+    const clientId = gh.clientId;
+    if (!clientId) {
+      return res.status(400).json({ error: 'GitHub OAuth not configured' });
+    }
+
+    const state = crypto.randomBytes(16).toString('hex');
+    const slug = req.instanceSlug;
+    res.cookie('github_oauth_state', state, {
+      httpOnly: true,
+      maxAge: 10 * 60 * 1000,
+      sameSite: 'lax'
+    });
+    res.cookie('github_oauth_slug', slug, {
+      httpOnly: true,
+      maxAge: 10 * 60 * 1000,
+      sameSite: 'lax'
+    });
+
+    const redirectUri = gh.redirectUri || guestRedirectUri(slug);
+    const authUrl =
+      `https://github.com/login/oauth/authorize?` +
+      `client_id=${encodeURIComponent(clientId)}&` +
+      `redirect_uri=${encodeURIComponent(redirectUri)}&` +
+      `scope=read:user&` +
+      `state=${state}`;
+
+    res.json({ authUrl });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
   }
-
-  const state = crypto.randomBytes(16).toString('hex');
-  res.cookie('github_oauth_state', state, {
-    httpOnly: true,
-    maxAge: 10 * 60 * 1000,
-    sameSite: 'lax'
-  });
-
-  const clientUrl = (process.env.CLIENT_URL || 'http://localhost:3000').replace(/\/$/, '');
-  const redirectUri = process.env.GITHUB_REDIRECT_URI || `${clientUrl}/api/github/callback`;
-
-  const authUrl = `https://github.com/login/oauth/authorize?` +
-    `client_id=${encodeURIComponent(clientId)}&` +
-    `redirect_uri=${encodeURIComponent(redirectUri)}&` +
-    `scope=read:user&` +
-    `state=${state}`;
-
-  res.json({ authUrl });
 });
 
 router.get('/callback', async (req, res) => {
   const { code, state } = req.query;
   const storedState = req.cookies.github_oauth_state;
+  const slug = req.cookies.github_oauth_slug || req.instanceSlug;
   res.clearCookie('github_oauth_state');
+  res.clearCookie('github_oauth_slug');
+
+  const returnBase = `${getPublicOrigin()}/${slug}`;
 
   if (!state || state !== storedState) {
     return res.status(403).send('State mismatch. Please try again.');
   }
-  if (!code) return res.redirect('/?error=github_auth_failed');
+  if (!code) return res.redirect(`${returnBase}/?error=github_auth_failed`);
 
   try {
-    const clientId = process.env.GITHUB_CLIENT_ID;
-    const clientSecret = process.env.GITHUB_CLIENT_SECRET;
-    const clientUrl = (process.env.CLIENT_URL || 'http://localhost:3000').replace(/\/$/, '');
-    const redirectUri = process.env.GITHUB_REDIRECT_URI || `${clientUrl}/api/github/callback`;
+    const instanceId = req.instanceId;
+    const { getGithubOAuthConfig } = require('../utils/platformSettings');
+    const gh = await getGithubOAuthConfig();
+    const redirectUri = gh.redirectUri || guestRedirectUri(slug);
 
-    const tokenRes = await axios.post('https://github.com/login/oauth/access_token', {
-      client_id: clientId,
-      client_secret: clientSecret,
-      code,
-      redirect_uri: redirectUri
-    }, { headers: { Accept: 'application/json' } });
+    const tokenRes = await axios.post(
+      'https://github.com/login/oauth/access_token',
+      {
+        client_id: gh.clientId,
+        client_secret: gh.clientSecret,
+        code,
+        redirect_uri: redirectUri
+      },
+      { headers: { Accept: 'application/json' } }
+    );
 
     const accessToken = tokenRes.data.access_token;
-    if (!accessToken) return res.redirect('/?error=github_token_failed');
+    if (!accessToken) return res.redirect(`${returnBase}/?error=github_token_failed`);
 
     const userRes = await axios.get('https://api.github.com/user', {
       headers: { Authorization: `Bearer ${accessToken}`, 'User-Agent': 'SpotiQueue' }
     });
 
     const u = userRes.data;
-    const db = getDb();
     let fingerprintId = req.cookies.fingerprint_id || crypto.randomBytes(16).toString('hex');
     const now = Math.floor(Date.now() / 1000);
-    const existing = db.prepare('SELECT * FROM fingerprints WHERE id = ?').get(fingerprintId);
+    const existing = await queryOne(
+      'SELECT * FROM fingerprints WHERE instance_id = $1 AND id = $2',
+      [instanceId, fingerprintId]
+    );
 
     if (!existing) {
-      db.prepare(`
-        INSERT INTO fingerprints (id, first_seen, status, username, github_id, github_username, github_avatar)
-        VALUES (?, ?, 'active', ?, ?, ?, ?)
-      `).run(fingerprintId, now, u.login, String(u.id), u.login, u.avatar_url);
+      await query(
+        `INSERT INTO fingerprints (instance_id, id, first_seen, status, username, github_id, github_username, github_avatar)
+         VALUES ($1, $2, $3, 'active', $4, $5, $6, $7)`,
+        [instanceId, fingerprintId, now, u.login, String(u.id), u.login, u.avatar_url]
+      );
     } else {
-      db.prepare(`
-        UPDATE fingerprints SET username = ?, github_id = ?, github_username = ?, github_avatar = ? WHERE id = ?
-      `).run(u.login, String(u.id), u.login, u.avatar_url, fingerprintId);
+      await query(
+        `UPDATE fingerprints SET username = $3, github_id = $4, github_username = $5, github_avatar = $6
+         WHERE instance_id = $1 AND id = $2`,
+        [instanceId, fingerprintId, u.login, String(u.id), u.login, u.avatar_url]
+      );
     }
 
     res.cookie('fingerprint_id', fingerprintId, {
@@ -86,19 +116,17 @@ router.get('/callback', async (req, res) => {
       sameSite: 'lax'
     });
 
-    const finalClientUrl = (process.env.CLIENT_URL || 'http://localhost:3000').replace(/\/$/, '');
-    res.redirect(finalClientUrl + '/?github_auth=success');
+    const next = safeInstanceReturnTo(req.query.next, slug);
+    res.redirect(`${getPublicOrigin()}${next}?github_auth=success`);
   } catch (error) {
     console.error('GitHub OAuth error:', error.response?.data || error.message);
-    res.redirect('/?error=github_auth_failed');
+    res.redirect(`${returnBase}/?error=github_auth_failed`);
   }
 });
 
-router.get('/status', (req, res) => {
-  res.json({
-    configured: isGithubOAuthConfigured(),
-    github_oauth_configured: isGithubOAuthConfigured()
-  });
+router.get('/status', async (req, res) => {
+  const configured = await isGithubOAuthConfigured();
+  res.json({ configured, github_oauth_configured: configured });
 });
 
 module.exports = router;

@@ -1,55 +1,67 @@
 const express = require('express');
 const crypto = require('crypto');
-const { getDb } = require('../db');
+const { query, queryOne, queryMany } = require('../db/pool');
 const { getConfig } = require('../utils/config');
 const { searchTracks, getTrack, parseSpotifyUrl, addToQueue, getQueue } = require('../utils/spotify');
 const { getGuestAuthRequirements, sendAuthRequiredResponse } = require('../utils/guest-auth');
 
-const router = express.Router();
-const db = getDb();
+const router = express.Router({ mergeParams: true });
 
-function getCooldownFingerprintIds(fingerprint) {
+async function loadInstance(instanceId) {
+  return queryOne('SELECT * FROM instances WHERE id = $1', [instanceId]);
+}
+
+async function getCooldownFingerprintIds(instanceId, fingerprint) {
   if (fingerprint.github_id) {
-    return db.prepare('SELECT id FROM fingerprints WHERE github_id = ?').all(fingerprint.github_id).map(r => r.id);
+    const rows = await queryMany(
+      'SELECT id FROM fingerprints WHERE instance_id = $1 AND github_id = $2',
+      [instanceId, fingerprint.github_id]
+    );
+    return rows.map((r) => r.id);
   }
   if (fingerprint.google_id) {
-    return db.prepare('SELECT id FROM fingerprints WHERE google_id = ?').all(fingerprint.google_id).map(r => r.id);
+    const rows = await queryMany(
+      'SELECT id FROM fingerprints WHERE instance_id = $1 AND google_id = $2',
+      [instanceId, fingerprint.google_id]
+    );
+    return rows.map((r) => r.id);
   }
   return [fingerprint.id];
 }
 
-function isGracePeriodEnabled() {
-  if (getConfig('queue_grace_period_enabled') === 'false') return false;
-  const seconds = parseInt(getConfig('queue_grace_period_seconds') || '5', 10);
+async function isGracePeriodEnabled(instanceId) {
+  if ((await getConfig(instanceId, 'queue_grace_period_enabled')) === 'false') return false;
+  const seconds = parseInt((await getConfig(instanceId, 'queue_grace_period_seconds')) || '5', 10);
   return seconds > 0;
 }
 
-function getGracePeriodSeconds() {
-  return Math.max(0, parseInt(getConfig('queue_grace_period_seconds') || '5', 10));
+async function getGracePeriodSeconds(instanceId) {
+  return Math.max(0, parseInt((await getConfig(instanceId, 'queue_grace_period_seconds')) || '5', 10));
 }
 
 const STALE_LOCK_SECONDS = 120;
 const confirmingPendingIds = new Set();
 
-function clearStalePendingLocks(now) {
-  db.prepare('DELETE FROM pending_queue_locks WHERE locked_at < ?').run(now - STALE_LOCK_SECONDS);
+async function clearStalePendingLocks(now) {
+  await query('DELETE FROM pending_queue_locks WHERE locked_at < to_timestamp($1)', [now - STALE_LOCK_SECONDS]);
 }
 
-function tryAcquirePendingLock(pendingId, now) {
-  clearStalePendingLocks(now);
+async function tryAcquirePendingLock(pendingId, now) {
+  await clearStalePendingLocks(now);
   try {
-    db.prepare('INSERT INTO pending_queue_locks (pending_id, locked_at) VALUES (?, ?)').run(pendingId, now);
+    await query('INSERT INTO pending_queue_locks (pending_id, locked_at) VALUES ($1, to_timestamp($2))', [
+      pendingId,
+      now
+    ]);
     return true;
   } catch (error) {
-    if (error.code === 'SQLITE_CONSTRAINT_PRIMARYKEY' || error.message?.includes('UNIQUE')) {
-      return false;
-    }
+    if (error.code === '23505') return false;
     throw error;
   }
 }
 
-function releasePendingLock(pendingId) {
-  db.prepare('DELETE FROM pending_queue_locks WHERE pending_id = ?').run(pendingId);
+async function releasePendingLock(pendingId) {
+  await query('DELETE FROM pending_queue_locks WHERE pending_id = $1', [pendingId]);
 }
 
 function pendingTrackPayload(pending) {
@@ -62,36 +74,36 @@ function pendingTrackPayload(pending) {
   };
 }
 
-function applyCooldownAfterSuccess(fingerprintId, fingerprint, now) {
-  const cooldownEnabled = getConfig('fingerprinting_enabled') === 'true';
-  const cooldownIds = getCooldownFingerprintIds(fingerprint);
+async function applyCooldownAfterSuccess(instanceId, fingerprintId, fingerprint, now) {
+  const cooldownEnabled = (await getConfig(instanceId, 'fingerprinting_enabled')) === 'true';
+  const cooldownIds = await getCooldownFingerprintIds(instanceId, fingerprint);
   if (!cooldownEnabled || cooldownIds.length === 0) return;
 
-  const songsBeforeCooldown = parseInt(getConfig('songs_before_cooldown') || '1');
-  const cooldownDuration = parseInt(getConfig('cooldown_duration') || '300');
+  const songsBeforeCooldown = parseInt((await getConfig(instanceId, 'songs_before_cooldown')) || '1', 10);
+  const cooldownDuration = parseInt((await getConfig(instanceId, 'cooldown_duration')) || '300', 10);
   const cooldownWindowStart = now - cooldownDuration;
-  const placeholders = cooldownIds.map(() => '?').join(',');
-  const recentQueues = db.prepare(`
-    SELECT COUNT(*) as count
-    FROM queue_attempts
-    WHERE fingerprint_id IN (${placeholders})
-      AND status = 'success'
-      AND timestamp > ?
-  `).get(...cooldownIds, cooldownWindowStart);
+
+  const recentQueues = await queryOne(
+    `SELECT COUNT(*)::int AS count FROM queue_attempts
+     WHERE instance_id = $1 AND fingerprint_id = ANY($2::text[]) AND status = 'success' AND timestamp > $3`,
+    [instanceId, cooldownIds, cooldownWindowStart]
+  );
   const recentQueueCount = recentQueues ? recentQueues.count : 0;
 
   if (recentQueueCount >= songsBeforeCooldown) {
     const cooldownExpires = now + cooldownDuration;
-    const updatePlaceholders = cooldownIds.map(() => '?').join(',');
-    db.prepare(`
-      UPDATE fingerprints SET cooldown_expires = ?
-      WHERE id IN (${updatePlaceholders})
-    `).run(cooldownExpires, ...cooldownIds);
+    await query(
+      `UPDATE fingerprints SET cooldown_expires = $3 WHERE instance_id = $1 AND id = ANY($2::text[])`,
+      [instanceId, cooldownIds, cooldownExpires]
+    );
   }
 }
 
-async function confirmPendingQueue(pendingId) {
-  let pending = db.prepare('SELECT * FROM pending_queues WHERE id = ?').get(pendingId);
+async function confirmPendingQueue(pendingId, instanceId) {
+  let pending = await queryOne(
+    'SELECT * FROM pending_queues WHERE instance_id = $1 AND id = $2',
+    [instanceId, pendingId]
+  );
   if (!pending) {
     return { ok: false, status: 404, error: 'Pending queue not found.' };
   }
@@ -122,8 +134,8 @@ async function confirmPendingQueue(pendingId) {
     }
   }
 
-  if (!tryAcquirePendingLock(pendingId, now)) {
-    pending = db.prepare('SELECT * FROM pending_queues WHERE id = ?').get(pendingId);
+  if (!(await tryAcquirePendingLock(pendingId, now))) {
+    pending = await queryOne('SELECT * FROM pending_queues WHERE instance_id = $1 AND id = $2', [instanceId, pendingId]);
     if (pending?.status === 'confirmed') {
       return {
         ok: true,
@@ -135,46 +147,58 @@ async function confirmPendingQueue(pendingId) {
     return { ok: false, status: 409, error: 'This queue request is already being processed.' };
   }
 
+  const instance = await loadInstance(instanceId);
+  if (!instance) {
+    return { ok: false, status: 404, error: 'Instance not found.' };
+  }
+
   try {
-    pending = db.prepare('SELECT * FROM pending_queues WHERE id = ?').get(pendingId);
-    if (!pending) {
-      return { ok: false, status: 404, error: 'Pending queue not found.' };
-    }
-    if (pending.status === 'confirmed') {
-      return {
-        ok: true,
-        alreadyConfirmed: true,
-        message: `Queued: ${pending.track_name} - ${pending.artist_name}`,
-        track: pendingTrackPayload(pending)
-      };
-    }
-    if (pending.status === 'cancelled') {
-      return { ok: false, status: 410, error: 'This queue request was cancelled.' };
-    }
-    if (pending.status !== 'pending') {
+    pending = await queryOne('SELECT * FROM pending_queues WHERE instance_id = $1 AND id = $2', [instanceId, pendingId]);
+    if (!pending || pending.status !== 'pending') {
+      if (pending?.status === 'confirmed') {
+        return {
+          ok: true,
+          alreadyConfirmed: true,
+          message: `Queued: ${pending.track_name} - ${pending.artist_name}`,
+          track: pendingTrackPayload(pending)
+        };
+      }
       return { ok: false, status: 409, error: 'This queue request is no longer pending.' };
     }
 
-    const fingerprint = db.prepare('SELECT * FROM fingerprints WHERE id = ?').get(pending.fingerprint_id);
+    const fingerprint = await queryOne(
+      'SELECT * FROM fingerprints WHERE instance_id = $1 AND id = $2',
+      [instanceId, pending.fingerprint_id]
+    );
     if (!fingerprint) {
-      db.prepare('UPDATE pending_queues SET status = ? WHERE id = ?').run('failed', pendingId);
+      await query('UPDATE pending_queues SET status = $3 WHERE instance_id = $1 AND id = $2', [
+        instanceId,
+        pendingId,
+        'failed'
+      ]);
       return { ok: false, status: 400, error: 'Could not fingerprint your device.' };
     }
 
-    await addToQueue(pending.track_uri);
+    await addToQueue(instance, pending.track_uri);
 
-    db.prepare(`
-      INSERT INTO queue_attempts (fingerprint_id, track_id, track_name, artist_name, status, timestamp)
-      VALUES (?, ?, ?, ?, ?, ?)
-    `).run(pending.fingerprint_id, pending.track_id, pending.track_name, pending.artist_name, 'success', now);
+    await query(
+      `INSERT INTO queue_attempts (instance_id, fingerprint_id, track_id, track_name, artist_name, status, timestamp)
+       VALUES ($1, $2, $3, $4, $5, 'success', $6)`,
+      [instanceId, pending.fingerprint_id, pending.track_id, pending.track_name, pending.artist_name, now]
+    );
+    await query('UPDATE fingerprints SET last_queue_attempt = $3 WHERE instance_id = $1 AND id = $2', [
+      instanceId,
+      pending.fingerprint_id,
+      now
+    ]);
 
-    db.prepare(`
-      UPDATE fingerprints SET last_queue_attempt = ? WHERE id = ?
-    `).run(now, pending.fingerprint_id);
-
-    applyCooldownAfterSuccess(pending.fingerprint_id, fingerprint, now);
-    db.prepare('UPDATE pending_queues SET status = ? WHERE id = ?').run('confirmed', pendingId);
-    queueCacheExpiry = 0;
+    await applyCooldownAfterSuccess(instanceId, pending.fingerprint_id, fingerprint, now);
+    await query('UPDATE pending_queues SET status = $3 WHERE instance_id = $1 AND id = $2', [
+      instanceId,
+      pendingId,
+      'confirmed'
+    ]);
+    invalidateQueueCache(instanceId);
 
     return {
       ok: true,
@@ -183,96 +207,105 @@ async function confirmPendingQueue(pendingId) {
     };
   } catch (error) {
     console.error('Confirm pending queue error:', error);
-    db.prepare('UPDATE pending_queues SET status = ? WHERE id = ?').run('failed', pendingId);
-    db.prepare(`
-      INSERT INTO queue_attempts (fingerprint_id, track_id, status, error_message, timestamp)
-      VALUES (?, ?, ?, ?, ?)
-    `).run(pending.fingerprint_id, pending.track_id, 'error', error.message, now);
+    await query('UPDATE pending_queues SET status = $3 WHERE instance_id = $1 AND id = $2', [
+      instanceId,
+      pendingId,
+      'failed'
+    ]);
+    if (pending) {
+      await query(
+        `INSERT INTO queue_attempts (instance_id, fingerprint_id, track_id, status, error_message, timestamp)
+         VALUES ($1, $2, $3, 'error', $4, $5)`,
+        [instanceId, pending.fingerprint_id, pending.track_id, error.message, now]
+      );
+    }
     return { ok: false, status: 500, error: error.message || 'Failed to queue track' };
   } finally {
-    releasePendingLock(pendingId);
+    await releasePendingLock(pendingId);
   }
 }
 
 async function processExpiredPendingQueues() {
   const now = Math.floor(Date.now() / 1000);
-  const expired = db.prepare(`
-    SELECT id FROM pending_queues
-    WHERE status = 'pending' AND execute_at <= ?
-  `).all(now);
+  const expired = await queryMany(
+    `SELECT id, instance_id FROM pending_queues WHERE status = 'pending' AND execute_at <= $1`,
+    [now]
+  );
 
   for (const row of expired) {
-    if (confirmingPendingIds.has(row.id)) continue;
-    confirmingPendingIds.add(row.id);
+    const key = `${row.instance_id}:${row.id}`;
+    if (confirmingPendingIds.has(key)) continue;
+    confirmingPendingIds.add(key);
     try {
-      await confirmPendingQueue(row.id);
+      await confirmPendingQueue(row.id, row.instance_id);
     } catch (err) {
       console.error('processExpiredPendingQueues error:', err);
     } finally {
-      confirmingPendingIds.delete(row.id);
+      confirmingPendingIds.delete(key);
     }
   }
 }
 
-let queueCache = null;
-let queueCacheExpiry = 0;
+const queueCaches = new Map();
 const QUEUE_CACHE_TTL = 20000;
+
+function invalidateQueueCache(instanceId) {
+  queueCaches.delete(instanceId);
+}
 
 router.get('/current', async (req, res) => {
   try {
+    const instanceId = req.instanceId;
+    const instance = req.instance;
     const now = Date.now();
-
-    if (queueCache && queueCacheExpiry > now) {
-      return res.json(queueCache);
+    const cached = queueCaches.get(instanceId);
+    if (cached && cached.expiry > now) {
+      return res.json(cached.data);
     }
 
-    const queue = await getQueue();
-    const guestQueuedIds = new Set(
-      db.prepare("SELECT DISTINCT track_id FROM queue_attempts WHERE status = 'success' AND track_id IS NOT NULL").all().map(r => r.track_id)
+    const queue = await getQueue(instance);
+    const guestRows = await queryMany(
+      `SELECT DISTINCT track_id FROM queue_attempts
+       WHERE instance_id = $1 AND status = 'success' AND track_id IS NOT NULL`,
+      [instanceId]
     );
+    const guestQueuedIds = new Set(guestRows.map((r) => r.track_id));
 
     if (queue?.queue?.length > 0) {
-      queue.queue = queue.queue.map(t => ({ ...t, votable: guestQueuedIds.has(t.id) }));
+      queue.queue = queue.queue.map((t) => ({ ...t, votable: guestQueuedIds.has(t.id) }));
     }
     if (queue?.currently_playing) {
-      queue.currently_playing = { ...queue.currently_playing, votable: guestQueuedIds.has(queue.currently_playing.id) };
+      queue.currently_playing = {
+        ...queue.currently_playing,
+        votable: guestQueuedIds.has(queue.currently_playing.id)
+      };
     }
 
-    queueCache = queue;
-    queueCacheExpiry = now + QUEUE_CACHE_TTL;
-
+    queueCaches.set(instanceId, { data: queue, expiry: now + QUEUE_CACHE_TTL });
     res.json(queue);
   } catch (error) {
     console.error('Queue error:', error);
-
-    if (queueCache) {
-      return res.json(queueCache);
-    }
-
+    const cached = queueCaches.get(req.instanceId);
+    if (cached) return res.json(cached.data);
     res.status(500).json({ error: error.message || 'Failed to get queue' });
   }
 });
 
 router.post('/search', async (req, res) => {
   try {
-    const queueingEnabled = getConfig('queueing_enabled');
-    if (queueingEnabled === 'false') {
+    const instanceId = req.instanceId;
+    if ((await getConfig(instanceId, 'queueing_enabled')) === 'false') {
       return res.status(503).json({ error: 'Queueing is currently disabled.' });
     }
-
-    const { query } = req.body;
-
-    if (!query || query.trim().length === 0) {
+    const { query: searchQuery } = req.body;
+    if (!searchQuery || searchQuery.trim().length === 0) {
       return res.status(400).json({ error: 'Search query required' });
     }
 
-    let tracks = await searchTracks(query, 10);
-
-    const banExplicit = getConfig('ban_explicit') === 'true';
-    if (banExplicit) {
-      tracks = tracks.filter(track => !track.explicit);
+    let tracks = await searchTracks(req.instance, searchQuery, 10);
+    if ((await getConfig(instanceId, 'ban_explicit')) === 'true') {
+      tracks = tracks.filter((track) => !track.explicit);
     }
-
     res.json({ tracks });
   } catch (error) {
     console.error('Search error:', error);
@@ -281,21 +314,20 @@ router.post('/search', async (req, res) => {
   }
 });
 
-async function queueTrackImmediately(fingerprintId, fingerprint, trackId, trackInfo, now, res) {
-  await addToQueue(trackInfo.uri);
-
-  db.prepare(`
-    INSERT INTO queue_attempts (fingerprint_id, track_id, track_name, artist_name, status, timestamp)
-    VALUES (?, ?, ?, ?, ?, ?)
-  `).run(fingerprintId, trackId, trackInfo.name, trackInfo.artists, 'success', now);
-
-  db.prepare(`
-    UPDATE fingerprints SET last_queue_attempt = ? WHERE id = ?
-  `).run(now, fingerprintId);
-
-  applyCooldownAfterSuccess(fingerprintId, fingerprint, now);
-  queueCacheExpiry = 0;
-
+async function queueTrackImmediately(instance, instanceId, fingerprintId, fingerprint, trackId, trackInfo, now, res) {
+  await addToQueue(instance, trackInfo.uri);
+  await query(
+    `INSERT INTO queue_attempts (instance_id, fingerprint_id, track_id, track_name, artist_name, status, timestamp)
+     VALUES ($1, $2, $3, $4, $5, 'success', $6)`,
+    [instanceId, fingerprintId, trackId, trackInfo.name, trackInfo.artists, now]
+  );
+  await query('UPDATE fingerprints SET last_queue_attempt = $3 WHERE instance_id = $1 AND id = $2', [
+    instanceId,
+    fingerprintId,
+    now
+  ]);
+  await applyCooldownAfterSuccess(instanceId, fingerprintId, fingerprint, now);
+  invalidateQueueCache(instanceId);
   res.json({
     success: true,
     pending: false,
@@ -305,168 +337,164 @@ async function queueTrackImmediately(fingerprintId, fingerprint, trackId, trackI
 }
 
 router.post('/add', async (req, res) => {
-  const queueingEnabled = getConfig('queueing_enabled');
-  if (queueingEnabled === 'false') {
-    return res.status(503).json({ error: 'Queueing is currently disabled.' });
-  }
-
-  const fingerprintId = req.body.fingerprint_id || req.cookies.fingerprint_id;
-
-  if (!fingerprintId) {
-    return res.status(400).json({ error: 'Could not fingerprint your device.' });
-  }
-
-  const fingerprint = db.prepare('SELECT * FROM fingerprints WHERE id = ?').get(fingerprintId);
-
-  if (!fingerprint) {
-    return res.status(400).json({ error: 'Could not fingerprint your device.' });
-  }
-
-  const authReq = getGuestAuthRequirements(fingerprint);
-  if (authReq.authRequired) {
-    return sendAuthRequiredResponse(res, authReq);
-  }
-
-  const requireUsername = getConfig('require_username') === 'true';
-  if (requireUsername && !fingerprint.username) {
-    return res.status(400).json({
-      error: 'Username is required. Please refresh the page and enter your username.'
-    });
-  }
-
-  if (fingerprint.status === 'blocked') {
-    const now = Math.floor(Date.now() / 1000);
-    db.prepare(`
-      INSERT INTO queue_attempts (fingerprint_id, status, error_message, timestamp)
-      VALUES (?, ?, ?, ?)
-    `).run(fingerprintId, 'blocked', 'Device blocked', now);
-
-    return res.status(403).json({ error: 'This device is blocked from queueing songs.' });
-  }
-
-  const cooldownEnabled = getConfig('fingerprinting_enabled') === 'true';
-  const now = Math.floor(Date.now() / 1000);
-  const cooldownIds = getCooldownFingerprintIds(fingerprint);
-
-  if (cooldownEnabled && cooldownIds.length > 0) {
-    const placeholders = cooldownIds.map(() => '?').join(',');
-    const maxCooldown = db.prepare(`
-      SELECT MAX(cooldown_expires) as mx FROM fingerprints
-      WHERE id IN (${placeholders}) AND cooldown_expires > ?
-    `).get(...cooldownIds, now);
-    if (maxCooldown?.mx) {
-      const remaining = maxCooldown.mx - now;
-      db.prepare(`
-        INSERT INTO queue_attempts (fingerprint_id, status, error_message, timestamp)
-        VALUES (?, ?, ?, ?)
-      `).run(fingerprintId, 'rate_limited', 'Cooldown active', now);
-      return res.status(429).json({
-        error: 'Please wait before queueing another song!',
-        cooldown_remaining: remaining
-      });
-    }
-  }
-
-  if (cooldownEnabled && cooldownIds.length > 0) {
-    const songsBeforeCooldown = parseInt(getConfig('songs_before_cooldown') || '1');
-    const cooldownDuration = parseInt(getConfig('cooldown_duration') || '300');
-    const cooldownWindowStart = now - cooldownDuration;
-    const placeholders = cooldownIds.map(() => '?').join(',');
-    const recentQueues = db.prepare(`
-      SELECT COUNT(*) as count
-      FROM queue_attempts
-      WHERE fingerprint_id IN (${placeholders})
-        AND status = 'success'
-        AND timestamp > ?
-    `).get(...cooldownIds, cooldownWindowStart);
-    const recentQueueCount = recentQueues ? recentQueues.count : 0;
-
-    if (recentQueueCount >= songsBeforeCooldown) {
-      const cooldownExpires = now + cooldownDuration;
-      const updatePlaceholders = cooldownIds.map(() => '?').join(',');
-      db.prepare(`
-        UPDATE fingerprints SET cooldown_expires = ?
-        WHERE id IN (${updatePlaceholders})
-      `).run(cooldownExpires, ...cooldownIds);
-
-      db.prepare(`
-        INSERT INTO queue_attempts (fingerprint_id, status, error_message, timestamp)
-        VALUES (?, ?, ?, ?)
-      `).run(fingerprintId, 'rate_limited', 'Cooldown limit reached', now);
-
-      return res.status(429).json({
-        error: `You've reached the limit of ${songsBeforeCooldown} song${songsBeforeCooldown > 1 ? 's' : ''} before cooldown. Please wait!`,
-        cooldown_remaining: cooldownDuration
-      });
-    }
-  }
-
-  const existingPending = db.prepare(`
-    SELECT id FROM pending_queues WHERE fingerprint_id = ? AND status = 'pending'
-  `).get(fingerprintId);
-  if (existingPending) {
-    return res.status(409).json({ error: 'You already have a song waiting to be queued. Cancel it or wait for it to finish.' });
-  }
-
-  let trackId = req.body.track_id;
-
-  if (!trackId && req.body.track_url) {
-    trackId = parseSpotifyUrl(req.body.track_url);
-    if (!trackId) {
-      return res.status(400).json({
-        error: 'Invalid Spotify URL. Use format: https://open.spotify.com/track/TRACK_ID or spotify:track:TRACK_ID'
-      });
-    }
-  }
-
-  if (!trackId) {
-    return res.status(400).json({ error: 'Track ID or URL required' });
-  }
-
-  const banned = db.prepare('SELECT * FROM banned_tracks WHERE track_id = ?').get(trackId);
-  if (banned) {
-    db.prepare(`
-      INSERT INTO queue_attempts (fingerprint_id, track_id, status, error_message, timestamp)
-      VALUES (?, ?, ?, ?, ?)
-    `).run(fingerprintId, trackId, 'banned', 'Track banned', now);
-
-    return res.status(403).json({ error: 'This song is not allowed.' });
-  }
-
   try {
-    const trackInfo = await getTrack(trackId);
+    const instanceId = req.instanceId;
+    const instance = req.instance;
+    if ((await getConfig(instanceId, 'queueing_enabled')) === 'false') {
+      return res.status(503).json({ error: 'Queueing is currently disabled.' });
+    }
 
-    const banExplicit = getConfig('ban_explicit') === 'true';
-    if (banExplicit && trackInfo.explicit) {
-      db.prepare(`
-        INSERT INTO queue_attempts (fingerprint_id, track_id, track_name, artist_name, status, error_message, timestamp)
-        VALUES (?, ?, ?, ?, ?, ?, ?)
-      `).run(fingerprintId, trackId, trackInfo.name, trackInfo.artists, 'blocked', 'Explicit content not allowed', now);
+    const fingerprintId = req.body.fingerprint_id || req.cookies.fingerprint_id;
+    if (!fingerprintId) {
+      return res.status(400).json({ error: 'Could not fingerprint your device.' });
+    }
 
+    const fingerprint = await queryOne(
+      'SELECT * FROM fingerprints WHERE instance_id = $1 AND id = $2',
+      [instanceId, fingerprintId]
+    );
+    if (!fingerprint) {
+      return res.status(400).json({ error: 'Could not fingerprint your device.' });
+    }
+
+    const authReq = await getGuestAuthRequirements(fingerprint, instanceId);
+    if (authReq.authRequired) return sendAuthRequiredResponse(res, authReq);
+
+    if ((await getConfig(instanceId, 'require_username')) === 'true' && !fingerprint.username) {
+      return res.status(400).json({
+        error: 'Username is required. Please refresh the page and enter your username.'
+      });
+    }
+
+    if (fingerprint.status === 'blocked') {
+      const now = Math.floor(Date.now() / 1000);
+      await query(
+        `INSERT INTO queue_attempts (instance_id, fingerprint_id, status, error_message, timestamp)
+         VALUES ($1, $2, 'blocked', 'Device blocked', $3)`,
+        [instanceId, fingerprintId, now]
+      );
+      return res.status(403).json({ error: 'This device is blocked from queueing songs.' });
+    }
+
+    const cooldownEnabled = (await getConfig(instanceId, 'fingerprinting_enabled')) === 'true';
+    const now = Math.floor(Date.now() / 1000);
+    const cooldownIds = await getCooldownFingerprintIds(instanceId, fingerprint);
+
+    if (cooldownEnabled && cooldownIds.length > 0) {
+      const maxCooldown = await queryOne(
+        `SELECT MAX(cooldown_expires) AS mx FROM fingerprints
+         WHERE instance_id = $1 AND id = ANY($2::text[]) AND cooldown_expires > $3`,
+        [instanceId, cooldownIds, now]
+      );
+      if (maxCooldown?.mx) {
+        const remaining = maxCooldown.mx - now;
+        await query(
+          `INSERT INTO queue_attempts (instance_id, fingerprint_id, status, error_message, timestamp)
+           VALUES ($1, $2, 'rate_limited', 'Cooldown active', $3)`,
+          [instanceId, fingerprintId, now]
+        );
+        return res.status(429).json({
+          error: 'Please wait before queueing another song!',
+          cooldown_remaining: remaining
+        });
+      }
+    }
+
+    if (cooldownEnabled && cooldownIds.length > 0) {
+      const songsBeforeCooldown = parseInt((await getConfig(instanceId, 'songs_before_cooldown')) || '1', 10);
+      const cooldownDuration = parseInt((await getConfig(instanceId, 'cooldown_duration')) || '300', 10);
+      const cooldownWindowStart = now - cooldownDuration;
+      const recentQueues = await queryOne(
+        `SELECT COUNT(*)::int AS count FROM queue_attempts
+         WHERE instance_id = $1 AND fingerprint_id = ANY($2::text[]) AND status = 'success' AND timestamp > $3`,
+        [instanceId, cooldownIds, cooldownWindowStart]
+      );
+      const recentQueueCount = recentQueues ? recentQueues.count : 0;
+      if (recentQueueCount >= songsBeforeCooldown) {
+        const cooldownExpires = now + cooldownDuration;
+        await query(
+          `UPDATE fingerprints SET cooldown_expires = $3 WHERE instance_id = $1 AND id = ANY($2::text[])`,
+          [instanceId, cooldownIds, cooldownExpires]
+        );
+        await query(
+          `INSERT INTO queue_attempts (instance_id, fingerprint_id, status, error_message, timestamp)
+           VALUES ($1, $2, 'rate_limited', 'Cooldown limit reached', $3)`,
+          [instanceId, fingerprintId, now]
+        );
+        return res.status(429).json({
+          error: `You've reached the limit of ${songsBeforeCooldown} song${songsBeforeCooldown > 1 ? 's' : ''} before cooldown. Please wait!`,
+          cooldown_remaining: cooldownDuration
+        });
+      }
+    }
+
+    const existingPending = await queryOne(
+      `SELECT id FROM pending_queues WHERE instance_id = $1 AND fingerprint_id = $2 AND status = 'pending'`,
+      [instanceId, fingerprintId]
+    );
+    if (existingPending) {
+      return res.status(409).json({
+        error: 'You already have a song waiting to be queued. Cancel it or wait for it to finish.'
+      });
+    }
+
+    let trackId = req.body.track_id;
+    if (!trackId && req.body.track_url) {
+      trackId = parseSpotifyUrl(req.body.track_url);
+      if (!trackId) {
+        return res.status(400).json({
+          error:
+            'Invalid Spotify URL. Use format: https://open.spotify.com/track/TRACK_ID or spotify:track:TRACK_ID'
+        });
+      }
+    }
+    if (!trackId) return res.status(400).json({ error: 'Track ID or URL required' });
+
+    const banned = await queryOne(
+      'SELECT * FROM banned_tracks WHERE instance_id = $1 AND track_id = $2',
+      [instanceId, trackId]
+    );
+    if (banned) {
+      await query(
+        `INSERT INTO queue_attempts (instance_id, fingerprint_id, track_id, status, error_message, timestamp)
+         VALUES ($1, $2, $3, 'banned', 'Track banned', $4)`,
+        [instanceId, fingerprintId, trackId, now]
+      );
+      return res.status(403).json({ error: 'This song is not allowed.' });
+    }
+
+    const trackInfo = await getTrack(instance, trackId);
+    if ((await getConfig(instanceId, 'ban_explicit')) === 'true' && trackInfo.explicit) {
+      await query(
+        `INSERT INTO queue_attempts (instance_id, fingerprint_id, track_id, track_name, artist_name, status, error_message, timestamp)
+         VALUES ($1, $2, $3, $4, $5, 'blocked', 'Explicit content not allowed', $6)`,
+        [instanceId, fingerprintId, trackId, trackInfo.name, trackInfo.artists, now]
+      );
       return res.status(403).json({ error: 'Explicit songs are not allowed.' });
     }
 
-    if (!isGracePeriodEnabled()) {
-      return queueTrackImmediately(fingerprintId, fingerprint, trackId, trackInfo, now, res);
+    if (!(await isGracePeriodEnabled(instanceId))) {
+      return queueTrackImmediately(instance, instanceId, fingerprintId, fingerprint, trackId, trackInfo, now, res);
     }
 
-    const graceSeconds = getGracePeriodSeconds();
+    const graceSeconds = await getGracePeriodSeconds(instanceId);
     const executeAt = now + graceSeconds;
     const pendingId = crypto.randomBytes(8).toString('hex');
-
-    db.prepare(`
-      INSERT INTO pending_queues (id, fingerprint_id, track_id, track_name, artist_name, album_art, track_uri, status, execute_at, created_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?)
-    `).run(
-      pendingId,
-      fingerprintId,
-      trackId,
-      trackInfo.name,
-      trackInfo.artists,
-      trackInfo.album_art || null,
-      trackInfo.uri,
-      executeAt,
-      now
+    await query(
+      `INSERT INTO pending_queues (id, instance_id, fingerprint_id, track_id, track_name, artist_name, album_art, track_uri, status, execute_at, created_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'pending', $9, $10)`,
+      [
+        pendingId,
+        instanceId,
+        fingerprintId,
+        trackId,
+        trackInfo.name,
+        trackInfo.artists,
+        trackInfo.album_art || null,
+        trackInfo.uri,
+        executeAt,
+        now
+      ]
     );
 
     res.json({
@@ -480,188 +508,224 @@ router.post('/add', async (req, res) => {
     });
   } catch (error) {
     console.error('Queue error:', error);
-
-    db.prepare(`
-      INSERT INTO queue_attempts (fingerprint_id, track_id, status, error_message, timestamp)
-      VALUES (?, ?, ?, ?, ?)
-    `).run(fingerprintId, trackId, 'error', error.message, now);
-
+    const fingerprintId = req.body.fingerprint_id || req.cookies.fingerprint_id;
+    const trackId = req.body.track_id;
+    const now = Math.floor(Date.now() / 1000);
+    if (fingerprintId) {
+      await query(
+        `INSERT INTO queue_attempts (instance_id, fingerprint_id, track_id, status, error_message, timestamp)
+         VALUES ($1, $2, $3, 'error', $4, $5)`,
+        [req.instanceId, fingerprintId, trackId || null, error.message, now]
+      ).catch(() => {});
+    }
     res.status(500).json({ error: error.message || 'Failed to queue track' });
   }
 });
 
 router.get('/pending/:pendingId', async (req, res) => {
-  const pendingId = req.params.pendingId;
-  const fingerprintId = req.query.fingerprint_id || req.cookies.fingerprint_id;
+  try {
+    const instanceId = req.instanceId;
+    const pendingId = req.params.pendingId;
+    const fingerprintId = req.query.fingerprint_id || req.cookies.fingerprint_id;
+    if (!fingerprintId) return res.status(400).json({ error: 'Could not fingerprint your device.' });
 
-  if (!fingerprintId) {
-    return res.status(400).json({ error: 'Could not fingerprint your device.' });
+    let pending = await queryOne(
+      'SELECT * FROM pending_queues WHERE instance_id = $1 AND id = $2',
+      [instanceId, pendingId]
+    );
+    if (!pending) return res.status(404).json({ error: 'Pending queue not found.' });
+    if (pending.fingerprint_id !== fingerprintId) {
+      return res.status(403).json({ error: 'Not allowed to view this queue request.' });
+    }
+
+    const now = Math.floor(Date.now() / 1000);
+    if (pending.status === 'pending' && now >= pending.execute_at) {
+      await confirmPendingQueue(pendingId, instanceId);
+      pending = await queryOne(
+        'SELECT * FROM pending_queues WHERE instance_id = $1 AND id = $2',
+        [instanceId, pendingId]
+      );
+    }
+
+    const track = pendingTrackPayload(pending);
+    const message =
+      pending.status === 'confirmed' ? `Queued: ${pending.track_name} - ${pending.artist_name}` : undefined;
+    res.json({ status: pending.status, execute_at: pending.execute_at, track, message });
+  } catch (error) {
+    res.status(500).json({ error: error.message });
   }
-
-  let pending = db.prepare('SELECT * FROM pending_queues WHERE id = ?').get(pendingId);
-  if (!pending) {
-    return res.status(404).json({ error: 'Pending queue not found.' });
-  }
-  if (pending.fingerprint_id !== fingerprintId) {
-    return res.status(403).json({ error: 'Not allowed to view this queue request.' });
-  }
-
-  const now = Math.floor(Date.now() / 1000);
-  if (pending.status === 'pending' && now >= pending.execute_at) {
-    await confirmPendingQueue(pendingId);
-    pending = db.prepare('SELECT * FROM pending_queues WHERE id = ?').get(pendingId);
-  }
-
-  const track = pendingTrackPayload(pending);
-  const message = pending.status === 'confirmed'
-    ? `Queued: ${pending.track_name} - ${pending.artist_name}`
-    : undefined;
-
-  res.json({
-    status: pending.status,
-    execute_at: pending.execute_at,
-    track,
-    message
-  });
 });
 
-router.post('/cancel/:pendingId', (req, res) => {
-  const pendingId = req.params.pendingId;
-  const fingerprintId = req.body.fingerprint_id || req.cookies.fingerprint_id;
+router.post('/cancel/:pendingId', async (req, res) => {
+  try {
+    const instanceId = req.instanceId;
+    const pendingId = req.params.pendingId;
+    const fingerprintId = req.body.fingerprint_id || req.cookies.fingerprint_id;
+    if (!fingerprintId) return res.status(400).json({ error: 'Could not fingerprint your device.' });
 
-  if (!fingerprintId) {
-    return res.status(400).json({ error: 'Could not fingerprint your device.' });
-  }
+    const pending = await queryOne(
+      'SELECT * FROM pending_queues WHERE instance_id = $1 AND id = $2',
+      [instanceId, pendingId]
+    );
+    if (!pending) return res.status(404).json({ error: 'Pending queue not found.' });
+    if (pending.fingerprint_id !== fingerprintId) {
+      return res.status(403).json({ error: 'Not allowed to cancel this queue request.' });
+    }
+    if (pending.status === 'cancelled') {
+      return res.json({ success: true, message: 'Queue request cancelled.' });
+    }
+    if (pending.status !== 'pending') {
+      return res.status(409).json({ error: 'This queue request can no longer be cancelled.' });
+    }
 
-  const pending = db.prepare('SELECT * FROM pending_queues WHERE id = ?').get(pendingId);
-  if (!pending) {
-    return res.status(404).json({ error: 'Pending queue not found.' });
-  }
-  if (pending.fingerprint_id !== fingerprintId) {
-    return res.status(403).json({ error: 'Not allowed to cancel this queue request.' });
-  }
-  if (pending.status === 'cancelled') {
-    return res.json({ success: true, message: 'Queue request cancelled.' });
-  }
-  if (pending.status !== 'pending') {
-    return res.status(409).json({ error: 'This queue request can no longer be cancelled.' });
-  }
+    const now = Math.floor(Date.now() / 1000);
+    if (now >= pending.execute_at) {
+      return res.status(409).json({ error: 'Grace period has ended. The song may already be queued.' });
+    }
 
-  const now = Math.floor(Date.now() / 1000);
-  if (now >= pending.execute_at) {
-    return res.status(409).json({ error: 'Grace period has ended. The song may already be queued.' });
+    await query('UPDATE pending_queues SET status = $3 WHERE instance_id = $1 AND id = $2', [
+      instanceId,
+      pendingId,
+      'cancelled'
+    ]);
+    res.json({ success: true, message: 'Queue request cancelled. Your queue slot was restored.' });
+  } catch (error) {
+    res.status(500).json({ error: error.message });
   }
-
-  db.prepare('UPDATE pending_queues SET status = ? WHERE id = ?').run('cancelled', pendingId);
-  res.json({ success: true, message: 'Queue request cancelled. Your queue slot was restored.' });
 });
 
 router.post('/confirm/:pendingId', async (req, res) => {
-  const pendingId = req.params.pendingId;
-  const fingerprintId = req.body.fingerprint_id || req.cookies.fingerprint_id;
+  try {
+    const instanceId = req.instanceId;
+    const pendingId = req.params.pendingId;
+    const fingerprintId = req.body.fingerprint_id || req.cookies.fingerprint_id;
+    if (!fingerprintId) return res.status(400).json({ error: 'Could not fingerprint your device.' });
 
-  if (!fingerprintId) {
-    return res.status(400).json({ error: 'Could not fingerprint your device.' });
-  }
+    const pending = await queryOne(
+      'SELECT * FROM pending_queues WHERE instance_id = $1 AND id = $2',
+      [instanceId, pendingId]
+    );
+    if (!pending) return res.status(404).json({ error: 'Pending queue not found.' });
+    if (pending.fingerprint_id !== fingerprintId) {
+      return res.status(403).json({ error: 'Not allowed to confirm this queue request.' });
+    }
 
-  const pending = db.prepare('SELECT * FROM pending_queues WHERE id = ?').get(pendingId);
-  if (!pending) {
-    return res.status(404).json({ error: 'Pending queue not found.' });
-  }
-  if (pending.fingerprint_id !== fingerprintId) {
-    return res.status(403).json({ error: 'Not allowed to confirm this queue request.' });
-  }
+    const result = await confirmPendingQueue(pendingId, instanceId);
+    if (!result.ok) {
+      return res.status(result.status || 500).json({ error: result.error, execute_at: result.execute_at });
+    }
 
-  const result = await confirmPendingQueue(pendingId);
-  if (!result.ok) {
-    return res.status(result.status || 500).json({
-      error: result.error,
-      execute_at: result.execute_at
-    });
+    res.json({ success: true, pending: false, message: result.message, track: result.track });
+  } catch (error) {
+    res.status(500).json({ error: error.message });
   }
-
-  res.json({
-    success: true,
-    pending: false,
-    message: result.message,
-    track: result.track
-  });
 });
 
-router.post('/vote', (req, res) => {
-  const votingEnabled = getConfig('voting_enabled') === 'true';
-  if (!votingEnabled) {
-    return res.status(503).json({ error: 'Voting is currently disabled.' });
-  }
-
-  const { track_id, direction: dir } = req.body;
-  const fingerprintId = req.body.fingerprint_id || req.cookies.fingerprint_id;
-  const downvoteEnabled = getConfig('voting_downvote_enabled') !== 'false';
-
-  if (!track_id || !fingerprintId) {
-    return res.status(400).json({ error: 'Track ID and fingerprint required' });
-  }
-
-  const direction = dir === -1 ? -1 : 1;
-  if (dir === -1 && !downvoteEnabled) {
-    return res.status(400).json({ error: 'Downvotes are disabled.' });
-  }
-
-  const fingerprint = db.prepare('SELECT * FROM fingerprints WHERE id = ?').get(fingerprintId);
-  if (!fingerprint) {
-    return res.status(400).json({ error: 'Invalid fingerprint' });
-  }
-
-  const authReq = getGuestAuthRequirements(fingerprint);
-  if (authReq.authRequired) {
-    return sendAuthRequiredResponse(res, authReq);
-  }
-
-  const guestQueued = db.prepare("SELECT 1 FROM queue_attempts WHERE track_id = ? AND status = 'success' LIMIT 1").get(track_id);
-  if (!guestQueued) {
-    return res.status(400).json({ error: 'Voting is only available for songs queued by guests.' });
-  }
-
+router.post('/vote', async (req, res) => {
   try {
-    const existing = db.prepare('SELECT id, direction FROM votes WHERE track_id = ? AND fingerprint_id = ?').get(track_id, fingerprintId);
+    const instanceId = req.instanceId;
+    if ((await getConfig(instanceId, 'voting_enabled')) !== 'true') {
+      return res.status(503).json({ error: 'Voting is currently disabled.' });
+    }
+
+    const { track_id, direction: dir } = req.body;
+    const fingerprintId = req.body.fingerprint_id || req.cookies.fingerprint_id;
+    const downvoteEnabled = (await getConfig(instanceId, 'voting_downvote_enabled')) !== 'false';
+    if (!track_id || !fingerprintId) {
+      return res.status(400).json({ error: 'Track ID and fingerprint required' });
+    }
+
+    const direction = dir === -1 ? -1 : 1;
+    if (dir === -1 && !downvoteEnabled) {
+      return res.status(400).json({ error: 'Downvotes are disabled.' });
+    }
+
+    const fingerprint = await queryOne(
+      'SELECT * FROM fingerprints WHERE instance_id = $1 AND id = $2',
+      [instanceId, fingerprintId]
+    );
+    if (!fingerprint) return res.status(400).json({ error: 'Invalid fingerprint' });
+
+    const authReq = await getGuestAuthRequirements(fingerprint, instanceId);
+    if (authReq.authRequired) return sendAuthRequiredResponse(res, authReq);
+
+    const guestQueued = await queryOne(
+      `SELECT 1 AS ok FROM queue_attempts WHERE instance_id = $1 AND track_id = $2 AND status = 'success' LIMIT 1`,
+      [instanceId, track_id]
+    );
+    if (!guestQueued) {
+      return res.status(400).json({ error: 'Voting is only available for songs queued by guests.' });
+    }
+
+    const existing = await queryOne(
+      'SELECT id, direction FROM votes WHERE instance_id = $1 AND track_id = $2 AND fingerprint_id = $3',
+      [instanceId, track_id, fingerprintId]
+    );
+    const voteNow = Math.floor(Date.now() / 1000);
 
     if (existing) {
       if (existing.direction === direction) {
-        db.prepare('DELETE FROM votes WHERE track_id = ? AND fingerprint_id = ?').run(track_id, fingerprintId);
-        const net = db.prepare('SELECT COALESCE(SUM(direction), 0) as net FROM votes WHERE track_id = ?').get(track_id);
-        return res.json({ userVote: null, votes: net?.net ?? 0 });
+        await query(
+          'DELETE FROM votes WHERE instance_id = $1 AND track_id = $2 AND fingerprint_id = $3',
+          [instanceId, track_id, fingerprintId]
+        );
+      } else {
+        await query(
+          'UPDATE votes SET direction = $4 WHERE instance_id = $1 AND track_id = $2 AND fingerprint_id = $3',
+          [instanceId, track_id, fingerprintId, direction]
+        );
       }
-      db.prepare('UPDATE votes SET direction = ? WHERE track_id = ? AND fingerprint_id = ?').run(direction, track_id, fingerprintId);
     } else {
-      const voteNow = Math.floor(Date.now() / 1000);
-      db.prepare('INSERT INTO votes (track_id, fingerprint_id, direction, created_at) VALUES (?, ?, ?, ?)').run(track_id, fingerprintId, direction, voteNow);
+      await query(
+        `INSERT INTO votes (instance_id, track_id, fingerprint_id, direction, created_at) VALUES ($1, $2, $3, $4, $5)`,
+        [instanceId, track_id, fingerprintId, direction, voteNow]
+      );
     }
-    const net = db.prepare('SELECT COALESCE(SUM(direction), 0) as net FROM votes WHERE track_id = ?').get(track_id);
-    res.json({ userVote: direction, votes: net?.net ?? 0 });
+
+    const net = await queryOne(
+      'SELECT COALESCE(SUM(direction), 0)::int AS net FROM votes WHERE instance_id = $1 AND track_id = $2',
+      [instanceId, track_id]
+    );
+    let userVote = direction;
+    if (existing && existing.direction === direction) {
+      userVote = null;
+    }
+    res.json({ userVote, votes: net?.net ?? 0 });
   } catch (error) {
     console.error('Vote error:', error);
     res.status(500).json({ error: 'Failed to vote' });
   }
 });
 
-router.get('/votes', (req, res) => {
-  const fingerprintId = req.query.fingerprint_id || req.cookies.fingerprint_id;
-  const votingEnabled = getConfig('voting_enabled') === 'true';
-  const downvoteEnabled = getConfig('voting_downvote_enabled') !== 'false';
-
-  if (!votingEnabled) {
-    return res.json({ votes: {}, userVotes: {}, enabled: false, downvoteEnabled: false });
-  }
-
+router.get('/votes', async (req, res) => {
   try {
-    const voteCounts = db.prepare('SELECT track_id, COALESCE(SUM(direction), 0) as net FROM votes GROUP BY track_id').all();
+    const instanceId = req.instanceId;
+    const fingerprintId = req.query.fingerprint_id || req.cookies.fingerprint_id;
+    const votingEnabled = (await getConfig(instanceId, 'voting_enabled')) === 'true';
+    const downvoteEnabled = (await getConfig(instanceId, 'voting_downvote_enabled')) !== 'false';
+
+    if (!votingEnabled) {
+      return res.json({ votes: {}, userVotes: {}, enabled: false, downvoteEnabled: false });
+    }
+
+    const voteCounts = await queryMany(
+      'SELECT track_id, COALESCE(SUM(direction), 0)::int AS net FROM votes WHERE instance_id = $1 GROUP BY track_id',
+      [instanceId]
+    );
     const votes = {};
-    voteCounts.forEach(row => { votes[row.track_id] = row.net; });
+    voteCounts.forEach((row) => {
+      votes[row.track_id] = row.net;
+    });
 
     let userVotes = {};
     if (fingerprintId) {
-      const rows = db.prepare('SELECT track_id, direction FROM votes WHERE fingerprint_id = ?').all(fingerprintId);
-      rows.forEach(row => { userVotes[row.track_id] = row.direction; });
+      const rows = await queryMany(
+        'SELECT track_id, direction FROM votes WHERE instance_id = $1 AND fingerprint_id = $2',
+        [instanceId, fingerprintId]
+      );
+      rows.forEach((row) => {
+        userVotes[row.track_id] = row.direction;
+      });
     }
 
     res.json({ votes, userVotes, enabled: true, downvoteEnabled });

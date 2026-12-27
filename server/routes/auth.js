@@ -1,222 +1,121 @@
 const express = require('express');
 const axios = require('axios');
-const { setConfig, getConfig } = require('../utils/config');
+const crypto = require('crypto');
+const { query, queryOne } = require('../db/pool');
+const { encrypt, decrypt } = require('../utils/encryption');
 const { requireAdminSession } = require('../middleware/adminSession');
-const { setEnvVar, removeEnvVar } = require('../utils/envFile');
+const { clearTokenCache } = require('../utils/spotify');
+const { resolveSpotifyAppCredentials } = require('../utils/spotifyAppCredentials');
+const { getPublicOrigin, getInstanceAdminUrl, toSpotifyRedirectUri } = require('../utils/domains');
 
-const router = express.Router();
+const router = express.Router({ mergeParams: true });
 
-// Get OAuth authorization URL
-router.get('/authorize', (req, res) => {
-  const clientId = process.env.SPOTIFY_CLIENT_ID;
-  
-  // Determine redirect URI
-  // Priority: SPOTIFY_REDIRECT_URI > ADMIN_CLIENT_URL (prod) > CLIENT_URL (prod) > 127.0.0.1 (dev)
-  const isProduction = process.env.NODE_ENV === 'production';
-  let redirectUri = (process.env.SPOTIFY_REDIRECT_URI || '').trim();
-  if (!redirectUri) {
-    if (isProduction) {
-      const adminUrl = (process.env.ADMIN_CLIENT_URL || '').replace(/\/$/, '');
-      const clientUrl = (process.env.CLIENT_URL || '').replace(/\/$/, '');
-      redirectUri = adminUrl || clientUrl
-        ? `${adminUrl || clientUrl}/api/auth/callback`
-        : `http://127.0.0.1:3000/api/auth/callback`;
-    } else {
-      redirectUri = `http://127.0.0.1:5000/api/auth/callback`;
-    }
-  }
-  
-  if (!clientId) {
-    return res.status(400).json({ error: 'SPOTIFY_CLIENT_ID not configured' });
-  }
-  
-  const scopes = 'user-read-playback-state user-modify-playback-state user-read-currently-playing';
-  const authUrl = `https://accounts.spotify.com/authorize?` +
-    `client_id=${encodeURIComponent(clientId)}&` +
-    `response_type=code&` +
-    `redirect_uri=${encodeURIComponent(redirectUri)}&` +
-    `scope=${encodeURIComponent(scopes)}`;
-  
-  console.log(`OAuth redirect URI: ${redirectUri}`);
-  res.json({ authUrl, redirectUri }); // Also return redirectUri for debugging
-});
+function instanceSpotifyRedirectUri(slug) {
+  const raw = `${getPublicOrigin()}/${slug}/api/auth/callback`;
+  return toSpotifyRedirectUri(raw);
+}
 
-// OAuth callback handler
-router.get('/callback', async (req, res) => {
-  const { code, error } = req.query;
-  
-  if (error) {
-    return res.send(`
-      <html>
-        <head><title>Authorization Failed</title></head>
-        <body style="font-family: Arial; padding: 40px; text-align: center;">
-          <h1 style="color: #d32f2f;">Authorization Failed</h1>
-          <p>Error: ${error}</p>
-          <p><a href="/">Return to app</a></p>
-        </body>
-      </html>
-    `);
-  }
-  
-  if (!code) {
-    return res.send(`
-      <html>
-        <head><title>Authorization Failed</title></head>
-        <body style="font-family: Arial; padding: 40px; text-align: center;">
-          <h1 style="color: #d32f2f;">Authorization Failed</h1>
-          <p>No authorization code received.</p>
-          <p><a href="/">Return to app</a></p>
-        </body>
-      </html>
-    `);
-  }
-  
+router.get('/authorize', requireAdminSession, async (req, res) => {
   try {
-    const clientId = process.env.SPOTIFY_CLIENT_ID;
-    const clientSecret = process.env.SPOTIFY_CLIENT_SECRET;
-    
-    // Use same redirect URI logic as authorize endpoint
-    const isProduction = process.env.NODE_ENV === 'production';
-    let redirectUri = (process.env.SPOTIFY_REDIRECT_URI || '').trim();
-    if (!redirectUri) {
-      if (isProduction) {
-        const adminUrl = (process.env.ADMIN_CLIENT_URL || '').replace(/\/$/, '');
-        const clientUrl = (process.env.CLIENT_URL || '').replace(/\/$/, '');
-        redirectUri = adminUrl || clientUrl
-          ? `${adminUrl || clientUrl}/api/auth/callback`
-          : `http://127.0.0.1:3000/api/auth/callback`;
-      } else {
-        redirectUri = `http://127.0.0.1:5000/api/auth/callback`;
-      }
+    const instance = req.instance;
+    const app = await resolveSpotifyAppCredentials(instance);
+    if (!app.clientId || !app.clientSecret) {
+      return res.status(400).json({ error: 'Spotify client credentials not configured for this instance' });
     }
-    
-    if (!clientId || !clientSecret) {
-      throw new Error('Spotify credentials not configured');
-    }
-    
-    console.log(`OAuth callback - Using redirect URI: ${redirectUri}`);
-    
-    // Exchange code for tokens
-    const authHeader = Buffer.from(`${clientId}:${clientSecret}`).toString('base64');
-    const tokenResponse = await axios.post('https://accounts.spotify.com/api/token',
-      new URLSearchParams({
-        grant_type: 'authorization_code',
-        code: code,
-        redirect_uri: redirectUri
-      }),
-      {
-        headers: {
-          'Content-Type': 'application/x-www-form-urlencoded',
-          'Authorization': `Basic ${authHeader}`
-        }
-      }
+    const redirectUri = instanceSpotifyRedirectUri(instance.slug);
+    const state = crypto.randomBytes(24).toString('hex');
+    await query(
+      `UPDATE instances SET spotify_oauth_state = $2, spotify_oauth_state_at = NOW(), updated_at = NOW() WHERE id = $1`,
+      [instance.id, state]
     );
-    
-    const { access_token, refresh_token, expires_in } = tokenResponse.data;
-    
-    // Get user info to extract user ID
-    const userResponse = await axios.get('https://api.spotify.com/v1/me', {
-      headers: {
-        'Authorization': `Bearer ${access_token}`
-      }
-    });
-    
-    const userId = userResponse.data.id;
-    
-    // Save tokens to .env file and update process.env (no restart needed)
-    setEnvVar('SPOTIFY_REFRESH_TOKEN', refresh_token);
-    setEnvVar('SPOTIFY_USER_ID', userId);
-    
-    // Clear any cached Spotify access token to force refresh with new token
-    // This ensures the new refresh token is used immediately
-    const spotifyUtils = require('../utils/spotify');
-    if (spotifyUtils.clearTokenCache) {
-      spotifyUtils.clearTokenCache();
-    }
-    
-    // Update config in database
-    setConfig('spotify_connected', 'true');
-    setConfig('spotify_user_id', userId);
-    
-    // Get admin panel URL from config, default to placeholder if not set
-    const adminPanelUrl = getConfig('admin_panel_url');
-    let redirectUrl = (adminPanelUrl && adminPanelUrl.trim() !== '') ? adminPanelUrl : 'ChangeURLInSettings.com';
-    
-    // Ensure URL is absolute (starts with http:// or https://)
-    // If it doesn't start with a protocol, prepend https://
-    if (redirectUrl !== 'ChangeURLInSettings.com' && !redirectUrl.match(/^https?:\/\//i)) {
-      redirectUrl = 'https://' + redirectUrl;
-    }
-    
-    res.send(`
-      <html>
-        <head><title>Authorization Successful</title></head>
-        <body style="font-family: Arial; padding: 40px; text-align: center; background: #f5f5f5; color: #212121; min-height: 100vh; display: flex; align-items: center; justify-content: center; margin: 0;">
-          <div style="background: white; color: #212121; padding: 40px; border-radius: 4px; box-shadow: 0 2px 8px rgba(0,0,0,0.1); max-width: 500px; border: 1px solid #e0e0e0;">
-            <h1 style="color: #212121; margin-bottom: 20px;">Authorization Successful</h1>
-            <p style="margin-bottom: 10px;">Your Spotify account has been connected.</p>
-            <p style="margin-bottom: 30px; color: #666;">Refresh token and user ID have been saved and are now active.</p>
-            <p style="margin-bottom: 20px; color: #424242;"><strong>No restart needed.</strong> Your connection is ready to use immediately.</p>
-            <a href="/" style="display: inline-block; padding: 12px 24px; background: #212121; color: white; text-decoration: none; border-radius: 4px; font-weight: 500; margin-right: 10px;">Return to App</a>
-            <a href="${redirectUrl}" style="display: inline-block; padding: 12px 24px; background: #616161; color: white; text-decoration: none; border-radius: 4px; font-weight: 500;">Go to Admin Panel</a>
-          </div>
-        </body>
-      </html>
-    `);
-  } catch (error) {
-    console.error('Token exchange error:', error.response?.data || error.message);
-    res.send(`
-      <html>
-        <head><title>Authorization Failed</title></head>
-        <body style="font-family: Arial; padding: 40px; text-align: center;">
-          <h1 style="color: #d32f2f;">Authorization Failed</h1>
-          <p>Error: ${error.response?.data?.error_description || error.message}</p>
-          <p><a href="/">Return to app</a></p>
-        </body>
-      </html>
-    `);
+    const scopes = 'user-read-playback-state user-modify-playback-state user-read-currently-playing';
+    const authUrl =
+      `https://accounts.spotify.com/authorize?client_id=${encodeURIComponent(app.clientId)}` +
+      `&response_type=code&redirect_uri=${encodeURIComponent(redirectUri)}` +
+      `&scope=${encodeURIComponent(scopes)}&state=${encodeURIComponent(state)}&show_dialog=true`;
+    res.json({ authUrl, redirectUri });
+  } catch (err) {
+    res.status(err.status || 500).json({ error: err.message });
   }
 });
 
-// Check if Spotify is connected
-router.get('/status', (req, res) => {
-  const refreshToken = process.env.SPOTIFY_REFRESH_TOKEN;
-  // Check if refresh token exists and is not a placeholder
-  const hasRefreshToken = !!refreshToken && 
-    refreshToken.trim() !== '' && 
-    !refreshToken.includes('your_refresh_token') &&
-    !refreshToken.includes('placeholder');
-  const hasClientId = !!process.env.SPOTIFY_CLIENT_ID && 
-    process.env.SPOTIFY_CLIENT_ID.trim() !== '';
-  const hasClientSecret = !!process.env.SPOTIFY_CLIENT_SECRET && 
-    process.env.SPOTIFY_CLIENT_SECRET.trim() !== '';
-    const userId = process.env.SPOTIFY_USER_ID?.trim() || getConfig('spotify_user_id') || null;
-  
-  res.json({
-    connected: hasRefreshToken && hasClientId && hasClientSecret,
-    hasRefreshToken,
-    hasClientId,
-    hasClientSecret,
-    userId
-  });
+router.get('/callback', async (req, res) => {
+  const { code, error, state } = req.query;
+  const slug = req.instanceSlug;
+  const adminUrl = getInstanceAdminUrl(slug);
+
+  if (error || !code || !state) {
+    return res.redirect(`${adminUrl}?error=spotify_auth_failed`);
+  }
+
+  try {
+    const instance = await queryOne(
+      `SELECT * FROM instances WHERE id = $1 AND spotify_oauth_state = $2 AND spotify_oauth_state_at > NOW() - INTERVAL '15 minutes'`,
+      [req.instanceId, state]
+    );
+    if (!instance) {
+      return res.redirect(`${adminUrl}?error=spotify_auth_invalid`);
+    }
+
+    const app = await resolveSpotifyAppCredentials(instance);
+    const redirectUri = instanceSpotifyRedirectUri(slug);
+    const authHeader = Buffer.from(`${app.clientId}:${app.clientSecret}`).toString('base64');
+    const tokenResponse = await axios.post(
+      'https://accounts.spotify.com/api/token',
+      new URLSearchParams({ grant_type: 'authorization_code', code, redirect_uri: redirectUri }),
+      { headers: { 'Content-Type': 'application/x-www-form-urlencoded', Authorization: `Basic ${authHeader}` } }
+    );
+
+    const userResponse = await axios.get('https://api.spotify.com/v1/me', {
+      headers: { Authorization: `Bearer ${tokenResponse.data.access_token}` }
+    });
+
+    const displayName =
+      typeof userResponse.data.display_name === 'string' && userResponse.data.display_name.trim()
+        ? userResponse.data.display_name.trim()
+        : null;
+
+    await query(
+      `UPDATE instances SET spotify_refresh_token_enc = $2, spotify_user_id = $3, spotify_display_name = $4,
+        spotify_oauth_state = NULL, spotify_oauth_state_at = NULL, updated_at = NOW() WHERE id = $1`,
+      [instance.id, encrypt(tokenResponse.data.refresh_token), userResponse.data.id, displayName]
+    );
+    clearTokenCache(instance.id);
+
+    res.redirect(`${adminUrl}?p=spotify&connected=1`);
+  } catch (err) {
+    console.error('Token exchange error:', err.response?.data || err.message);
+    res.redirect(`${adminUrl}?error=spotify_connection_failed`);
+  }
 });
 
-// Disconnect Spotify account (requires admin auth)
-router.post('/disconnect', requireAdminSession, (req, res) => {
+router.get('/status', async (req, res) => {
   try {
-    removeEnvVar('SPOTIFY_REFRESH_TOKEN');
-    removeEnvVar('SPOTIFY_USER_ID');
-    
-    // Clear any cached Spotify access token
-    const spotifyUtils = require('../utils/spotify');
-    if (spotifyUtils.clearTokenCache) {
-      spotifyUtils.clearTokenCache();
-    }
-    
-    // Update config in database
-    setConfig('spotify_connected', 'false');
-    setConfig('spotify_user_id', '');
-    
+    const instance = req.instance;
+    const refreshEnc = instance.spotify_refresh_token_enc;
+    const hasRefreshToken = !!(refreshEnc && decrypt(refreshEnc));
+    const app = await resolveSpotifyAppCredentials(instance);
+    res.json({
+      connected: hasRefreshToken && !!app.clientId && !!app.clientSecret && !!instance.spotify_user_id,
+      hasRefreshToken,
+      hasClientId: !!app.clientId,
+      hasClientSecret: !!app.clientSecret,
+      userId: instance.spotify_user_id || null
+    });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+router.post('/disconnect', requireAdminSession, async (req, res) => {
+  try {
+    const instanceId = req.instanceId;
+    await query(
+      `UPDATE instances SET spotify_refresh_token_enc = NULL, spotify_user_id = NULL, spotify_display_name = NULL, updated_at = NOW()
+       WHERE id = $1`,
+      [instanceId]
+    );
+    clearTokenCache(instanceId);
     res.json({ success: true, message: 'Spotify account disconnected successfully' });
   } catch (error) {
     console.error('Disconnect error:', error);
@@ -225,4 +124,3 @@ router.post('/disconnect', requireAdminSession, (req, res) => {
 });
 
 module.exports = router;
-

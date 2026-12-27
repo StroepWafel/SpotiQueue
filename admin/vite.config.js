@@ -13,7 +13,7 @@ export default defineConfig(({ command, mode }) => {
     } else if (isDemo) {
       base = '/SpotiQueue/admin/'
     } else {
-      base = '/admin/'
+      base = '/_admin/'
     }
   }
 
@@ -33,8 +33,12 @@ export default defineConfig(({ command, mode }) => {
       port: 3002,
       host: true,
       proxy: {
+        '^/(?!account|api|_admin|@vite|@fs|@id|node_modules)[^/]+/api': {
+          target: 'http://localhost:5000',
+          changeOrigin: true,
+        },
         '/api': {
-          target: 'http://localhost:3001',
+          target: 'http://localhost:5000',
           changeOrigin: true,
         },
       },
