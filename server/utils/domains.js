@@ -16,7 +16,7 @@ const BASE_ORIGIN = resolvePublicOrigin();
 const RESERVED_SLUGS = new Set([
   'admin', 'login', 'api', 'www', 'account', 'dashboard', 'demo', 'assets', 'static',
   'favicon.ico', 'robots.txt', 'forgot-password', 'reset-password', 'verify-email',
-  '_admin', 'api'
+  '_admin', 'queues', 'bigscreen'
 ]);
 
 function isValidInstanceSlug(slug) {

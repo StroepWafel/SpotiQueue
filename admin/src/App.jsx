@@ -14,7 +14,8 @@ import Stats from './components/Stats'
 import SpotifyConnect from './components/SpotifyConnect'
 import LiveQueue from './components/LiveQueue'
 import SongLists from './components/SongLists'
-import QueueTheme from './components/QueueTheme'
+import Theming from './components/Theming'
+import DangerZone from './components/DangerZone'
 import GuestAllowlist from './components/GuestAllowlist'
 import DonationNudge from './components/DonationNudge'
 import { Button, buttonVariants } from './components/ui/button'
@@ -49,7 +50,8 @@ const TABS = [
   { id: 'devices', label: 'Devices' },
   { id: 'config', label: 'Configuration' },
   { id: 'host', label: 'Host settings' },
-  { id: 'stats', label: 'Statistics' }
+  { id: 'stats', label: 'Statistics' },
+  { id: 'danger', label: 'Danger zone' }
 ]
 const TAB_IDS = TABS.map((tab) => tab.id)
 
@@ -71,7 +73,14 @@ function App() {
   const mainRef = useRef(null)
   const dialog = useDialog()
   const slug = axios.defaults.baseURL?.replace(/^\//, '') || ''
-  const queueHref = isDemoMode ? import.meta.env.BASE_URL.replace(/\/?admin\/?$/, '/') : `/${slug}`
+  const [queueUrl, setQueueUrl] = useState('')
+  const [configDirty, setConfigDirty] = useState(false)
+  const [leavePrompt, setLeavePrompt] = useState(null)
+  const [leaveBusy, setLeaveBusy] = useState(false)
+  const [warmedTabs, setWarmedTabs] = useState(() => new Set([activeTab]))
+  const [settingsVersion, setSettingsVersion] = useState(0)
+  const configRef = useRef(null)
+  const queueHref = isDemoMode ? import.meta.env.BASE_URL.replace(/\/?admin\/?$/, '/') : (queueUrl || `/${slug}`)
   const adminTitle = instanceName || slug || 'Admin'
 
   useEffect(() => {
@@ -104,6 +113,7 @@ function App() {
         setAuthError('Your account cannot manage this queue.')
       }
       setAuthenticated(!!data.authenticated)
+      if (data.instance?.displayName) setInstanceName(data.instance.displayName)
       setTotpRequired(!!data.totpRequired)
     } catch (err) {
       setAuthenticated(false)
@@ -149,14 +159,16 @@ function App() {
   useEffect(() => {
     if (!authenticated) return undefined
     let cancelled = false
-    axios.get('/api/config/public')
-      .then(({ data }) => { if (!cancelled) setInstanceName((data?.instance_name || '').trim()) })
-      .catch(() => {})
+    if (!isDemoMode) {
+      axios.get('/api/admin/client-url')
+        .then(({ data }) => { if (!cancelled) setQueueUrl((data?.url || '').trim()) })
+        .catch(() => {})
+    }
     axios.get('/api/auth/status')
       .then(({ data }) => { if (!cancelled) setSpotifyConnected(!!data?.connected) })
       .catch(() => {})
     return () => { cancelled = true }
-  }, [authenticated, activeTab])
+  }, [authenticated, activeTab, isDemoMode, settingsVersion])
 
   useEffect(() => {
     mainRef.current?.scrollTo(0, 0)
@@ -200,10 +212,53 @@ function App() {
 
   const tabs = TABS
 
+  const requestLeave = (action) => {
+    if (activeTab === 'config' && configDirty) {
+      setSidebarOpen(false)
+      setLeavePrompt({ action })
+      return
+    }
+    action()
+  }
+
+  const runLeaveAction = async (mode) => {
+    if (!leavePrompt) return
+    setLeaveBusy(true)
+    try {
+      if (mode === 'save') {
+        const ok = await configRef.current?.save?.()
+        if (!ok) return
+      } else {
+        configRef.current?.discard?.()
+      }
+      const { action } = leavePrompt
+      setLeavePrompt(null)
+      action()
+    } finally {
+      setLeaveBusy(false)
+    }
+  }
+
+  const guardedHref = (href) => (e) => {
+    if (activeTab !== 'config' || !configDirty) return
+    e.preventDefault()
+    requestLeave(() => { window.location.href = href })
+  }
+
   const selectTab = (id) => {
-    if (id !== activeTab) writeUrlParams({ p: id, s: '' })
-    setActiveTab(id)
     setSidebarOpen(false)
+    if (id === activeTab) return
+    requestLeave(() => {
+      writeUrlParams({ p: id, s: '' })
+      setWarmedTabs((prev) => (prev.has(id) ? prev : new Set(prev).add(id)))
+      setActiveTab(id)
+    })
+  }
+
+  const keptPanel = (id, node) => {
+    if (!warmedTabs.has(id)) return null
+    const active = activeTab === id
+    return <div key={`${id}-${settingsVersion}`} className={active ? 'w-full' : 'hidden'} hidden={!active}>{node}</div>
   }
 
   const pendingCountForTab = (tabId) => {
@@ -240,11 +295,11 @@ function App() {
     <div className="space-y-2">
       {!isDemoMode && (
         <>
-          <a href="/account/dashboard" className={footerLink}>
+          <a href="/account/dashboard" onClick={guardedHref('/account/dashboard')} className={footerLink}>
             <LayoutDashboard className="h-4 w-4 shrink-0" aria-hidden />
             Dashboard
           </a>
-          <a href="/account/settings" className={footerLink}>
+          <a href="/account/settings" onClick={guardedHref('/account/settings')} className={footerLink}>
             <Settings className="h-4 w-4 shrink-0" aria-hidden />
             System settings
           </a>
@@ -365,7 +420,7 @@ function App() {
                 {isDemoMode ? (
                   <div className="flex shrink-0 items-center gap-2.5">{brand}</div>
                 ) : (
-                  <a href="/account/dashboard" title="SpotiQueue dashboard" aria-label="SpotiQueue dashboard" className="flex shrink-0 items-center gap-2.5 rounded-md">
+                  <a href="/account/dashboard" onClick={guardedHref('/account/dashboard')} title="SpotiQueue dashboard" aria-label="SpotiQueue dashboard" className="flex shrink-0 items-center gap-2.5 rounded-md">
                     {brand}
                   </a>
                 )}
@@ -391,6 +446,7 @@ function App() {
               )}
               <a
                 href={queueHref}
+                onClick={guardedHref(queueHref)}
                 title="Open guest queue"
                 aria-label="Open guest queue"
                 data-press
@@ -437,22 +493,58 @@ function App() {
               <div className="shrink-0 pt-3">{sidebarFooter}</div>
             </div>
 
-            <main ref={(el) => { mainRef.current = el; registerAdminMainScroll(el) }} className="min-h-0 min-w-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-y-contain p-3 pb-safe sm:p-4 lg:p-5 [-webkit-overflow-scrolling:touch]">
+            <main ref={(el) => { mainRef.current = el; registerAdminMainScroll(el) }} className={cn(
+                'min-h-0 min-w-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-y-contain p-3 pb-safe sm:p-4 lg:p-5 [-webkit-overflow-scrolling:touch]',
+                activeTab === 'config' && configDirty && 'scroll-pb-[calc(9rem+env(safe-area-inset-bottom,0px))] pb-[calc(9rem+env(safe-area-inset-bottom,0px))]'
+              )}>
+              {keptPanel('theme', <Theming active={activeTab === 'theme'} />)}
+              {keptPanel('config', (
+                <Configuration
+                  ref={configRef}
+                  active={activeTab === 'config'}
+                  onDirtyChange={setConfigDirty}
+                  onIdentityChange={setInstanceName}
+                />
+              ))}
               <div key={activeTab} className="panel-enter w-full">
                 {activeTab === 'live' && <LiveQueue />}
                 {activeTab === 'spotify' && <SpotifyConnect onStatusChange={setSpotifyConnected} />}
                 {activeTab === 'songs' && <SongLists />}
                 {activeTab === 'allowlist' && <GuestAllowlist />}
-                {activeTab === 'theme' && <QueueTheme />}
-                {activeTab === 'qr' && <QrCode />}
+                {activeTab === 'qr' && <QrCode onUrlChange={isDemoMode ? undefined : setQueueUrl} />}
                 {activeTab === 'prequeue' && <PrequeueManagement />}
                 {activeTab === 'devices' && <DeviceManagement />}
-                {activeTab === 'config' && <Configuration />}
                 {activeTab === 'host' && <HostSettings />}
                 {activeTab === 'stats' && <Stats />}
+                {activeTab === 'danger' && <DangerZone onSettingsReset={() => setSettingsVersion((v) => v + 1)} />}
               </div>
             </main>
           </div>
+
+          {leavePrompt && (
+            <div className="fixed inset-0 z-[70] flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="unsaved-config-title">
+              <div className="absolute inset-0 bg-black/60" onClick={() => !leaveBusy && setLeavePrompt(null)} aria-hidden />
+              <div className="relative w-full max-w-sm rounded-2xl border border-border bg-background p-5 shadow-xl">
+                <h2 id="unsaved-config-title" className="font-display text-lg font-semibold text-foreground">
+                  Unsaved changes
+                </h2>
+                <p className="mt-2 text-sm text-muted-foreground">
+                  You have unsaved configuration changes. Save before leaving, or discard them.
+                </p>
+                <div className="mt-5 flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:justify-end">
+                  <Button type="button" variant="outline" disabled={leaveBusy} onClick={() => setLeavePrompt(null)}>
+                    Cancel
+                  </Button>
+                  <Button type="button" variant="outline" disabled={leaveBusy} onClick={() => runLeaveAction('discard')}>
+                    Discard
+                  </Button>
+                  <Button type="button" disabled={leaveBusy} onClick={() => runLeaveAction('save')}>
+                    {leaveBusy ? 'Saving…' : 'Save and continue'}
+                  </Button>
+                </div>
+              </div>
+            </div>
+          )}
         </>
       )}
     </div>

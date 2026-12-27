@@ -19,6 +19,29 @@ if (import.meta.env.VITE_DEMO_MODE !== 'true') {
   }
 }
 
+export function getInstanceSlug() {
+  if (import.meta.env.VITE_DEMO_MODE === 'true') return 'demo'
+  return resolveQueueSlugFromPath()
+}
+
+export function getDashboardUrl() {
+  return '/account/dashboard'
+}
+
+export async function deleteOwnedInstance(slug, confirmSlug) {
+  const normalized = String(slug || '').toLowerCase().trim()
+  const confirm = String(confirmSlug || '').toLowerCase().trim()
+  const { data } = await axios.delete(`/api/platform/instances/${encodeURIComponent(normalized)}`, {
+    data: { confirmSlug: confirm }
+  })
+  return data
+}
+
+axios.interceptors.request.use((config) => {
+  if (config.url?.startsWith('/api/platform')) config.baseURL = ''
+  return config
+})
+
 /** Set from App.jsx so 401 clears login UI */
 export const authHandlers = {
   onUnauthorized: null
