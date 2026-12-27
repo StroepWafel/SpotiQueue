@@ -5,7 +5,6 @@ import NowPlaying from './components/NowPlaying'
 import QueueForm from './components/QueueForm'
 import Queue from './components/Queue'
 import { Github, Tv, ListMusic } from 'lucide-react'
-import DonationBanner from './components/DonationBanner'
 import HostAdminChip from './components/HostAdminChip'
 import GuestLocalAuth from './components/GuestLocalAuth'
 import { useQueueTheme } from './hooks/useQueueTheme'
@@ -208,8 +207,7 @@ function App() {
   }
 
   return (
-    <div className="min-h-screen bg-background min-h-[100dvh] text-[var(--queue-fg,inherit)] bg-[var(--queue-bg,inherit)]">
-      <DonationBanner />
+    <div className="min-h-screen bg-background min-h-[100dvh] text-[var(--queue-fg,inherit)] bg-[var(--queue-bg,inherit)] flex flex-col">
       <HostAdminChip />
       {isDemoMode && (
         <div className="bg-amber-500/90 text-amber-950 text-center text-xs sm:text-sm py-1.5 px-3">
@@ -232,13 +230,13 @@ function App() {
         </div>
         <ThemeToggle />
       </header>
-      <main className="container max-w-2xl mx-auto px-4 pb-8 pb-[max(2rem,env(safe-area-inset-bottom))]">
+      <main className="container max-w-2xl mx-auto px-4 pb-4 flex-1 w-full">
         <h1 className="text-xl sm:text-2xl font-bold mb-4 sm:mb-6">Queue a Song</h1>
         <NowPlaying track={nowPlaying} />
         <QueueForm fingerprintId={fingerprintId} />
         <Queue fingerprintId={fingerprintId} />
-        <GuestFooter publicConfig={publicConfig} />
       </main>
+      <GuestFooter publicConfig={publicConfig} className="container max-w-2xl mx-auto px-4 pb-[max(1rem,env(safe-area-inset-bottom))]" />
     </div>
   )
 }
