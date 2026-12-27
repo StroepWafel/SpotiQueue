@@ -6,7 +6,6 @@ const { clearTokenCache } = require('./spotify');
 const { resolveSpotifyAppCredentials } = require('./spotifyAppCredentials');
 const { getSpotifyAccountRedirectUri, getInstanceAdminUrl, getAccountOrigin } = require('./domains');
 const { hashBinderToken } = require('./guestOAuthState');
-const { isHardenedRuntime } = require('./runtime');
 const logger = require('./logger');
 
 const STATE_TTL_MINUTES = 15;
@@ -16,7 +15,7 @@ function setSpotifyOAuthBinderCookie(res, rawToken) {
   res.cookie(SPOTIFY_OAUTH_BINDER_COOKIE, rawToken, {
     httpOnly: true,
     sameSite: 'lax',
-    secure: isHardenedRuntime(),
+    secure: !!res.req?.secure,
     path: '/',
     maxAge: STATE_TTL_MINUTES * 60 * 1000
   });

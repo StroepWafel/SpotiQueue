@@ -1,3 +1,4 @@
+/** Demo build only. Real installs use the account session. */
 import { useState } from 'react'
 import axios from '@/lib/api'
 import { Button } from './ui/button'
@@ -34,9 +35,7 @@ function AdminLogin({ totpRequired, onSuccess }) {
         <CardContent className="px-4 pt-6 sm:px-6">
           <h1 className="mb-1 text-center text-xl font-semibold">SpotiQueue Admin</h1>
           <p className="mb-6 text-center text-sm text-muted-foreground">
-            {import.meta.env.VITE_DEMO_MODE === 'true'
-              ? 'Sign in with password demo'
-              : 'Sign in with your admin password'}
+            Sign in with password demo
           </p>
           <form onSubmit={handleSubmit} className="space-y-4">
             <div>

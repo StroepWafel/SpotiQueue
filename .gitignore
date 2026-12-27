@@ -21,6 +21,9 @@ client/package-lock.json
 data/
 server/data/
 
+# Vite temp config (unified dev)
+**/vite.config.js.timestamp-*.mjs
+
 # Build outputs
 build/
 dist/

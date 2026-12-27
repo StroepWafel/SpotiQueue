@@ -41,6 +41,13 @@ cd admin
 call npm install
 cd ..
 
+REM Install account dependencies
+echo.
+echo Installing account dependencies...
+cd auth
+call npm install
+cd ..
+
 echo.
 echo Setup complete!
 echo.

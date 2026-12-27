@@ -293,7 +293,7 @@ sudo systemctl status cloudflared
 
 1. **Admin Panel Access:**
    - Consider using Cloudflare Access (Zero Trust) to protect admin panel
-   - Or use a strong admin password
+   - Or use a strong account password with 2FA
    - Or restrict admin subdomain to specific IPs via Cloudflare firewall rules
 
 2. **Firewall:**

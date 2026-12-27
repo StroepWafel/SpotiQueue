@@ -71,7 +71,7 @@ SpotifyQueueApp/
 - Device blocking/unblocking
 - Banned tracks management
 - Runtime configuration management
-- Session-based admin login (optional TOTP when `ADMIN_TOTP_SECRET` or `admin_totp_secret` is set)
+- Instance admin uses the account session
 
 ### Public UI (React + Vite + Tailwind)
 - Modern, mobile-friendly design with dark mode
@@ -111,9 +111,8 @@ SpotifyQueueApp/
 - `GET /api/google/login`, `/api/google/callback`, `/api/google/status`
 
 ### Admin API (Port 3001, requires session after login)
-- `POST /api/admin/login` - Password (+ TOTP if enabled); sets session cookie
 - `POST /api/admin/logout` - Destroy session
-- `GET /api/admin/session` - `{ authenticated, totpRequired }` (no auth required)
+- `GET /api/admin/session` - `{ authenticated, authMethod, signedIn }` (no auth required)
 - `GET /api/admin/devices` - List all devices
 - `POST /api/admin/devices/:id/reset-cooldown` - Reset device cooldown
 - `POST /api/admin/devices/:id/block` - Block device

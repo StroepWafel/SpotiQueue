@@ -273,8 +273,8 @@ sudo systemctl restart nginx
 
 ## Step 9: Connect Spotify Account
 
-1. Access admin panel: `http://your-server-ip:3001` or `https://your-domain.com/admin`
-2. Enter admin password (default: `admin`)
+1. Access admin panel: `https://your-domain.com/{slug}/admin`
+2. Sign in with your admin account
 3. Go to Spotify tab
 4. Click "Connect Spotify Account"
 5. Authorize on Spotify

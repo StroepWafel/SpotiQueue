@@ -41,18 +41,21 @@ async function attachViteDevMiddleware(app, httpServer) {
     createServer({
       configFile: path.join(authRoot, 'vite.config.js'),
       root: authRoot,
+      cacheDir: path.join(authRoot, 'node_modules/.vite-unified'),
       server: sharedServer,
       appType: 'spa'
     }),
     createServer({
       configFile: path.join(clientRoot, 'vite.config.js'),
       root: clientRoot,
+      cacheDir: path.join(clientRoot, 'node_modules/.vite-unified'),
       server: sharedServer,
       appType: 'spa'
     }),
     createServer({
       configFile: path.join(adminRoot, 'vite.config.js'),
       root: adminRoot,
+      cacheDir: path.join(adminRoot, 'node_modules/.vite-unified'),
       server: sharedServer,
       appType: 'spa'
     })
@@ -77,7 +80,10 @@ async function attachViteDevMiddleware(app, httpServer) {
     vite.middlewares(req, res, next);
   }
 
-  app.get('/account', (req, res) => res.redirect(301, '/account/'));
+  app.get('/account', (req, res, next) => {
+    if (req.path !== '/account') return next();
+    res.redirect(301, '/account/');
+  });
 
   app.use((req, res, next) => {
     if (req.method !== 'GET' && req.method !== 'HEAD') return next();

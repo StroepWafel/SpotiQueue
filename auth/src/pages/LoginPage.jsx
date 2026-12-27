@@ -1,244 +1,139 @@
-import { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { startAuthentication } from '@simplewebauthn/browser';
+import { useState } from 'react'
+import { Link, useSearchParams } from 'react-router-dom'
+import { Github } from 'lucide-react'
+import api, { apiError } from '@/lib/api'
+import AuthLayout from '@/components/AuthLayout'
+import Field, { useFieldErrors } from '@/components/Field'
+import GoogleIcon from '@/components/GoogleIcon'
+import Notice from '@/components/Notice'
+import usePageTitle from '@/lib/usePageTitle'
+import useCompleteLogin from '@/lib/useCompleteLogin'
+import { useSession } from '@/lib/session'
+import { emailError } from '@/lib/password'
 
-const api = (path, options) =>
-  fetch(`/api/platform${path}`, {
-    credentials: 'include',
-    headers: { 'Content-Type': 'application/json' },
-    ...options
-  });
+const ERROR_COPY = {
+  google_auth_failed: 'Google sign-in failed. Try again.',
+  github_auth_failed: 'GitHub sign-in failed. Try again.',
+  no_account: 'That sign-in does not match the admin account on this install.'
+}
 
 export default function LoginPage() {
-  const navigate = useNavigate();
-  const [mode, setMode] = useState('login');
-  const [bootstrapAvailable, setBootstrapAvailable] = useState(false);
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const [totpCode, setTotpCode] = useState('');
-  const [pending2fa, setPending2fa] = useState(null);
-  const [forgotDelivery, setForgotDelivery] = useState(null);
-  const [resetCode, setResetCode] = useState('');
-  const [newPassword, setNewPassword] = useState('');
-  const [error, setError] = useState('');
-  const [pendingWebAuthn, setPendingWebAuthn] = useState(false);
+  usePageTitle('Sign in')
+  const [params] = useSearchParams()
+  const { config } = useSession()
+  const completeLogin = useCompleteLogin()
+  const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
+  const [remember, setRemember] = useState(true)
+  const [error, setError] = useState(() => (params.get('error') ? ERROR_COPY[params.get('error')] || 'Authentication failed. Try again.' : ''))
+  const [loading, setLoading] = useState(false)
+  const [oauthBusy, setOauthBusy] = useState(null)
+  const fields = useFieldErrors()
+  const oauth = config.oauth || {}
 
-  useEffect(() => {
-    api('/session')
-      .then((r) => r.json())
-      .then((data) => {
-        if (data.authenticated) navigate('/dashboard');
-        setBootstrapAvailable(!!data.bootstrapAllowed);
-      })
-      .catch(() => {});
-  }, [navigate]);
-
-  async function submitLogin(e) {
-    e.preventDefault();
-    setError('');
-    const res = await api('/login/email', { method: 'POST', body: JSON.stringify({ email, password }) });
-    const data = await res.json();
-    if (!res.ok) {
-      setError(data.error || 'Login failed');
-      return;
-    }
-    if (data.requiresTotp) {
-      setPending2fa('totp');
-      return;
-    }
-    if (data.requiresWebAuthn) {
-      setPendingWebAuthn(true);
-      return;
-    }
-    navigate('/dashboard');
-  }
-
-  async function submitTotp(e) {
-    e.preventDefault();
-    setError('');
-    const res = await api('/login/totp', { method: 'POST', body: JSON.stringify({ code: totpCode }) });
-    const data = await res.json();
-    if (!res.ok) {
-      setError(data.error || 'Invalid code');
-      return;
-    }
-    if (data.requiresWebAuthn) {
-      setPendingWebAuthn(true);
-      return;
-    }
-    navigate('/dashboard');
-  }
-
-  async function submitRegister(e) {
-    e.preventDefault();
-    setError('');
-    const path = bootstrapAvailable ? '/bootstrap' : '/register';
-    const res = await api(path, { method: 'POST', body: JSON.stringify({ email, password }) });
-    const data = await res.json();
-    if (!res.ok) {
-      setError(data.error || 'Could not create account');
-      return;
-    }
-    if (data.requiresTotp || data.requiresWebAuthn) {
-      setPending2fa('totp');
-      return;
-    }
-    navigate('/dashboard');
-  }
-
-  async function submitWebAuthn() {
-    setError('');
+  const submit = async (e) => {
+    e.preventDefault()
+    setError('')
+    if (fields.fail({ email: emailError(email), password: password ? '' : 'Enter your password.' })) return
+    setLoading(true)
     try {
-      const optRes = await api('/login/webauthn/options', { method: 'POST', body: '{}' });
-      const options = await optRes.json();
-      if (!optRes.ok) throw new Error(options.error || 'Could not start security key flow');
-      const credential = await startAuthentication(options);
-      const verRes = await api('/login/webauthn/verify', {
-        method: 'POST',
-        body: JSON.stringify(credential)
-      });
-      const data = await verRes.json();
-      if (!verRes.ok) throw new Error(data.error || 'Security key verification failed');
-      setPendingWebAuthn(false);
-      navigate('/dashboard');
-    } catch (e) {
-      setError(e.message || 'Security key sign-in failed');
+      const { data } = await api.post('/api/platform/login/email', { email: email.trim(), password, remember })
+      await completeLogin(data)
+    } catch (err) {
+      const message = apiError(err, err.message || 'Sign-in failed.')
+      if (err.response?.status === 401) fields.fail({ password: message })
+      else setError(message)
+      setLoading(false)
     }
   }
 
-  async function submitForgot(e) {
-    e.preventDefault();
-    setError('');
-    setForgotDelivery(null);
-    const res = await api('/password/forgot', { method: 'POST', body: JSON.stringify({ email }) });
-    const data = await res.json();
-    if (!res.ok) {
-      setError(data.error || 'Request failed');
-      return;
+  const startOAuth = async (provider) => {
+    if (oauthBusy) return
+    setError('')
+    setOauthBusy(provider)
+    try {
+      const { data } = await api.get(`/api/platform/${provider}/login`, { params: { remember: remember ? '1' : '0' } })
+      if (!data?.authUrl) throw new Error('Could not start sign-in.')
+      window.location.href = data.authUrl
+    } catch (err) {
+      setError(apiError(err, 'Could not start sign-in.'))
+      setOauthBusy(null)
     }
-    setForgotDelivery(data.delivery === 'log' ? 'log' : 'email');
-    setMode('reset');
-  }
-
-  async function submitReset(e) {
-    e.preventDefault();
-    setError('');
-    const body = { email, password: newPassword };
-    if (forgotDelivery === 'log') body.logCode = resetCode;
-    else body.token = resetCode;
-    const res = await api('/password/reset', { method: 'POST', body: JSON.stringify(body) });
-    const data = await res.json();
-    if (!res.ok) {
-      setError(data.error || 'Reset failed');
-      return;
-    }
-    setMode('login');
-    setForgotDelivery(null);
-    setResetCode('');
-    setNewPassword('');
   }
 
   return (
-    <div className="card">
-      <h1>{mode === 'register' ? 'Create account' : mode === 'forgot' ? 'Forgot password' : mode === 'reset' ? 'Reset password' : 'Sign in'}</h1>
-      {error && <p role="alert">{error}</p>}
+    <AuthLayout title="Sign in">
+      <Notice variant="ink" className="mb-4">{error}</Notice>
 
-      {pendingWebAuthn && (
-        <div>
-          <p>Use your security key or passkey to finish signing in.</p>
-          <button type="button" onClick={submitWebAuthn}>Continue with security key</button>
-        </div>
-      )}
-
-      {pending2fa === 'totp' && !pendingWebAuthn && (
-        <form onSubmit={submitTotp}>
-          <p>Enter the code from your authenticator app.</p>
-          <label>
-            Authentication code
-            <input value={totpCode} onChange={(e) => setTotpCode(e.target.value)} inputMode="numeric" required />
-          </label>
-          <button type="submit">Continue</button>
-        </form>
-      )}
-
-      {!pending2fa && !pendingWebAuthn && mode === 'login' && (
-        <form onSubmit={submitLogin}>
-          <label>
-            Email
-            <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
-          </label>
-          <label>
-            Password
-            <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} required />
-          </label>
-          <button type="submit">Sign in</button>
-        </form>
-      )}
-
-      {!pending2fa && mode === 'register' && (
-        <form onSubmit={submitRegister}>
-          <label>
-            Email
-            <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
-          </label>
-          <label>
-            Password
-            <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} required />
-          </label>
-          <button type="submit">Create account</button>
-        </form>
-      )}
-
-      {!pending2fa && mode === 'forgot' && (
-        <form onSubmit={submitForgot}>
-          <label>
-            Email
-            <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
-          </label>
-          <button type="submit">Send reset instructions</button>
-        </form>
-      )}
-
-      {!pending2fa && mode === 'reset' && (
-        <form onSubmit={submitReset}>
-          {forgotDelivery === 'log' && (
-            <p>
-              SMTP is not configured. The server printed a one-time six-digit code to its logs (valid for 2 minutes).
-              Enter that code below.
-            </p>
-          )}
-          <label>
-            {forgotDelivery === 'log' ? 'Log code' : 'Reset token'}
-            <input value={resetCode} onChange={(e) => setResetCode(e.target.value)} required />
-          </label>
-          <label>
-            New password
-            <input type="password" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} required />
-          </label>
-          <button type="submit">Update password</button>
-        </form>
-      )}
-
-      {!pending2fa && (
-        <p style={{ marginTop: '1rem' }}>
-          {mode === 'login' && (
-            <>
-              <button type="button" className="linkish" onClick={() => setMode('forgot')}>
-                Forgot password
+      {oauth.google || oauth.github ? (
+        <>
+          <div className="mb-4 space-y-3">
+            {oauth.google ? (
+              <button
+                type="button"
+                onClick={() => startOAuth('google')}
+                disabled={!!oauthBusy}
+                className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-white py-3 font-medium text-ink hover:bg-neutral-100 disabled:opacity-60"
+              >
+                <GoogleIcon />
+                {oauthBusy === 'google' ? 'Starting Google…' : 'Continue with Google'}
               </button>
-              {' · '}
-              <button type="button" className="linkish" onClick={() => setMode(bootstrapAvailable ? 'register' : 'register')}>
-                {bootstrapAvailable ? 'Create first account' : 'Create account'}
+            ) : null}
+            {oauth.github ? (
+              <button
+                type="button"
+                onClick={() => startOAuth('github')}
+                disabled={!!oauthBusy}
+                className="inline-flex w-full items-center justify-center gap-2 rounded-lg border border-fg/15 bg-fg/5 py-3 font-medium text-fg hover:bg-fg/10 disabled:opacity-60"
+              >
+                <Github className="h-5 w-5" aria-hidden />
+                {oauthBusy === 'github' ? 'Starting GitHub…' : 'Continue with GitHub'}
               </button>
-            </>
-          )}
-          {mode !== 'login' && (
-            <button type="button" className="linkish" onClick={() => setMode('login')}>
-              Back to sign in
-            </button>
-          )}
-        </p>
-      )}
-    </div>
-  );
+            ) : null}
+          </div>
+          <div className="my-6 flex items-center gap-3 text-sm text-fg/50" role="separator">
+            <div className="h-px flex-1 bg-fg/10" />
+            <span className="shrink-0 leading-none">or email</span>
+            <div className="h-px flex-1 bg-fg/10" />
+          </div>
+        </>
+      ) : null}
+
+      <form onSubmit={submit} className="space-y-4" noValidate>
+        <Field
+          variant="ink"
+          label="Email"
+          type="email"
+          autoComplete="username"
+          value={email}
+          onChange={(e) => { setEmail(e.target.value); fields.clear('email') }}
+          error={fields.errors.email}
+          attempt={fields.attempt}
+        />
+        <Field
+          variant="ink"
+          label="Password"
+          type="password"
+          autoComplete="current-password"
+          value={password}
+          onChange={(e) => { setPassword(e.target.value); fields.clear('password') }}
+          error={fields.errors.password}
+          attempt={fields.attempt}
+          labelAside={<Link to="/forgot-password" className="auth-link text-sm">Forgot password?</Link>}
+        />
+        <label className="flex min-h-[44px] cursor-pointer items-center gap-2 text-sm text-fg/65 sm:min-h-0">
+          <input
+            type="checkbox"
+            checked={remember}
+            onChange={(e) => setRemember(e.target.checked)}
+            className="h-4 w-4 rounded accent-brand"
+          />
+          Remember this device for {config.rememberDays || 30} days
+        </label>
+        <button type="submit" disabled={loading} className="btn-auth">
+          {loading ? 'Signing in…' : 'Sign in'}
+        </button>
+      </form>
+    </AuthLayout>
+  )
 }

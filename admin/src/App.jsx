@@ -17,7 +17,7 @@ import QueueTheme from './components/QueueTheme'
 import GuestAllowlist from './components/GuestAllowlist'
 import ProductTour from './components/ProductTour'
 import DonationNudge from './components/DonationNudge'
-import { Button } from './components/ui/button'
+import { Button, buttonVariants } from './components/ui/button'
 import { cn } from '@/lib/utils'
 
 /** Sync --vh to real visible height (fixes iOS / Android browser chrome vs 100vh) */
@@ -31,7 +31,12 @@ function App() {
   const [authReady, setAuthReady] = useState(false)
   const [authenticated, setAuthenticated] = useState(false)
   const [totpRequired, setTotpRequired] = useState(false)
-  const [activeTab, setActiveTab] = useState('live')
+  const [authError, setAuthError] = useState('')
+  const [loggingOut, setLoggingOut] = useState(false)
+  const [activeTab, setActiveTab] = useState(() => {
+    const requested = new URLSearchParams(window.location.search).get('p')
+    return requested === 'spotify' ? 'spotify' : 'live'
+  })
   const [sidebarOpen, setSidebarOpen] = useState(false)
 
   useEffect(() => {
@@ -46,18 +51,31 @@ function App() {
     }
   }, [])
 
+  const goToAccountSignIn = useCallback(() => {
+    const returnTo = `${window.location.pathname}${window.location.search}`
+    window.location.replace(`/account/login?admin=${encodeURIComponent(returnTo)}`)
+  }, [])
+
   const refreshSession = useCallback(async () => {
+    setAuthError('')
     try {
       const { data } = await axios.get('/api/admin/session')
+      if (!isDemoMode && !data.authenticated) {
+        if (!data.signedIn) {
+          goToAccountSignIn()
+          return
+        }
+        setAuthError('Your account cannot manage this queue.')
+      }
       setAuthenticated(!!data.authenticated)
       setTotpRequired(!!data.totpRequired)
-    } catch {
+    } catch (err) {
       setAuthenticated(false)
       setTotpRequired(false)
-    } finally {
-      setAuthReady(true)
+      if (!isDemoMode) setAuthError(err.response?.data?.error || 'Could not reach the SpotiQueue server.')
     }
-  }, [])
+    setAuthReady(true)
+  }, [goToAccountSignIn, isDemoMode])
 
   useEffect(() => {
     refreshSession()
@@ -65,12 +83,13 @@ function App() {
 
   useEffect(() => {
     authHandlers.onUnauthorized = () => {
-      setAuthenticated(false)
+      if (isDemoMode) setAuthenticated(false)
+      else goToAccountSignIn()
     }
     return () => {
       authHandlers.onUnauthorized = null
     }
-  }, [])
+  }, [goToAccountSignIn, isDemoMode])
 
   useEffect(() => {
     if (!sidebarOpen) return
@@ -87,11 +106,17 @@ function App() {
   }
 
   const handleLogout = async () => {
+    setLoggingOut(true)
     try {
       await axios.post('/api/admin/logout')
     } catch {
       /* ignore */
     }
+    if (!isDemoMode) {
+      window.location.replace('/account/login')
+      return
+    }
+    setLoggingOut(false)
     setAuthenticated(false)
   }
 
@@ -127,6 +152,14 @@ function App() {
     >
       {!authReady ? (
         <div className="flex flex-1 items-center justify-center text-muted-foreground">Loading…</div>
+      ) : !authenticated && !isDemoMode ? (
+        <div className="flex flex-1 flex-col items-center justify-center gap-4 p-6 text-center">
+          <p role="alert" className="text-sm text-muted-foreground">{authError || 'Could not open this queue.'}</p>
+          <div className="flex flex-wrap justify-center gap-2">
+            <Button type="button" variant="outline" onClick={() => { setAuthReady(false); refreshSession() }}>Try again</Button>
+            <a href="/account/dashboard" className={buttonVariants()}>Go to dashboard</a>
+          </div>
+        </div>
       ) : !authenticated ? (
         <div className="flex min-h-0 flex-1 flex-col overflow-y-auto overflow-x-hidden overscroll-y-contain scroll-pb-8 [-webkit-overflow-scrolling:touch]">
           {isDemoMode && (
@@ -165,15 +198,22 @@ function App() {
               </div>
             </div>
             <div className="flex shrink-0 items-center gap-2">
+              {!isDemoMode && (
+                <a href="/account/dashboard" className="inline-flex h-10 items-center rounded-md px-2 text-sm text-muted-foreground hover:text-foreground sm:h-8">
+                  Dashboard
+                </a>
+              )}
               <Button
                 type="button"
                 variant="outline"
                 size="sm"
+                aria-label="Log out"
+                disabled={loggingOut}
                 onClick={handleLogout}
                 className="h-10 min-h-[40px] gap-1.5 px-3 sm:h-8 sm:min-h-0"
               >
                 <LogOut className="h-4 w-4" />
-                <span className="hidden sm:inline">Log out</span>
+                <span className="hidden sm:inline">{loggingOut ? 'Signing out…' : 'Log out'}</span>
               </Button>
               <ThemeToggle />
             </div>

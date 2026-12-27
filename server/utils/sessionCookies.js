@@ -1,5 +1,3 @@
-const { isHardenedRuntime } = require('./runtime');
-
 const SESSION_COOKIE_NAME = 'spotiqueue.sid';
 const ADMIN_SESSION_COOKIE_NAME = 'spotiqueue.admin.sid';
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -43,23 +41,48 @@ function getRememberDays() {
   return Number.isFinite(n) && n > 0 ? n : DEFAULT_REMEMBER_DAYS;
 }
 
-/** Single-origin OSS: host-only cookies only (no Domain attribute). */
+/**
+ * Single-origin OSS: host-only cookies only (no Domain attribute).
+ * Secure follows the connection. A fixed `secure: true` makes express-session
+ * drop Set-Cookie on plain HTTP, which self-hosted installs commonly use.
+ */
 function getSessionCookieOptions() {
-  const hardened = isHardenedRuntime();
   return {
     httpOnly: true,
     sameSite: 'lax',
-    secure: hardened,
+    secure: 'auto',
     path: '/'
   };
 }
 
+function clearCookieOptions(res) {
+  return { ...getSessionCookieOptions(), secure: !!res.req?.secure };
+}
+
 function clearSessionCookie(res) {
-  res.clearCookie(SESSION_COOKIE_NAME, getSessionCookieOptions());
+  res.clearCookie(SESSION_COOKIE_NAME, clearCookieOptions(res));
 }
 
 function clearAdminSessionCookie(res) {
-  res.clearCookie(ADMIN_SESSION_COOKIE_NAME, getSessionCookieOptions());
+  res.clearCookie(ADMIN_SESSION_COOKIE_NAME, clearCookieOptions(res));
+}
+
+/**
+ * Behind a TLS proxy that omits X-Forwarded-Proto, trust an explicit https
+ * PUBLIC_ORIGIN for requests addressed to that same host.
+ */
+function markConfiguredHttpsOrigin(req) {
+  if (req.secure || req.headers['x-forwarded-proto']) return;
+  const raw = String(process.env.PUBLIC_ORIGIN || '').trim();
+  if (!/^https:\/\//i.test(raw)) return;
+  try {
+    const origin = new URL(raw);
+    if (String(req.headers.host || '').toLowerCase() === origin.host.toLowerCase()) {
+      req.headers['x-forwarded-proto'] = 'https';
+    }
+  } catch {
+    /* ignore malformed origin */
+  }
 }
 
 function applySessionLifetime(req, { remember } = {}) {
@@ -205,6 +228,7 @@ module.exports = {
   SESSION_COOKIE_NAME,
   ADMIN_SESSION_COOKIE_NAME,
   getSessionCookieOptions,
+  markConfiguredHttpsOrigin,
   clearSessionCookie,
   clearAdminSessionCookie,
   regenerateSession,

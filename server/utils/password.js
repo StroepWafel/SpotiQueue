@@ -9,15 +9,6 @@ function validatePasswordStrength(password) {
   if (typeof password !== 'string' || password.length < MIN_PASSWORD_LENGTH) {
     return { ok: false, error: `Password must be at least ${MIN_PASSWORD_LENGTH} characters` };
   }
-  if (!/[a-z]/.test(password)) {
-    return { ok: false, error: 'Password must include a lowercase letter' };
-  }
-  if (!/[A-Z]/.test(password)) {
-    return { ok: false, error: 'Password must include an uppercase letter' };
-  }
-  if (!/[0-9]/.test(password)) {
-    return { ok: false, error: 'Password must include a number' };
-  }
   return { ok: true };
 }
 
@@ -26,7 +17,7 @@ async function hashPassword(password) {
 }
 
 async function verifyPassword(password, hash) {
-  if (!hash) return false;
+  if (!hash || typeof password !== 'string') return false;
   return bcrypt.compare(password, hash);
 }
 

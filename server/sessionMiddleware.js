@@ -2,7 +2,7 @@ const session = require('express-session');
 const pgSession = require('connect-pg-simple')(session);
 const { getPool } = require('./db/pool');
 const { isHardenedRuntime, allowInsecureDev } = require('./utils/runtime');
-const { getSessionCookieOptions, SESSION_COOKIE_NAME } = require('./utils/sessionCookies');
+const { getSessionCookieOptions, markConfiguredHttpsOrigin, SESSION_COOKIE_NAME } = require('./utils/sessionCookies');
 
 let ephemeralDevSessionSecret = null;
 
@@ -21,10 +21,10 @@ function resolveSessionSecret() {
   return ephemeralDevSessionSecret;
 }
 
-function createSessionMiddleware(cookieName = SESSION_COOKIE_NAME) {
+function createSessionMiddleware(cookieName = SESSION_COOKIE_NAME, { store } = {}) {
   const cookieOpts = getSessionCookieOptions();
-  return session({
-    store: new pgSession({
+  const handler = session({
+    store: store || new pgSession({
       pool: getPool(),
       tableName: 'sessions',
       createTableIfMissing: true
@@ -41,6 +41,10 @@ function createSessionMiddleware(cookieName = SESSION_COOKIE_NAME) {
       path: cookieOpts.path
     }
   });
+  return (req, res, next) => {
+    markConfiguredHttpsOrigin(req);
+    handler(req, res, next);
+  };
 }
 
 module.exports = { createSessionMiddleware, resolveSessionSecret };

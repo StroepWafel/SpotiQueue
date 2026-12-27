@@ -58,8 +58,8 @@ Use a short subject line as usual; keep the body disclaimer on each substantive 
 | Instance admin | Spotify connect | BYOK in **account settings**, not only `.env` |
 | Instance admin | Identity / display name | Part of **multi-instance** model |
 | Instance admin | Danger zone / delete queue | Required with multi-instance |
-| Instance admin | Legacy admin password + TOTP | Keep for instance admin |
-| Host account | Email login, Google/GitHub OAuth | Full dash auth without signup gate |
+| Instance admin | Account session sign-in | Replaces the legacy admin password and TOTP. Signed-out visitors go to `/account/login` |
+| Host account | Email login, Google/GitHub OAuth | One admin account per install, created on first visit |
 | Host account | TOTP, WebAuthn, password reset/change | Hardening for exposed hosts |
 | Host account | Dashboard + create queue wizard | Multi-queue |
 | Host account | Session management | With dash |
@@ -113,7 +113,7 @@ Use a short subject line as usual; keep the body disclaimer on each substantive 
 - [x] Port SaaS admin tabs: live queue, song lists, allow/block, theme tab, configuration, stats, device management, prequeue, QR, tours.
 - [x] Guest queue + bigscreen with queue themes.
 - [x] Guest auth: fingerprint, optional OAuth, oauth link consent; design **local guest login** option.
-- [x] Legacy instance admin password + TOTP retained alongside platform session where needed.
+- [x] Instance admin uses the account session. The legacy admin password was removed in Phase 5.
 - [x] **Checkpoint:** `npm run test:unit`; smoke guest add/vote and admin skip.
 
 ### Phase 3: OSS-specific product
@@ -130,6 +130,17 @@ Use a short subject line as usual; keep the body disclaimer on each substantive 
 - [x] Remove or gate legal routes on guest footer.
 - [x] Drop Public API routes and marketing gallery from default build.
 - [x] README/QUICKSTART for self-host path layout.
+
+### Phase 5: Account experience
+
+- [x] Single admin account. `server/utils/userAdmin.js` `createFirstAdmin` and `POST /api/platform/bootstrap` reject creation once any user exists. Existing multi-user installs keep every account.
+- [x] Password rule is a minimum of 8 characters in `server/utils/password.js` and `auth/src/lib/password.js`, with a confirm field on create, change and reset.
+- [x] Session cookie `secure` follows the connection (`server/utils/sessionCookies.js`) so HTTP installs stay signed in.
+- [x] `auth/` rebuilt on the SaaS auth app design: sign-in shell, dashboard, create queue, settings sidebar (`?p=`) and Updates. SaaS-only features are left out.
+- [x] Host settings (`/account/settings?p=host`) edit log level, remembered device lifetime and the Spotify redirect override, and show the startup environment.
+- [x] Dashboard default queue for the site root via `/api/platform/instances/preferences/default-queue`.
+- [x] `/{slug}/admin` uses the account session (`server/middleware/adminSession.js`) and sends signed-out visitors to `/account/login`.
+- [x] **Checkpoint:** `npm run test:unit`, `npm run build`, and a browser pass from fresh install through instance admin.
 
 ## Verification (ongoing)
 

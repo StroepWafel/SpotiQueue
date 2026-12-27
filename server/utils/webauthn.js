@@ -10,7 +10,7 @@ const { isHardenedRuntime } = require('./runtime');
 
 function getWebAuthnConfig() {
   const hardened = isHardenedRuntime();
-  if (hardened) {
+  if (hardened || process.env.PUBLIC_ORIGIN) {
     const origin = getPublicOrigin();
     let rpID;
     try {

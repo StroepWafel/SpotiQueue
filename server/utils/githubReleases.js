@@ -30,6 +30,9 @@ function mapRelease(row) {
   };
 }
 
+const RELEASE_CACHE_MS = 10 * 60 * 1000;
+let releaseCache = { key: '', at: 0, releases: [] };
+
 async function fetchGithubReleases(limit = 10) {
   const mock = parseMockReleases();
   if (mock) {
@@ -37,6 +40,10 @@ async function fetchGithubReleases(limit = 10) {
   }
 
   const repo = resolveRepo();
+  const cacheKey = `${repo}:${limit}`;
+  if (releaseCache.key === cacheKey && Date.now() - releaseCache.at < RELEASE_CACHE_MS) {
+    return releaseCache.releases;
+  }
   const url = `https://api.github.com/repos/${repo}/releases`;
   const headers = {
     Accept: 'application/vnd.github+json',
@@ -50,7 +57,9 @@ async function fetchGithubReleases(limit = 10) {
     headers,
     timeout: 15000
   });
-  return (res.data || []).map(mapRelease).filter((r) => r.tag && !r.prerelease);
+  const releases = (res.data || []).map(mapRelease).filter((r) => r.tag && !r.prerelease);
+  releaseCache = { key: cacheKey, at: Date.now(), releases };
+  return releases;
 }
 
 function releasesNewerThan(releases, acknowledgedTag) {

@@ -28,7 +28,14 @@ async function loadAcknowledgedTag(userId) {
 
 router.get('/status', requirePlatformSession, async (req, res) => {
   try {
-    const releases = await fetchGithubReleases(15);
+    let releases = [];
+    let checkError = null;
+    try {
+      releases = await fetchGithubReleases(15);
+    } catch (err) {
+      logger.warn('oss_release_check_failed', { message: err.message });
+      checkError = 'Could not reach GitHub to check for releases.';
+    }
     const acknowledgedTag = await loadAcknowledgedTag(req.session.userId);
     const sinceAck = releasesNewerThan(releases, acknowledgedTag);
     const latest = pickLatestRelease(releases);
@@ -43,36 +50,48 @@ router.get('/status', requirePlatformSession, async (req, res) => {
       latestRelease: latest,
       hasUnacknowledged: sinceAck.length > 0,
       releasesSinceAcknowledged: sinceAck,
-      updateAvailable: newerThanRunning,
+      updateAvailable: !!newerThanRunning,
+      checkError,
       updateScriptConfigured: !!resolveUpdateScript(),
       settings: updateSettings,
       manualUpdateDoc: '/oss-migration/UPDATING.md'
     });
   } catch (err) {
     logger.error('oss_release_status_error', { ...logger.errorFields(err) });
-    res.status(500).json({ error: err.message || 'Release check failed' });
+    res.status(500).json({ error: 'Release check failed' });
   }
 });
 
 router.post('/acknowledge', requireWritablePlatformSession, async (req, res) => {
   try {
     const tag = req.body?.tag;
-    if (!tag || !String(tag).trim()) {
+    if (typeof tag !== 'string' || !tag.trim() || tag.length > 64) {
       return res.status(400).json({ error: 'tag required' });
     }
     await setUserSetting(req.session.userId, ACK_KEY, String(tag).trim());
     res.json({ success: true, acknowledgedTag: String(tag).trim() });
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    logger.error('oss_release_ack_error', { ...logger.requestFields(req), ...logger.errorFields(err) });
+    res.status(500).json({ error: 'Could not mark this release as read' });
   }
 });
 
 router.patch('/settings', requireWritablePlatformSession, async (req, res) => {
   try {
-    const changed = await applyOssUpdateSettings(req.body || {});
+    const body = req.body || {};
+    for (const key of ['uiUpdateEnabled', 'autoUpdateEnabled', 'trackMainEnabled']) {
+      if (body[key] != null && typeof body[key] !== 'boolean') {
+        return res.status(400).json({ error: `${key} must be a boolean` });
+      }
+    }
+    if (body.webhookSecret != null && (typeof body.webhookSecret !== 'string' || body.webhookSecret.length > 512)) {
+      return res.status(400).json({ error: 'Invalid webhook secret' });
+    }
+    const changed = await applyOssUpdateSettings(body);
     res.json({ success: true, changed, settings: await getOssUpdateSettings() });
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    logger.error('oss_update_settings_error', { ...logger.requestFields(req), ...logger.errorFields(err) });
+    res.status(500).json({ error: 'Could not save update settings' });
   }
 });
 
@@ -85,8 +104,9 @@ router.post('/trigger-update', requireWritablePlatformSession, async (req, res) 
     const result = await runUpdateScript('ui');
     res.json({ success: true, ...result });
   } catch (err) {
-    const status = err.status || 500;
-    res.status(status).json({ error: err.message });
+    if (err.status) return res.status(err.status).json({ error: err.message });
+    logger.error('oss_update_trigger_error', { ...logger.requestFields(req), ...logger.errorFields(err) });
+    res.status(500).json({ error: 'Could not start the update script' });
   }
 });
 
@@ -102,11 +122,11 @@ async function handleGithubWebhook(req, res) {
       '';
     const rawBody = req.body instanceof Buffer ? req.body : Buffer.from('');
     const sig = req.get('x-hub-signature-256');
-    if (secret && !verifyWebhookSignature(rawBody, sig, secret)) {
+    if (!secret || !verifyWebhookSignature(rawBody, sig, secret)) {
       return res.status(401).json({ error: 'Invalid signature' });
     }
     const payload = JSON.parse(rawBody.toString('utf8') || '{}');
-    const ref = payload.ref || '';
+    const ref = payload?.ref || '';
     if (ref !== 'refs/heads/main' && ref !== 'refs/heads/saas-to-oss-migration') {
       return res.json({ ignored: true, ref });
     }
@@ -116,8 +136,9 @@ async function handleGithubWebhook(req, res) {
     const result = await runUpdateScript('webhook');
     res.json({ success: true, ...result });
   } catch (err) {
+    if (err instanceof SyntaxError) return res.status(400).json({ error: 'Invalid webhook payload' });
     logger.error('oss_webhook_error', { ...logger.errorFields(err) });
-    res.status(500).json({ error: err.message });
+    res.status(err.status || 500).json({ error: 'Webhook handling failed' });
   }
 }
 

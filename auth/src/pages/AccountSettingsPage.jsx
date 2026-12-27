@@ -1,248 +1,161 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState } from 'react'
+import { Link, useSearchParams } from 'react-router-dom'
+import { LayoutDashboard, LogOut, Menu, RefreshCw, X } from 'lucide-react'
+import usePageTitle from '@/lib/usePageTitle'
+import { useSession } from '@/lib/session'
+import BrandMark from '@/components/BrandMark'
+import Notice from '@/components/Notice'
+import { DisplayToggles } from '@/components/theme-toggle'
+import { useLogout } from '@/components/ProductHeader'
+import SpotifyPanel from './account/SpotifyPanel'
+import SecurityPanel from './account/SecurityPanel'
+import SessionsPanel from './account/SessionsPanel'
+import AccessibilityPanel from './account/AccessibilityPanel'
+import OAuthPanel from './account/OAuthPanel'
+import EmailPanel from './account/EmailPanel'
+import HostPanel from './account/HostPanel'
 
-const api = (path, options) =>
-  fetch(`/api/platform/account${path}`, {
-    credentials: 'include',
-    headers: { 'Content-Type': 'application/json' },
-    ...options
-  });
+const TABS = [
+  { id: 'spotify', label: 'Spotify', Panel: SpotifyPanel },
+  { id: 'security', label: 'Security', Panel: SecurityPanel },
+  { id: 'sessions', label: 'Sessions', Panel: SessionsPanel },
+  { id: 'oauth', label: 'OAuth apps', Panel: OAuthPanel },
+  { id: 'email', label: 'Email', Panel: EmailPanel },
+  { id: 'host', label: 'Host', Panel: HostPanel },
+  { id: 'accessibility', label: 'Accessibility', Panel: AccessibilityPanel }
+]
 
 export default function AccountSettingsPage() {
-  const [settings, setSettings] = useState({});
-  const [spotify, setSpotify] = useState(null);
-  const [clientId, setClientId] = useState('');
-  const [clientSecret, setClientSecret] = useState('');
-  const [envJson, setEnvJson] = useState('{}');
-  const [passwordCurrent, setPasswordCurrent] = useState('');
-  const [passwordNew, setPasswordNew] = useState('');
-  const [message, setMessage] = useState('');
-  const [error, setError] = useState('');
-  const [sessions, setSessions] = useState([]);
-
-  async function loadSessions() {
-    const res = await fetch('/api/platform/sessions', { credentials: 'include' });
-    const data = await res.json();
-    setSessions(data.sessions || []);
-  }
-
-  async function load() {
-    const [sRes, spRes, envRes] = await Promise.all([
-      api('/settings/platform'),
-      api('/spotify/credentials'),
-      api('/env')
-    ]);
-    const sData = await sRes.json();
-    const spData = await spRes.json();
-    const envData = await envRes.json();
-    setSettings(sData.settings || {});
-    setSpotify(spData);
-    setEnvJson(envData.custom_env_json || '{}');
-  }
+  const [searchParams, setSearchParams] = useSearchParams()
+  const { readOnly, user } = useSession()
+  const [sidebarOpen, setSidebarOpen] = useState(false)
+  const logout = useLogout()
+  const active = TABS.find((t) => t.id === searchParams.get('p')) || TABS[0]
+  const Panel = active.Panel
+  usePageTitle(active.label)
 
   useEffect(() => {
-    load().catch((e) => setError(e.message));
-    loadSessions().catch(() => {});
-  }, []);
+    if (!sidebarOpen) return undefined
+    const onKey = (e) => e.key === 'Escape' && setSidebarOpen(false)
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [sidebarOpen])
 
-  async function savePlatformPatch(patch) {
-    setError('');
-    setMessage('');
-    const cleaned = {};
-    for (const [key, value] of Object.entries(patch)) {
-      if (key.endsWith('_configured')) continue;
-      if (value === '********') continue;
-      cleaned[key] = value;
-    }
-    const res = await api('/settings/platform', { method: 'PATCH', body: JSON.stringify(cleaned) });
-    const data = await res.json();
-    if (!res.ok) {
-      setError(data.error || 'Save failed');
-      return;
-    }
-    setMessage('Saved platform settings.');
-    await load();
+  const selectTab = (id) => {
+    setSearchParams({ p: id }, { replace: true })
+    setSidebarOpen(false)
   }
 
-  async function saveSpotify(e) {
-    e.preventDefault();
-    setError('');
-    const res = await api('/spotify/credentials', {
-      method: 'PUT',
-      body: JSON.stringify({ clientId, clientSecret })
-    });
-    const data = await res.json();
-    if (!res.ok) {
-      setError(data.error || 'Save failed');
-      return;
-    }
-    setClientSecret('');
-    setMessage('Spotify app credentials saved.');
-    await load();
-  }
+  const navBtn = (tab) => (
+    <button
+      key={tab.id}
+      type="button"
+      data-no-press
+      onClick={() => selectTab(tab.id)}
+      aria-current={active.id === tab.id ? 'page' : undefined}
+      className={
+        'relative min-h-[44px] rounded-lg px-3 py-2.5 text-left text-sm font-medium transition-colors touch-manipulation md:min-h-0 md:py-2 ' +
+        (active.id === tab.id
+          ? 'bg-accent text-foreground before:absolute before:inset-y-2 before:left-0 before:w-0.5 before:rounded-full before:bg-primary'
+          : 'text-muted-foreground hover:bg-accent/60 hover:text-foreground')
+      }
+    >
+      {tab.label}
+    </button>
+  )
 
-  async function saveEnv(e) {
-    e.preventDefault();
-    setError('');
-    const res = await api('/env', { method: 'PUT', body: JSON.stringify({ custom_env_json: envJson }) });
-    const data = await res.json();
-    if (!res.ok) {
-      setError(data.error || 'Save failed');
-      return;
-    }
-    setMessage('Environment JSON saved.');
-  }
-
-  async function changePassword(e) {
-    e.preventDefault();
-    setError('');
-    const res = await fetch('/api/platform/password/change', {
-      method: 'POST',
-      credentials: 'include',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ currentPassword: passwordCurrent, newPassword: passwordNew })
-    });
-    const data = await res.json();
-    if (!res.ok) {
-      setError(data.error || 'Password change failed');
-      return;
-    }
-    setPasswordCurrent('');
-    setPasswordNew('');
-    setMessage('Password updated.');
-  }
-
-  if (!spotify) return <p>Loading…</p>;
-
-  return (
-    <div className="stack">
-      {message && <p>{message}</p>}
-      {error && <p role="alert">{error}</p>}
-
-      <section className="card">
-        <h1>Platform OAuth and email</h1>
-        <p>Stored in Postgres platform_settings (SMTP, Google/GitHub login apps).</p>
-        <label>
-          Google client ID
-          <input
-            value={settings.google_client_id || ''}
-            onChange={(e) => setSettings((s) => ({ ...s, google_client_id: e.target.value }))}
-          />
-        </label>
-        <label>
-          Google client secret
-          <input
-            type="password"
-            placeholder={settings.google_client_secret_configured ? '(set)' : ''}
-            onChange={(e) => setSettings((s) => ({ ...s, google_client_secret: e.target.value }))}
-          />
-        </label>
-        <label>
-          GitHub client ID
-          <input
-            value={settings.github_client_id || ''}
-            onChange={(e) => setSettings((s) => ({ ...s, github_client_id: e.target.value }))}
-          />
-        </label>
-        <label>
-          GitHub client secret
-          <input
-            type="password"
-            placeholder={settings.github_client_secret_configured ? '(set)' : ''}
-            onChange={(e) => setSettings((s) => ({ ...s, github_client_secret: e.target.value }))}
-          />
-        </label>
-        <label>
-          SMTP host
-          <input
-            value={settings.smtp_host || ''}
-            onChange={(e) => setSettings((s) => ({ ...s, smtp_host: e.target.value }))}
-          />
-        </label>
-        <button type="button" onClick={() => savePlatformPatch(settings)}>
-          Save OAuth / SMTP
-        </button>
-      </section>
-
-      <section className="card">
-        <h2>Spotify app (BYOK)</h2>
-        <p>Redirect URI: {spotify.redirectUri}</p>
-        <form onSubmit={saveSpotify}>
-          <label>
-            Client ID
-            <input value={clientId} onChange={(e) => setClientId(e.target.value)} />
-          </label>
-          <label>
-            Client secret
-            <input type="password" value={clientSecret} onChange={(e) => setClientSecret(e.target.value)} />
-          </label>
-          <button type="submit">Save Spotify credentials</button>
-        </form>
-      </section>
-
-      <section className="card">
-        <h2>Environment JSON</h2>
-        <form onSubmit={saveEnv}>
-          <textarea rows={8} value={envJson} onChange={(e) => setEnvJson(e.target.value)} />
-          <button type="submit">Save env</button>
-        </form>
-      </section>
-
-      <section className="card">
-        <h2>Sessions</h2>
-        <p>Active sign-ins for your host account. Revoke any you do not recognize.</p>
-        <ul>
-          {sessions.map((s) => (
-            <li key={s.sid} style={{ marginBottom: '0.75rem' }}>
-              <strong>{s.current ? 'This device' : 'Other device'}</strong>
-              {' · '}
-              {s.userAgent || 'Unknown browser'}
-              {!s.current && (
-                <>
-                  {' '}
-                  <button
-                    type="button"
-                    className="linkish"
-                    onClick={async () => {
-                      await fetch(`/api/platform/sessions/${encodeURIComponent(s.sid)}`, {
-                        method: 'DELETE',
-                        credentials: 'include'
-                      });
-                      await loadSessions();
-                    }}
-                  >
-                    Revoke
-                  </button>
-                </>
-              )}
-            </li>
-          ))}
-        </ul>
+  const footer = (
+    <div className="space-y-2">
+      <Link
+        to="/dashboard"
+        data-press
+        className="flex min-h-[44px] items-center gap-2 rounded-lg border border-border/80 px-3 py-2 text-sm font-medium text-muted-foreground hover:bg-accent hover:text-foreground md:min-h-0"
+      >
+        <LayoutDashboard className="h-4 w-4 shrink-0" aria-hidden />
+        Queues
+      </Link>
+      <Link
+        to="/updates"
+        className="flex min-h-[44px] items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium text-muted-foreground hover:bg-accent hover:text-foreground md:min-h-0"
+      >
+        <RefreshCw className="h-4 w-4 shrink-0" aria-hidden />
+        Updates
+      </Link>
+      <div className="border-t border-border/80 pt-2">
         <button
           type="button"
-          onClick={async () => {
-            await fetch('/api/platform/sessions/revoke-others', { method: 'POST', credentials: 'include' });
-            await loadSessions();
-            setMessage('Other sessions revoked.');
-          }}
+          onClick={logout.request}
+          disabled={logout.busy}
+          className="flex min-h-[44px] w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm font-medium text-muted-foreground hover:bg-accent hover:text-foreground disabled:opacity-50 md:min-h-0"
         >
-          Sign out other devices
+          <LogOut className="h-4 w-4 shrink-0" aria-hidden />
+          {logout.busy ? 'Signing out…' : 'Log out'}
         </button>
-      </section>
-
-      <section className="card">
-        <h2>Password</h2>
-        <form onSubmit={changePassword}>
-          <label>
-            Current password
-            <input type="password" value={passwordCurrent} onChange={(e) => setPasswordCurrent(e.target.value)} />
-          </label>
-          <label>
-            New password
-            <input type="password" value={passwordNew} onChange={(e) => setPasswordNew(e.target.value)} required />
-          </label>
-          <button type="submit">Change password</button>
-        </form>
-      </section>
+      </div>
     </div>
-  );
+  )
+
+  return (
+    <div className="product-shell flex h-dvh max-h-dvh flex-col overflow-hidden">
+      <header className="relative z-30 flex shrink-0 items-center justify-between gap-2 border-b border-border/80 bg-background px-4 py-3">
+        <div className="flex min-w-0 flex-1 items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setSidebarOpen(true)}
+            className="inline-flex h-11 min-w-11 shrink-0 items-center justify-center rounded-lg text-foreground hover:bg-accent md:hidden"
+            aria-label="Open menu"
+            aria-expanded={sidebarOpen}
+          >
+            <Menu className="h-6 w-6" aria-hidden />
+          </button>
+          <Link to="/dashboard" aria-label="SpotiQueue dashboard" className="flex min-w-0 items-center gap-2 rounded-md">
+            <BrandMark size="sm" />
+            <div className="min-w-0">
+              <p className="font-display text-sm font-semibold tracking-tight text-primary">SpotiQueue</p>
+              <p className="text-xs font-medium text-muted-foreground">Settings</p>
+            </div>
+          </Link>
+        </div>
+        <span className="hidden truncate text-sm text-muted-foreground lg:block">{user?.email}</span>
+        <DisplayToggles />
+      </header>
+
+      {sidebarOpen && (
+        <div className="fixed inset-0 z-50 md:hidden" role="dialog" aria-modal="true" aria-label="Settings menu">
+          <div className="absolute inset-0 bg-black/50" onClick={() => setSidebarOpen(false)} aria-hidden />
+          <div className="absolute inset-y-0 left-0 flex w-[min(20rem,85vw)] flex-col border-r border-border bg-background shadow-xl">
+            <div className="flex items-center justify-between border-b border-border px-4 py-3">
+              <span className="font-display text-sm font-semibold">Sections</span>
+              <button
+                type="button"
+                onClick={() => setSidebarOpen(false)}
+                className="inline-flex h-11 min-w-11 items-center justify-center rounded-lg hover:bg-accent"
+                aria-label="Close menu"
+              >
+                <X className="h-5 w-5" aria-hidden />
+              </button>
+            </div>
+            <nav className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto p-3" aria-label="Settings sections">
+              {TABS.map(navBtn)}
+            </nav>
+            <div className="shrink-0 border-t border-border p-3">{footer}</div>
+          </div>
+        </div>
+      )}
+
+      <div className="relative flex min-h-0 flex-1">
+        <nav className="hidden w-52 shrink-0 flex-col border-r border-border/80 p-3 md:flex md:min-h-0" aria-label="Settings sections">
+          <div className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto">{TABS.map(navBtn)}</div>
+          <div className="mt-auto shrink-0 pt-3">{footer}</div>
+        </nav>
+        <main className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-y-contain p-3 sm:p-4 lg:p-5">
+          <div className="w-full space-y-6">
+            {readOnly ? <Notice tone="warning">This account is disabled. Settings are read only.</Notice> : null}
+            <Panel key={active.id} readOnly={readOnly} />
+          </div>
+        </main>
+      </div>
+      {logout.dialog}
+    </div>
+  )
 }

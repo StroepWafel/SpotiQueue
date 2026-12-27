@@ -1,5 +1,6 @@
 require('./utils/expressAsyncPatch');
 require('dotenv').config();
+if (!process.env.PORT) process.env.PORT = '3000';
 
 const http = require('http');
 const { createOssApp, attachOssErrorHandler, startOssBackgroundJobs } = require('./createOssApp');

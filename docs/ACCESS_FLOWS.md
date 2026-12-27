@@ -6,11 +6,23 @@ Single-origin path layout for the default self-host entry (`server/index.oss.js`
 
 | Flow | URL |
 |------|-----|
-| Login / register | `{origin}/account/login` |
-| Dashboard (list queues) | `{origin}/account/dashboard` |
+| Entry (redirects by session state) | `{origin}/account/` |
+| Create admin account (fresh install only) | `{origin}/account/setup` |
+| Sign in | `{origin}/account/login` |
+| Two-factor step | `{origin}/account/login/totp` |
+| Security key step | `{origin}/account/login/security-key` |
+| Forgot password | `{origin}/account/forgot-password` |
+| Reset password (log code or `?token=` email link) | `{origin}/account/reset-password` |
+| Dashboard (list queues, default queue for site root) | `{origin}/account/dashboard` |
 | Create queue | `{origin}/account/create` |
-| Account settings (BYOK Spotify, env, OAuth apps) | `{origin}/account/settings` |
+| Account settings | `{origin}/account/settings?p=spotify\|security\|sessions\|oauth\|email\|host\|accessibility` |
 | Release checker / updates | `{origin}/account/updates` |
+
+Each install has one admin account. With no users in the database, `/account/` opens `/account/setup`. Once any user exists, `/account/setup` redirects to sign-in and the server rejects further account creation. Installs that already have several users keep all of them working.
+
+Passwords need at least 8 characters. Queues, Updates and Settings navigation only appears after sign-in. Signed-out visitors to a protected account page go to `/account/login?next=...` and return there after signing in.
+
+Google and GitHub sign-in buttons appear only when those apps are configured. They sign in an existing account with a matching verified email and never create a new one.
 
 Platform session APIs live under `{origin}/api/platform/*` (see [API.md](./API.md)).
 
@@ -34,7 +46,9 @@ When this device has an authenticated **host session** for `{slug}`, the guest s
 | Flow | URL |
 |------|-----|
 | Admin shell | `{origin}/{slug}/admin` |
-| Legacy admin password login | Same URL; POST `{origin}/{slug}/api/admin/login` |
+| Signed-out visitor | Redirects to `{origin}/account/login?admin=/{slug}/admin` and returns after sign-in |
+
+Instance admin uses the same account session as `/account`. Only the owner of `{slug}` can open it. Logging out in instance admin ends the account session.
 
 Dev: Vite admin on port 3002 with the same `/{slug}/admin` path prefix.
 
