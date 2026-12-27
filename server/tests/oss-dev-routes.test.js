@@ -1,0 +1,32 @@
+const { describe, it } = require('node:test');
+const assert = require('node:assert');
+const {
+  isAdminPagePath,
+  isClientPagePath,
+  isClientViteAssetPath
+} = require('../createOssApp');
+
+describe('OSS unified dev route helpers', () => {
+  it('detects instance admin pages', () => {
+    assert.strictEqual(isAdminPagePath('/party/admin'), true);
+    assert.strictEqual(isAdminPagePath('/party/admin/'), true);
+    assert.strictEqual(isAdminPagePath('/party/admin/settings'), true);
+    assert.strictEqual(isAdminPagePath('/account/admin'), false);
+    assert.strictEqual(isAdminPagePath('/api/admin'), false);
+  });
+
+  it('detects guest client SPA paths', () => {
+    assert.strictEqual(isClientPagePath('/party'), true);
+    assert.strictEqual(isClientPagePath('/party/display'), true);
+    assert.strictEqual(isClientPagePath('/party/oauth/link-consent'), true);
+    assert.strictEqual(isClientPagePath('/party/admin'), false);
+    assert.strictEqual(isClientPagePath('/account/login'), false);
+    assert.strictEqual(isClientPagePath('/'), false);
+  });
+
+  it('detects client Vite asset paths', () => {
+    assert.strictEqual(isClientViteAssetPath('/@vite/client'), true);
+    assert.strictEqual(isClientViteAssetPath('/src/main.jsx'), true);
+    assert.strictEqual(isClientViteAssetPath('/_admin/@vite/client'), false);
+  });
+});
