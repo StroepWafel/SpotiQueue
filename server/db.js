@@ -1,6 +1,6 @@
 const { runMigrations } = require('./db/migrate');
-const { queryOne, query } = require('./db/pool');
-const { hashPassword } = require('./utils/password');
+const { query } = require('./db/pool');
+const { hashPassword, validatePasswordStrength } = require('./utils/password');
 const logger = require('./utils/logger');
 
 const DEFAULT_INSTANCE_CONFIG = [
@@ -78,23 +78,24 @@ async function seedPlatformAdmin() {
   const password = process.env.PLATFORM_ADMIN_PASSWORD;
   if (!email || !password) return;
 
+  const { bootstrapAllowed, createFirstAdmin } = require('./utils/userAdmin');
   const normalized = email.toLowerCase().trim();
-  const existing = await queryOne('SELECT id, role FROM users WHERE email = $1', [normalized]);
-  if (existing) {
+  if (!(await bootstrapAllowed())) {
     logger.warn('platform_admin_seed_skipped', {
       email: normalized,
-      reason: 'email_exists'
+      reason: 'account_exists'
     });
+    return;
+  }
+  const strength = validatePasswordStrength(password);
+  if (!strength.ok) {
+    logger.warn('platform_admin_seed_skipped', { email: normalized, reason: strength.error });
     return;
   }
 
   const passwordHash = await hashPassword(password);
-  await query(
-    `INSERT INTO users (email, password_hash, role, email_verified_at)
-     VALUES ($1, $2, 'platform_admin', NOW())`,
-    [normalized, passwordHash]
-  );
-  logger.info('platform_admin_seeded', { email: normalized });
+  const user = await createFirstAdmin({ email: normalized, passwordHash });
+  if (user) logger.info('platform_admin_seeded', { email: normalized });
 }
 
 async function initDatabase() {
@@ -103,6 +104,7 @@ async function initDatabase() {
   }
   await runMigrations();
   await seedPlatformAdmin();
+  await require('./utils/platformSettings').applyRuntimeHostSettings();
   logger.info('database_initialized');
 }
 

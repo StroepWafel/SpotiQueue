@@ -141,19 +141,19 @@ With `PUBLIC_ORIGIN=http://localhost:3000` and `npm run dev`:
 | Instance API | http://localhost:3000/{your-queue-id}/api/... |
 | Health | http://localhost:3000/api/health |
 
-1. Open the account app and create the first user (bootstrap) or register.
-2. Add Spotify app credentials under Account → Settings.
+1. Open the account app and create your admin account. Each install has one admin account.
+2. Add Spotify app credentials under Account → Settings → Spotify.
 3. Create a queue with a URL id (for example `party`).
 4. Connect Spotify for that queue from the dashboard.
 5. Open guest at `http://localhost:3000/party` and admin at `http://localhost:3000/party/admin`.
 
 Password reset without SMTP: use Forgot password; the server logs a six-digit code (2 minute TTL).
 
-Production-style single port: `npm run build && npm start` serves `/account`, `/{id}`, and `/{id}/admin` on `PORT` (default 3000 in Docker).
+Production-style single port: `npm run build && NODE_ENV=production npm start` serves `/account`, `/{id}`, and `/{id}/admin` on `PORT` (default 3000 in Docker).
 
 ## Next Steps
 
-- Change admin password in admin panel → Configuration
+- Turn on 2FA in Account → Settings → Security
 - Adjust cooldown duration (default: 5 minutes)
 - Add banned tracks to prevent troll songs
 - Enable song voting, prequeue, or guest OAuth in Configuration

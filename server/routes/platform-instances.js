@@ -11,11 +11,13 @@ const { startInstanceSpotifyAuthorize } = require('../utils/spotifyOwnerOAuth');
 const { isSpotifyByoRequired } = require('../utils/platformSettings');
 const { resolveSpotifyAppCredentials } = require('../utils/spotifyAppCredentials');
 const { getUserSetting, setUserSetting, setPlatformSetting } = require('../utils/config');
-const { DEFAULT_INSTANCE_ID_KEY } = require('../utils/defaultQueueRedirectLogic');
 const logger = require('../utils/logger');
+const { routeHandler } = require('../utils/routeHandler');
 
 const router = express.Router({ mergeParams: true });
 const DISPLAY_NAME_MAX = 80;
+const { DEFAULT_INSTANCE_ID_KEY } = require('../utils/defaultQueueRedirectLogic');
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 router.use(requirePlatformSession);
 
@@ -37,41 +39,44 @@ async function loadOwnedInstance(req, res) {
   return instance;
 }
 
-router.get('/', async (req, res) => {
+router.get('/', routeHandler('instance_route_failed', 'Could not update this queue', async (req, res) => {
   const instances = await listOwnedInstances(req.session.userId, { includeDisabled: !!req.user?.banned_at });
   res.json({ instances });
-});
+}));
+
+router.get('/preferences/default-queue', routeHandler('default_queue_load_failed', 'Could not load the default queue', async (req, res) => {
+  const raw = await getUserSetting(req.session.userId, DEFAULT_INSTANCE_ID_KEY);
+  res.json({ defaultInstanceId: raw || null });
+}));
 
 router.use((req, res, next) => {
   if (req.user?.banned_at) return res.status(403).json(readOnlyAccountPayload());
   next();
 });
 
-router.get('/preferences/default-queue', async (req, res) => {
-  const raw = await getUserSetting(req.session.userId, DEFAULT_INSTANCE_ID_KEY);
-  res.json({ defaultInstanceId: raw || null });
-});
-
-router.put('/preferences/default-queue', async (req, res) => {
+router.put('/preferences/default-queue', routeHandler('default_queue_save_failed', 'Could not save the default queue', async (req, res) => {
   const { instanceId } = req.body || {};
-  if (instanceId == null || instanceId === '') {
-    await setUserSetting(req.session.userId, DEFAULT_INSTANCE_ID_KEY, '');
-    await setPlatformSetting(DEFAULT_INSTANCE_ID_KEY, '');
-    return res.json({ success: true, defaultInstanceId: null });
+  let id = '';
+  if (instanceId != null && instanceId !== '') {
+    if (typeof instanceId !== 'string' || !UUID_RE.test(instanceId)) {
+      return res.status(400).json({ error: 'Choose one of your active queues' });
+    }
+    const owned = await queryOne(
+      `SELECT id FROM instances WHERE id = $1 AND owner_user_id = $2 AND status = 'active'`,
+      [instanceId, req.session.userId]
+    );
+    if (!owned) return res.status(400).json({ error: 'Choose one of your active queues' });
+    id = owned.id;
   }
-  const id = String(instanceId);
-  const owned = await queryOne(
-    `SELECT id FROM instances WHERE id = $1 AND owner_user_id = $2 AND status = 'active'`,
-    [id, req.session.userId]
-  );
-  if (!owned) return res.status(400).json({ error: 'Choose one of your active queues' });
   await setUserSetting(req.session.userId, DEFAULT_INSTANCE_ID_KEY, id);
   await setPlatformSetting(DEFAULT_INSTANCE_ID_KEY, id);
-  res.json({ success: true, defaultInstanceId: id });
-});
+  res.json({ success: true, defaultInstanceId: id || null });
+}));
 
-router.post('/', async (req, res) => {
+router.post('/', routeHandler('instance_route_failed', 'Could not update this queue', async (req, res) => {
   const { displayName, slug } = req.body || {};
+  if (typeof slug !== 'string') return res.status(400).json({ error: 'Queue URL id is required', code: 'invalid_slug' });
+  if (displayName != null && typeof displayName !== 'string') return res.status(400).json({ error: 'Display name must be text' });
   const user = await queryOne('SELECT * FROM users WHERE id = $1', [req.session.userId]);
   if (!user) return res.status(401).json({ error: 'Not authenticated' });
   try {
@@ -80,22 +85,23 @@ router.post('/', async (req, res) => {
   } catch (err) {
     return res.status(err.status || 500).json({ error: err.message, code: err.code });
   }
-});
+}));
 
-router.patch('/:slug', async (req, res) => {
+router.patch('/:slug', routeHandler('instance_route_failed', 'Could not update this queue', async (req, res) => {
   const instance = await loadOwnedInstance(req, res);
   if (!instance) return;
   const raw = req.body?.displayName ?? req.body?.display_name;
-  if (typeof raw === 'string') {
+  if (typeof raw !== 'string') return res.status(400).json({ error: 'Display name is required' });
+  {
     const displayName = raw.trim().slice(0, DISPLAY_NAME_MAX);
     if (!displayName) return res.status(400).json({ error: 'Display name cannot be empty' });
     await query('UPDATE instances SET display_name = $2, updated_at = NOW() WHERE id = $1', [instance.id, displayName]);
     instance.display_name = displayName;
   }
   res.json({ success: true, instance: { slug: instance.slug, display_name: instance.display_name } });
-});
+}));
 
-router.delete('/:slug', async (req, res) => {
+router.delete('/:slug', routeHandler('instance_route_failed', 'Could not update this queue', async (req, res) => {
   const instance = await loadOwnedInstance(req, res);
   if (!instance) return;
   const confirmSlug = String(req.body?.confirmSlug || '').toLowerCase().trim();
@@ -105,9 +111,9 @@ router.delete('/:slug', async (req, res) => {
   await deleteInstanceById(instance.id);
   logger.info('instance_deleted', { ...logger.requestFields(req), instanceId: instance.id });
   res.json({ success: true, slug: instance.slug });
-});
+}));
 
-router.get('/:slug/spotify/status', async (req, res) => {
+router.get('/:slug/spotify/status', routeHandler('instance_route_failed', 'Could not update this queue', async (req, res) => {
   const instance = await loadOwnedInstance(req, res);
   if (!instance) return;
   const profile = await resolveSpotifyDisplayName(instance);
@@ -126,9 +132,9 @@ router.get('/:slug/spotify/status', async (req, res) => {
     requireByo,
     redirectUri: await getSpotifyAccountRedirectUri()
   });
-});
+}));
 
-router.get('/:slug/spotify/authorize', async (req, res) => {
+router.get('/:slug/spotify/authorize', routeHandler('instance_route_failed', 'Could not update this queue', async (req, res) => {
   const instance = await loadOwnedInstance(req, res);
   if (!instance) return;
   const owner = await queryOne('SELECT * FROM users WHERE id = $1', [instance.owner_user_id]);
@@ -141,9 +147,9 @@ router.get('/:slug/spotify/authorize', async (req, res) => {
   } catch (err) {
     return res.status(err.status || 500).json({ error: err.message });
   }
-});
+}));
 
-router.post('/:slug/spotify/disconnect', async (req, res) => {
+router.post('/:slug/spotify/disconnect', routeHandler('instance_route_failed', 'Could not update this queue', async (req, res) => {
   const instance = await loadOwnedInstance(req, res);
   if (!instance) return;
   await query(
@@ -152,6 +158,6 @@ router.post('/:slug/spotify/disconnect', async (req, res) => {
   );
   clearTokenCache(instance.id);
   res.json({ success: true });
-});
+}));
 
 module.exports = router;

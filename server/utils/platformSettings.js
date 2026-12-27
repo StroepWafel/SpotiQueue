@@ -156,14 +156,65 @@ async function getAccountSettingsPayload() {
   return out;
 }
 
+const LOG_LEVELS = new Set(['debug', 'info', 'warn', 'error']);
+const URL_KEYS = new Set(['google_redirect_uri', 'github_platform_redirect_uri', 'spotify_account_redirect_uri']);
+
+function validateSetting(key, value) {
+  const fail = (message) => {
+    const err = new Error(message);
+    err.status = 400;
+    err.field = key;
+    throw err;
+  };
+  if (value !== null && typeof value !== 'string' && typeof value !== 'number' && typeof value !== 'boolean') {
+    fail(`Invalid value for ${key}`);
+  }
+  const raw = value == null ? '' : String(value);
+  const v = isSecretKey(key) ? raw : raw.trim();
+  if (v.length > 2048) fail(`${key} is too long`);
+  if (!v || (isSecretKey(key) && v === '********')) return v;
+  if (key === 'smtp_port') {
+    const n = Number(v);
+    if (!Number.isInteger(n) || n < 1 || n > 65535) fail('SMTP port must be between 1 and 65535');
+  }
+  if (key === 'session_remember_days') {
+    const n = Number(v);
+    if (!Number.isInteger(n) || n < 1 || n > 365) fail('Remembered devices must last between 1 and 365 days');
+  }
+  if (key === 'log_level' && !LOG_LEVELS.has(v)) fail('Log level must be debug, info, warn, or error');
+  if (URL_KEYS.has(key)) {
+    try {
+      const url = new URL(v);
+      if (url.protocol !== 'https:' && url.protocol !== 'http:') fail('Redirect URI must be an http or https URL');
+    } catch {
+      fail('Redirect URI must be an http or https URL');
+    }
+  }
+  return v;
+}
+
+/** Apply stored host settings that other modules read from process.env. */
+async function applyRuntimeHostSettings() {
+  for (const key of ['log_level', 'session_remember_days']) {
+    const stored = await getPlatformSetting(key);
+    if (stored) process.env[ENV_FALLBACK[key]] = stored;
+  }
+}
+
 async function applyAccountSettingsPatch(body) {
   const changed = [];
+  const clean = {};
+  for (const key of ALLOWLIST) {
+    if (body[key] !== undefined) clean[key] = validateSetting(key, body[key]);
+  }
+  body = clean;
   for (const key of ALLOWLIST) {
     if (body[key] === undefined) continue;
     if (isSecretKey(key) && body[key] === '********') continue;
     await setResolvedPlatformSetting(key, body[key]);
     changed.push(key);
   }
+  await applyRuntimeHostSettings();
   return changed;
 }
 
@@ -178,5 +229,7 @@ module.exports = {
   getGithubOAuthConfig,
   getAccountSettingsPayload,
   applyAccountSettingsPatch,
+  applyRuntimeHostSettings,
+  validateSetting,
   parseBool
 };

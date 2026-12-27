@@ -125,13 +125,23 @@ async function issuePasswordResetLogCode(userId) {
     `INSERT INTO password_reset_log_codes (user_id, code_hash, expires_at) VALUES ($1, $2, $3)`,
     [userId, codeHash, expiresAt]
   );
-  logger.warn('password_reset_log_code', {
+  logger.always('password_reset_log_code', {
     userId,
     code,
     expiresAt: expiresAt.toISOString(),
     message: 'SMTP not configured; password reset code logged server-side only'
   });
   return { code, expiresAt, delivery: 'log' };
+}
+
+async function findPasswordResetLogCode(userId, code) {
+  if (!code || !/^\d{6}$/.test(String(code).trim())) return null;
+  const codeHash = hashToken(String(code).trim());
+  return queryOne(
+    `SELECT id FROM password_reset_log_codes
+     WHERE user_id = $1 AND code_hash = $2 AND used_at IS NULL AND expires_at > NOW() LIMIT 1`,
+    [userId, codeHash]
+  );
 }
 
 async function consumePasswordResetLogCode(userId, code) {
@@ -158,5 +168,6 @@ module.exports = {
   sendMail,
   sendPasswordResetEmail,
   issuePasswordResetLogCode,
+  findPasswordResetLogCode,
   consumePasswordResetLogCode
 };

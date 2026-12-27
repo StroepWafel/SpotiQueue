@@ -69,13 +69,6 @@ const EDITABLE_ENV = [
     needsRestart: true
   },
   {
-    key: 'ADMIN_TOTP_SECRET',
-    label: 'Admin TOTP Secret',
-    help: 'Optional base32 secret; when set, login requires an authenticator code.',
-    secret: true,
-    needsRestart: false
-  },
-  {
     key: 'GITHUB_CLIENT_ID',
     label: 'GitHub Client ID',
     help: 'Optional. Required if guests must sign in with GitHub.',

@@ -86,8 +86,8 @@ function formatDevLine(level, event, fields) {
   return parts.join(' ');
 }
 
-function write(level, event, fields = {}) {
-  if (!shouldLog(level)) return;
+function write(level, event, fields = {}, force = false) {
+  if (!force && !shouldLog(level)) return;
 
   const payload = {
     ts: new Date().toISOString(),
@@ -111,6 +111,7 @@ const logger = {
   info: (event, fields) => write('info', event, fields),
   warn: (event, fields) => write('warn', event, fields),
   error: (event, fields) => write('error', event, fields),
+  always: (event, fields) => write('warn', event, fields, true),
   requestFields,
   errorFields
 };

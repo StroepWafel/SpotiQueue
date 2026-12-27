@@ -42,6 +42,13 @@ cd admin
 npm install
 cd ..
 
+# Install account dependencies
+echo ""
+echo "Installing account dependencies..."
+cd auth
+npm install
+cd ..
+
 echo ""
 echo "✅ Setup complete!"
 echo ""

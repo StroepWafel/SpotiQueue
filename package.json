@@ -4,7 +4,7 @@
   "description": "Self-hosted Spotify queue management for events",
   "main": "server/index.oss.js",
   "scripts": {
-    "dev": "nodemon server/dev.oss.js",
+    "dev": "nodemon --watch server --watch shared --ext js,cjs,json,sql server/dev.oss.js",
     "dev:split": "concurrently \"npm run dev:server\" \"npm run dev:client\" \"npm run dev:admin\" \"npm run dev:auth\"",
     "dev:legacy": "npm run dev:split",
     "dev:auth": "cd auth && npm run dev",

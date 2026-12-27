@@ -1,6 +1,7 @@
 const express = require('express');
 const axios = require('axios');
-const crypto = require('crypto');
+const { routeHandler } = require('../utils/routeHandler');
+const { startInstanceSpotifyAuthorize } = require('../utils/spotifyOwnerOAuth');
 const { query, queryOne } = require('../db/pool');
 const { encrypt, decrypt } = require('../utils/encryption');
 const { requireAdminSession } = require('../middleware/adminSession');
@@ -15,29 +16,10 @@ function instanceSpotifyRedirectUri(slug) {
   return toSpotifyRedirectUri(raw);
 }
 
-router.get('/authorize', requireAdminSession, async (req, res) => {
-  try {
-    const instance = req.instance;
-    const app = await resolveSpotifyAppCredentials(instance);
-    if (!app.clientId || !app.clientSecret) {
-      return res.status(400).json({ error: 'Spotify client credentials not configured for this instance' });
-    }
-    const redirectUri = instanceSpotifyRedirectUri(instance.slug);
-    const state = crypto.randomBytes(24).toString('hex');
-    await query(
-      `UPDATE instances SET spotify_oauth_state = $2, spotify_oauth_state_at = NOW(), updated_at = NOW() WHERE id = $1`,
-      [instance.id, state]
-    );
-    const scopes = 'user-read-playback-state user-modify-playback-state user-read-currently-playing';
-    const authUrl =
-      `https://accounts.spotify.com/authorize?client_id=${encodeURIComponent(app.clientId)}` +
-      `&response_type=code&redirect_uri=${encodeURIComponent(redirectUri)}` +
-      `&scope=${encodeURIComponent(scopes)}&state=${encodeURIComponent(state)}&show_dialog=true`;
-    res.json({ authUrl, redirectUri });
-  } catch (err) {
-    res.status(err.status || 500).json({ error: err.message });
-  }
-});
+router.get('/authorize', requireAdminSession, routeHandler('instance_spotify_authorize_failed', 'Could not start Spotify sign-in', async (req, res) => {
+  const { authUrl, redirectUri } = await startInstanceSpotifyAuthorize(req.instance, req, { res });
+  res.json({ authUrl, redirectUri });
+}));
 
 router.get('/callback', async (req, res) => {
   const { code, error, state } = req.query;

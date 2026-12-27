@@ -1,14 +1,19 @@
 const express = require('express');
 const { getConfig, setConfig, getAllConfig } = require('../utils/config');
 const { requireAdminSession } = require('../middleware/adminSession');
-const { setAdminPasswordFromPlain, sanitizeConfigForClient } = require('../utils/adminPassword');
 const { getInstanceAdminUrl, buildInstanceQueueUrl } = require('../utils/domains');
 const { resolveQueueThemeVars, listQueueThemePresets } = require('../../shared/queueTheme.cjs');
-const { getPublicDonationFields } = require('../../shared/donation.cjs');
+const { getPublicDonationFields, DONATION_CONFIG_KEYS } = require('../../shared/donation.cjs');
 
 const router = express.Router({ mergeParams: true });
 
-const SENSITIVE_KEYS = new Set(['admin_password', 'admin_password_hash']);
+const SENSITIVE_KEYS = new Set(['admin_password', 'admin_password_hash', 'admin_totp_secret']);
+
+function sanitizeConfigForClient(raw) {
+  const config = { ...raw };
+  for (const key of [...SENSITIVE_KEYS, ...DONATION_CONFIG_KEYS]) delete config[key];
+  return config;
+}
 
 router.get('/public', async (req, res) => {
   try {
@@ -54,7 +59,7 @@ router.get('/public', async (req, res) => {
 router.get('/', requireAdminSession, async (req, res) => {
   try {
     const raw = await getAllConfig(req.instanceId);
-    const config = await sanitizeConfigForClient(req.instanceId, raw);
+    const config = sanitizeConfigForClient(raw);
     res.json({ config });
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -84,13 +89,6 @@ router.put('/:key', requireAdminSession, async (req, res) => {
     if (value === undefined) {
       return res.status(400).json({ error: 'Value required' });
     }
-    if (key === 'admin_password') {
-      if (!String(value).trim()) {
-        return res.status(400).json({ error: 'Password cannot be empty' });
-      }
-      await setAdminPasswordFromPlain(req.instanceId, String(value));
-      return res.json({ success: true, key, value: '[redacted]' });
-    }
     if (SENSITIVE_KEYS.has(key)) {
       return res.status(400).json({ error: 'Invalid config key' });
     }
@@ -110,17 +108,11 @@ router.put('/', requireAdminSession, async (req, res) => {
     const instanceId = req.instanceId;
     for (const [key, value] of Object.entries(updates)) {
       if (key === 'admin_password_configured') continue;
-      if (key === 'admin_password') {
-        if (String(value).trim()) {
-          await setAdminPasswordFromPlain(instanceId, String(value));
-        }
-        continue;
-      }
       if (SENSITIVE_KEYS.has(key)) continue;
       await setConfig(instanceId, key, String(value));
     }
     const raw = await getAllConfig(instanceId);
-    const config = await sanitizeConfigForClient(instanceId, raw);
+    const config = sanitizeConfigForClient(raw);
     res.json({ success: true, config });
   } catch (err) {
     res.status(500).json({ error: err.message });

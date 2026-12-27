@@ -39,7 +39,7 @@ For lab hosts only:
 
 - `OSS_TRACK_MAIN_ENABLED=true` (or enable in account update settings)
 - `OSS_AUTO_UPDATE_ENABLED=true` to run the update script on matching GitHub `push` events
-- `OSS_UPDATE_WEBHOOK_SECRET` and a GitHub webhook pointing to:
+- A webhook secret (required), set in account **Updates** or `OSS_UPDATE_WEBHOOK_SECRET`, and a GitHub webhook pointing to:
 
   `POST https://<your-host>/api/platform/releases/github-webhook`
 

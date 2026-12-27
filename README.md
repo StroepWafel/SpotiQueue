@@ -268,10 +268,8 @@ The admin panel has six tabs:
 
 ### For Admins
 
-1. Access admin panel:
-   - Development: http://localhost:3002
-   - Production: http://localhost:3001
-2. Enter admin password (default: `admin`)
+1. Access admin panel at `{origin}/{slug}/admin`
+2. Sign in with your admin account
 3. **Spotify Tab**: Connect or reconnect your Spotify account
 4. **Devices Tab**: 
    - View all devices and their status
@@ -284,15 +282,14 @@ The admin panel has six tabs:
    - Adjust cooldown duration
    - Enable/disable features (fingerprinting, search UI, URL input)
    - Enable/disable explicit song banning
-   - Change admin password
    - Reset all data (clears devices, stats, and banned tracks)
 7. **Statistics Tab**: View usage statistics and metrics
 
 ## Security Notes
 
-- Change the default admin password immediately after first setup; passwords are stored as **scrypt** hashes (`admin_password_hash` in the database). Plaintext `admin_password` rows from older installs are removed automatically the first time someone signs in after upgrading.
+- Create your admin account at `/account/` right after first setup. Each install has one admin account, and passwords are stored as bcrypt hashes.
 - The admin panel uses a **session cookie** (signed with `SESSION_SECRET`) after you sign in on the login page. Use **HTTPS** in production so the cookie can be marked `Secure`
-- Optional **TOTP (2FA)**: set `ADMIN_TOTP_SECRET` (base32) or store `admin_totp_secret` in config; when set, the login form asks for an authenticator code
+- Optional **2FA**: enable an authenticator app or security key in Account → Settings → Security
 - Device fingerprinting uses cookies - clearing cookies will reset the fingerprint
 - Rate limiting prevents spam but can be bypassed by clearing cookies (acceptable for event use)
 
@@ -312,21 +309,13 @@ The admin panel has six tabs:
 
 ### Forgot admin password (server access)
 
-- From the project directory, set a new password (writes a scrypt hash):
-
-```bash
-cd ~/SpotiQueue
-node -e "require('dotenv').config(); require('./server/db').initDatabase(); require('./server/utils/adminPassword').setAdminPasswordFromPlain('YOUR_NEW_PASSWORD');"
-```
+- Use **Forgot password** on `/account/login`. Without SMTP, the server logs a six-digit reset code valid for 2 minutes.
 
 ### Admin panel shows authentication error
 
-- Default password is `admin` (unless changed in Configuration)
-- Ensure `SESSION_SECRET` is set in production and `ADMIN_CLIENT_URL` matches your admin URL (needed for CORS with credentials)
-- If TOTP is enabled, enter the current 6-digit code from your authenticator app
-- Check that you're accessing the correct port:
-  - Development: http://localhost:3002
-  - Production: http://localhost:3001
+- Sign in at `/account/login` with the account that owns the queue
+- Ensure `SESSION_SECRET` is set and `PUBLIC_ORIGIN` matches the URL you use
+- If 2FA is enabled, enter the current 6-digit code from your authenticator app
 - Try clearing site cookies for the admin origin and sign in again
 
 ### PM2 shows `errored` or the process keeps restarting
@@ -469,9 +458,6 @@ DB_PATH=./data/queue.db
 # Admin session signing (required for production; use a long random string)
 SESSION_SECRET=your_random_secret_here
 
-# Optional: TOTP second factor (base32 secret, e.g. from an authenticator app setup)
-# ADMIN_TOTP_SECRET=
-
 # Node environment
 NODE_ENV=production
 PORT=3000
@@ -510,8 +496,8 @@ pm2 status
 
 ### Step 4: Connect Spotify Account
 
-1. Access the admin panel: `http://your-server-ip:3001` or `http://your-domain.com/admin`
-2. Enter admin password (default: `admin`)
+1. Access the admin panel: `http://your-domain.com/{slug}/admin`
+2. Sign in with your admin account
 3. Go to the "Spotify" tab (first tab in the admin panel)
 4. Click "Connect Spotify Account"
 5. Authorize the app on Spotify
@@ -722,7 +708,7 @@ pm2 show spotify-queue
 
 ### Step 11: Security Checklist
 
-- [ ] Changed default admin password
+- [ ] Created the admin account
 - [ ] Set up HTTPS with valid SSL certificate
 - [ ] Configured firewall (UFW) properly
 - [ ] Set up automatic backups
@@ -804,7 +790,7 @@ If you don't have a domain name:
 11. Reverse proxy set up (optional)
 12. SSL certificate installed (if using domain)
 13. Backups configured
-14. Admin password changed
+14. Admin account created
 15. Tested all functionality
 
 ## License

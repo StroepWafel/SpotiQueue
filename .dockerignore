@@ -2,10 +2,12 @@
 node_modules/
 client/node_modules/
 admin/node_modules/
+auth/node_modules/
 
 # Build outputs (will be built in Docker)
 client/build/
 admin/build/
+auth/build/
 
 # Environment variables
 .env

@@ -13,14 +13,13 @@ Prefix legend:
 |--------|------|---------|
 | GET | `/api/health` | Liveness |
 | GET | `/api/status` | Postgres probe (no billing probes) |
-| GET | `/api/platform/public-config` | Login page branding |
-| GET | `/api/platform/session` | Current platform user |
-| POST | `/api/platform/register` | Email register |
-| POST | `/api/platform/bootstrap` | First user when DB empty |
+| GET | `/api/platform/public-config` | Password minimum, remember days, reset delivery, configured OAuth providers |
+| GET | `/api/platform/session` | Current platform user, or `bootstrapAllowed` when signed out |
+| POST | `/api/platform/bootstrap`, `/api/platform/register` | Create the single admin account. 403 `account_exists` once any user exists |
 | POST | `/api/platform/login/email` | Email login |
 | POST | `/api/platform/login/totp` | TOTP step-up |
 | POST | `/api/platform/logout` | End platform session |
-| POST | `/api/platform/password/forgot` | Logged reset code (no SMTP) |
+| POST | `/api/platform/password/forgot` | Email reset link with SMTP, otherwise a logged reset code |
 | POST | `/api/platform/password/reset` | Complete reset |
 | POST | `/api/platform/password/change` | Change password |
 | GET | `/api/platform/google/login` | Google OAuth start |
@@ -29,12 +28,14 @@ Prefix legend:
 | GET | `/api/platform/github/callback` | GitHub OAuth callback |
 | GET/POST | `/api/platform/totp/*` | Account TOTP setup |
 | GET/POST/DELETE | `/api/platform/webauthn/*` | WebAuthn credentials |
-| GET/DELETE | `/api/platform/sessions/*` | Session list / revoke |
+| POST | `/api/platform/login/webauthn/options`, `/verify` | Security key sign-in step |
+| GET/POST/DELETE | `/api/platform/sessions/*` | Session list / revoke |
 | PUT | `/api/platform/theme` | Account light/dark/compact sync |
 | GET/POST/PATCH/DELETE | `/api/platform/instances/*` | CRUD queues, Spotify connect per queue |
-| GET/PUT/PATCH/DELETE | `/api/platform/account/*` | BYOK Spotify, platform settings, env editor |
+| GET/PUT | `/api/platform/instances/preferences/default-queue` | Default queue for the site root |
+| GET/PUT/PATCH/DELETE | `/api/platform/account/*` | BYOK Spotify, platform settings, legacy env JSON |
 | GET/POST/PATCH | `/api/platform/releases/*` | GitHub release check, acknowledge, update trigger |
-| POST | `/api/platform/releases/github-webhook` | Optional release webhook (raw body) |
+| POST | `/api/platform/releases/github-webhook` | Optional release webhook (raw body, signed with the webhook secret) |
 
 ## Instance (guest + admin)
 
@@ -64,11 +65,11 @@ Mounted under `/{slug}/api` after `instanceResolver`.
 | GET | `/guest/host-access` | Host admin chip visibility |
 | GET/POST | `/oauth-link-consent/*` | OAuth link consent |
 
-### Instance admin (session or legacy admin password)
+### Instance admin (account session of the queue owner)
 
 | Method | Path | Purpose |
 |--------|------|---------|
-| POST | `/admin/login`, `/admin/logout` | Legacy admin auth |
+| POST | `/admin/logout` | End the account session |
 | GET | `/admin/session` | Admin session state |
 | GET/PUT | `/admin/env` | Instance env (legacy tab) |
 | GET | `/admin/devices`, `/admin/devices/:id` | Devices |
@@ -80,7 +81,8 @@ Mounted under `/{slug}/api` after `instanceResolver`.
 | GET/POST/DELETE | `/admin/song-lists/*` | Playlists, imports, requests |
 | GET/POST/DELETE | `/admin/guest-allowlist` | Guest allowlist |
 | GET/PUT | `/config`, `/config/:key` | Instance configuration |
-| GET | `/auth/authorize`, `/auth/callback`, `/auth/status` | Spotify connect (instance) |
+| GET | `/auth/authorize`, `/auth/status` | Spotify connect through the account callback |
+| GET | `/auth/callback` | Legacy per-queue Spotify callback |
 | POST | `/auth/disconnect` | Disconnect Spotify |
 | GET/POST | `/prequeue/pending`, `/prequeue/approve/:id`, `/prequeue/decline/:id` | Prequeue moderation |
 

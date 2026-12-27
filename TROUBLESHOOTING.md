@@ -109,17 +109,12 @@ The app accepts these Spotify URL formats:
 
 ### Can't Access Admin Panel
 
-**Development:**
-- URL: http://localhost:3002
-- Default password: `admin`
-
-**Production:**
-- URL: http://localhost:3001
-- Default password: `admin`
+- URL: `{origin}/{slug}/admin`
+- Sign in with the admin account created at `/account/`
 
 **If password doesn't work:**
 - Check server logs for authentication errors
-- Verify admin password in database/config
+- Use Forgot password on `/account/login`
 
 ## General Debugging Tips
 

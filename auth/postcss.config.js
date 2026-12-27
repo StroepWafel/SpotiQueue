@@ -1,4 +1,7 @@
-/** Auth app uses plain CSS variables (no Tailwind). */
+import tailwindcss from 'tailwindcss'
+import autoprefixer from 'autoprefixer'
+import tailwindConfig from './tailwind.config.js'
+
 export default {
-  plugins: {},
-};
+  plugins: [tailwindcss(tailwindConfig), autoprefixer()]
+}

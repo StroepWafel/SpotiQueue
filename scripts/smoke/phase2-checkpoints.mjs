@@ -8,7 +8,7 @@
  *
  * Manual with live Spotify + Postgres:
  *   1. Guest: open /{slug}, add a track, vote on a guest-queued track.
- *   2. Admin: open /{slug}/admin (password or host session), Live queue -> Skip.
+ *   2. Admin: open /{slug}/admin (account session), Live queue -> Skip.
  */
 
 const origin = process.env.SMOKE_ORIGIN || 'http://localhost:5000';

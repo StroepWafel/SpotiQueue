@@ -4,6 +4,7 @@ WORKDIR /app
 
 COPY package*.json ./
 RUN npm ci --omit=dev --no-audit --no-fund
+COPY shared ./shared
 
 WORKDIR /app/client
 COPY client/package*.json ./
@@ -19,7 +20,7 @@ RUN npm run build
 
 WORKDIR /app/auth
 COPY auth/package*.json ./
-RUN npm ci --no-audit --no-fund --legacy-peer-deps
+RUN npm install --no-audit --no-fund --legacy-peer-deps
 COPY auth ./
 RUN npm run build
 

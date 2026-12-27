@@ -2,8 +2,8 @@ const express = require('express');
 const { query, queryOne, queryMany } = require('../db/pool');
 const { getConfig } = require('../utils/config');
 const { requireAdminSession, resolveAdminAuth } = require('../middleware/adminSession');
-const { isTotpEnabled, verifyTotp } = require('../utils/adminLogin');
-const { verifyAdminPassword, upgradePasswordToHashIfNeeded } = require('../utils/adminPassword');
+const { clearSessionCookie } = require('../utils/sessionCookies');
+const { routeHandler } = require('../utils/routeHandler');
 const { EDITABLE_ENV, EDITABLE_KEYS, listEditableEnvForAdmin, setEnvVar, removeEnvVar } = require('../utils/envFile');
 const { buildInstanceQueueUrl, getInstanceAdminUrl } = require('../utils/domains');
 
@@ -27,61 +27,19 @@ async function getCooldownFingerprintIds(instanceId, fingerprint) {
   return [fingerprint.id];
 }
 
-router.post('/login', async (req, res) => {
-  try {
-    const instanceId = req.instanceId;
-    const { password, totp } = req.body || {};
-    if (!(await verifyAdminPassword(instanceId, password))) {
-      return res.status(401).json({ error: 'Invalid password' });
-    }
-    if (await isTotpEnabled(instanceId)) {
-      if (!(await verifyTotp(instanceId, totp))) {
-        return res.status(401).json({ error: 'Invalid or missing TOTP code', totpRequired: true });
-      }
-    }
-    await upgradePasswordToHashIfNeeded(instanceId, password);
-    req.session.regenerate((regErr) => {
-      if (regErr) {
-        console.error('Session regenerate error:', regErr);
-        return res.status(500).json({ error: 'Session failed' });
-      }
-      req.session.adminAuthenticated = true;
-      req.session.adminInstanceId = instanceId;
-      req.session.save((saveErr) => {
-        if (saveErr) {
-          console.error('Session save error:', saveErr);
-          return res.status(500).json({ error: 'Session failed' });
-        }
-        res.json({ success: true, authenticated: true });
-      });
-    });
-  } catch (err) {
-    res.status(500).json({ error: err.message });
+router.post('/logout', routeHandler('admin_logout_failed', 'Logout failed', async (req, res) => {
+  if (req.session) {
+    await new Promise((resolve, reject) => req.session.destroy((err) => (err ? reject(err) : resolve())));
   }
-});
+  clearSessionCookie(res);
+  res.json({ success: true });
+}));
 
-router.post('/logout', (req, res) => {
-  req.session.destroy((err) => {
-    if (err) {
-      console.error('Session destroy error:', err);
-      return res.status(500).json({ error: 'Logout failed' });
-    }
-    res.json({ success: true });
-  });
-});
-
-router.get('/session', async (req, res) => {
-  try {
-    const auth = await resolveAdminAuth(req);
-    res.json({
-      authenticated: auth.authenticated,
-      authMethod: auth.authMethod,
-      totpRequired: auth.authenticated && auth.authMethod === 'password' ? await isTotpEnabled(req.instanceId) : false
-    });
-  } catch (err) {
-    res.status(500).json({ error: err.message });
-  }
-});
+router.get('/session', routeHandler('admin_session_failed', 'Could not load your session', async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  const auth = await resolveAdminAuth(req);
+  res.json({ authenticated: auth.authenticated, authMethod: auth.authMethod, signedIn: auth.signedIn });
+}));
 
 router.use(requireAdminSession);
 
