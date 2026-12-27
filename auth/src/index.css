@@ -35,6 +35,21 @@ input, button {
   padding: 0.5rem 0.75rem;
 }
 
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.linkish {
+  background: none;
+  border: none;
+  padding: 0;
+  color: #169c46;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
 button {
   background: #1db954;
   border: none;

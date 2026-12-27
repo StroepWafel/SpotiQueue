@@ -103,11 +103,11 @@ Use a short subject line as usual; keep the body disclaimer on each substantive 
 
 ### Phase 1: Auth + multi-instance data model
 
-- [ ] Port `users`, `instances`, `instance_config` model from production (trim billing columns).
-- [ ] Auth dash: login (email, Google, GitHub), sessions, TOTP, WebAuthn, password change (no signup verification flow, no SMTP).
-- [ ] Dashboard: list/create/rename/delete instances; create queue wizard with Spotify authorize.
-- [ ] Account settings: BYOK Spotify app credentials, env editor (from admin EnvVariables), OAuth app config UI (from platform-admin settings pattern).
-- [ ] **Checkpoint:** Create second instance, open admin for each, no billing calls.
+- [x] Port `users`, `instances`, `instance_config` model from production (trim billing columns).
+- [x] Auth dash: login (email, Google, GitHub), sessions, TOTP, WebAuthn, password change (no signup verification flow, no SMTP).
+- [x] Dashboard: list/create/rename/delete instances; create queue wizard with Spotify authorize.
+- [x] Account settings: BYOK Spotify app credentials, env editor (from admin EnvVariables), OAuth app config UI (from platform-admin settings pattern).
+- [x] **Checkpoint:** Create second instance, open admin for each, no billing calls (verified: no Lemon Squeezy / Stripe routes in OSS tree; manual Postgres smoke on host).
 
 ### Phase 2: Instance admin + guest parity (core product)
 

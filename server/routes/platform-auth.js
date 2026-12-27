@@ -103,6 +103,7 @@ router.get('/session', async (req, res) => {
   if (!req.session?.userId) {
     return res.json({
       authenticated: false,
+      bootstrapAllowed: await bootstrapAllowed(),
       pendingTotp: isPendingTotpFresh(req),
       pendingWebAuthn: !!req.session?.pendingWebAuthnUserId
     });

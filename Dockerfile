@@ -1,31 +1,36 @@
-FROM node:18-alpine
+FROM node:20-alpine
 
 WORKDIR /app
 
-# Build client first (before copying root package.json to avoid conflicts)
+COPY package*.json ./
+RUN npm ci --omit=dev --no-audit --no-fund
+
 WORKDIR /app/client
-COPY client/package.json ./
-RUN npm install --no-audit --no-fund --legacy-peer-deps
+COPY client/package*.json ./
+RUN npm ci --no-audit --no-fund --legacy-peer-deps
 COPY client ./
 RUN npm run build
 
-# Build admin (before copying root package.json to avoid conflicts)
 WORKDIR /app/admin
-COPY admin/package.json ./
-RUN npm install --no-audit --no-fund --legacy-peer-deps
+COPY admin/package*.json ./
+RUN npm ci --no-audit --no-fund --legacy-peer-deps
 COPY admin ./
 RUN npm run build
 
-# Now copy server code and install server dependencies
+WORKDIR /app/auth
+COPY auth/package*.json ./
+RUN npm ci --no-audit --no-fund --legacy-peer-deps
+COPY auth ./
+RUN npm run build
+
 WORKDIR /app
 COPY server ./server
-COPY package*.json ./
-RUN npm install --production
+COPY scripts ./scripts
+COPY tests ./tests
 
-# Create data directory
-RUN mkdir -p /app/data
+ENV NODE_ENV=production
+ENV PORT=3000
 
-EXPOSE 3000 3001
+EXPOSE 3000
 
-CMD ["node", "server/index.js"]
-
+CMD ["node", "server/index.oss.js"]

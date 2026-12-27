@@ -125,7 +125,7 @@ router.post('/:slug/spotify/disconnect', async (req, res) => {
     `UPDATE instances SET spotify_refresh_token_enc = NULL, spotify_user_id = NULL, spotify_display_name = NULL, updated_at = NOW() WHERE id = $1`,
     [instance.id]
   );
-  clearTokenCache();
+  clearTokenCache(instance.id);
   res.json({ success: true });
 });
 

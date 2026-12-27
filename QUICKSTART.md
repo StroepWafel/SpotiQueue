@@ -95,6 +95,54 @@ To require guests to sign in before queueing:
 
 See README for OAuth app setup details.
 
+## Multi-instance OSS (Postgres, `saas-to-oss-migration` branch)
+
+This path layout replaces the legacy SQLite single-queue dev server.
+
+### Prerequisites
+
+- Node.js 20+
+- PostgreSQL 16+ (or `docker compose up -d postgres` from this repo)
+
+### Environment
+
+Create `.env` in the repo root:
+
+```env
+DATABASE_URL=postgresql://spotiqueue:spotiqueue@localhost:5432/spotiqueue
+SESSION_SECRET=change-me-to-at-least-32-random-characters
+ENCRYPTION_KEY=change-me-to-at-least-32-random-characters!!
+ALLOW_INSECURE_DEV=1
+PUBLIC_ORIGIN=http://localhost:3000
+PORT=5000
+```
+
+`ENCRYPTION_KEY` encrypts BYOK Spotify secrets at rest. `ALLOW_INSECURE_DEV=1` allows local HTTP cookies.
+
+### Run
+
+```bash
+npm run install:all
+npm run dev
+```
+
+| App | Dev URL |
+|-----|---------|
+| Account (login, dashboard) | http://localhost:3003/account/ |
+| Guest queue | http://localhost:3000/{your-queue-id} |
+| Instance admin | http://localhost:3002/{your-queue-id}/admin |
+| API | http://localhost:5000 |
+
+1. Open the account app and create the first user (bootstrap) or register.
+2. Add Spotify app credentials under Account → Settings.
+3. Create a queue with a URL id (for example `party`).
+4. Connect Spotify for that queue from the dashboard.
+5. Open guest at `http://localhost:3000/party` and admin at `http://localhost:3002/party/admin`.
+
+Password reset without SMTP: use Forgot password; the server logs a six-digit code (2 minute TTL).
+
+Production-style single port: `npm run build && npm start` serves `/account`, `/{id}`, and `/{id}/admin` on `PORT` (default 3000 in Docker).
+
 ## Next Steps
 
 - Change admin password in admin panel → Configuration
