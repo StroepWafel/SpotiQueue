@@ -4,6 +4,7 @@ import { useUrlSectionScroll } from '@/lib/useUrlSection'
 import { cn } from '@/lib/utils'
 import { Card, CardContent } from './ui/card'
 import CopyTrackIdButton from './CopyTrackIdButton'
+import { layoutAxisLabels } from '@shared/chartAxis.js'
 import { formatDisplayDate, formatDisplayDateTime, formatDisplayTime } from '@shared/formatDate.js'
 
 const RANGES = [
@@ -107,9 +108,9 @@ function AttemptsChart({ buckets, range }) {
   const innerH = h - pad.top - pad.bottom
   const n = Math.max(buckets.length, 1)
   const step = n > 1 ? innerW / (n - 1) : 0
-  const labelEvery = Math.max(1, Math.ceil(n / Math.max(2, Math.min(8, Math.floor(w / 72)))))
 
   const xAt = (i) => pad.left + (n > 1 ? i * step : innerW / 2)
+  const axisLabels = layoutAxisLabels(buckets.map((b) => formatBucketLabel(b.t, range)), xAt, w)
   const yAt = (v) => pad.top + innerH - ((v || 0) / max) * innerH
 
   const tip = hover != null && buckets[hover]
@@ -167,11 +168,11 @@ function AttemptsChart({ buckets, range }) {
         )}
         {buckets.map((b, i) => (
           <g key={b.t}>
-            {i % labelEvery === 0 && (
+            {axisLabels.has(i) && (
               <text
-                x={xAt(i)}
+                x={axisLabels.get(i)}
                 y={h - 8}
-                textAnchor={i === 0 ? 'start' : xAt(i) > w - 30 ? 'end' : 'middle'}
+                textAnchor="start"
                 className="fill-muted-foreground"
                 style={{ fontSize: 10 }}
               >
@@ -323,8 +324,8 @@ function DepthChart({ series, range }) {
   const innerH = h - pad.top - pad.bottom
   const n = Math.max(buckets.length, 1)
   const step = n > 1 ? innerW / (n - 1) : 0
-  const labelEvery = Math.max(1, Math.ceil(n / Math.max(2, Math.min(8, Math.floor(w / 72)))))
   const xAt = (i) => pad.left + (n > 1 ? i * step : innerW / 2)
+  const axisLabels = layoutAxisLabels(buckets.map((b) => formatBucketLabel(b.t, range)), xAt, w)
   const yAt = (v) => pad.top + innerH - ((v || 0) / max) * innerH
   const unit = periodUnit(range)
 
@@ -379,11 +380,11 @@ function DepthChart({ series, range }) {
         )}
         {buckets.map((b, i) => (
           <g key={b.t}>
-            {i % labelEvery === 0 && (
+            {axisLabels.has(i) && (
               <text
-                x={xAt(i)}
+                x={axisLabels.get(i)}
                 y={h - 8}
-                textAnchor={i === 0 ? 'start' : xAt(i) > w - 30 ? 'end' : 'middle'}
+                textAnchor="start"
                 className="fill-muted-foreground"
                 style={{ fontSize: 10 }}
               >

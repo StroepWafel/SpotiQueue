@@ -2,7 +2,6 @@ const axios = require('axios');
 const crypto = require('crypto');
 const { query, queryOne } = require('../db/pool');
 const { encrypt } = require('./encryption');
-const { clearTokenCache } = require('./spotify');
 const { resolveSpotifyAppCredentials } = require('./spotifyAppCredentials');
 const { getSpotifyAccountRedirectUri, getSpotifyAccountRedirect, getInstanceAdminUrl, getAccountOrigin, getPublicOrigin, isSpotifyLoopbackHost } = require('./domains');
 const { isHardenedRuntime } = require('./runtime');
@@ -160,7 +159,7 @@ async function completeInstanceSpotifyCallback(req, res) {
       [instance.id, encrypt(tokenResponse.data.refresh_token), userResponse.data.id, displayName]
     );
     clearSpotifyOAuthBinderCookie(res);
-    clearTokenCache(instance.id);
+    require('./localQueue').resetSpotifyConnection(instance.id);
     if (req.session) delete req.session.spotifyOAuthReturn;
     logger.info('instance_spotify_connected', { ...logger.requestFields(req), instanceId: instance.id, spotifyUserId: userResponse.data.id });
     return res.redirect(`${getInstanceAdminUrl(instance.slug)}?p=spotify&connected=1`);

@@ -35,9 +35,24 @@ const GUEST_WHITELIST_LIST_SQL_FULL = `
   FROM guest_whitelist w
   LEFT JOIN fingerprints f
     ON f.instance_id = w.instance_id AND f.id = w.fingerprint_id
-  LEFT JOIN guest_identities gi ON gi.id = w.guest_identity_id
+  LEFT JOIN LATERAL (
+    SELECT g.google_username, g.github_username, g.discord_username, g.verified_email
+    FROM guest_identities g
+    WHERE g.id = w.guest_identity_id
+      OR (w.guest_identity_id IS NULL AND (
+        g.google_id = w.allowed_google_id OR g.github_id = w.allowed_github_id OR g.discord_id = w.allowed_discord_id
+      ))
+    LIMIT 1
+  ) gi ON TRUE
   WHERE w.instance_id = $1
   ORDER BY w.created_at DESC`;
+
+function providerAccount(row) {
+  if (row.allowed_github_id) return `GitHub ID ${row.allowed_github_id}`;
+  if (row.allowed_google_id) return `Google ID ${row.allowed_google_id}`;
+  if (row.allowed_discord_id) return `Discord ID ${row.allowed_discord_id}`;
+  return null;
+}
 
 function mapGuestWhitelistRow(row) {
   const fingerprint = row.fingerprint_username ? { username: row.fingerprint_username } : null;
@@ -51,6 +66,7 @@ function mapGuestWhitelistRow(row) {
   return {
     ...row,
     allowed_email: row.allowed_email || null,
+    provider_account: providerAccount(row),
     display_id: row.fingerprint_id ? formatDeviceDisplayId(row.fingerprint_id) : null,
     label:
       row.allowed_email ||
@@ -59,7 +75,7 @@ function mapGuestWhitelistRow(row) {
       row.google_username ||
       row.github_username ||
       row.discord_username ||
-      (row.fingerprint_id ? formatDeviceDisplayId(row.fingerprint_id) : 'Guest')
+      (row.fingerprint_id ? formatDeviceDisplayId(row.fingerprint_id) : providerAccount(row) || 'Guest')
   };
 }
 

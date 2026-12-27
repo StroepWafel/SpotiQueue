@@ -18,7 +18,7 @@
 
 **How to Debug:**
 1. Check server console logs for detailed error messages
-2. Verify the credentials saved in account settings
+2. Verify the credentials saved in System settings
 3. Test Spotify API credentials manually:
    ```bash
    curl -X POST "https://accounts.spotify.com/api/token" \
@@ -129,10 +129,8 @@ Spotify only accepts HTTPS redirect URIs, or HTTP on `127.0.0.1`. When `PUBLIC_O
 
 4. **Test API Endpoints:**
    ```bash
-   # Test search (replace with your server URL)
-   curl -X POST http://localhost:3000/{slug}/api/queue/search \
-     -H "Content-Type: application/json" \
-     -d '{"query":"test"}'
+   curl http://localhost:3000/api/status
+   curl http://localhost:3000/{slug}/api/config/public
    ```
 
 ## Still Having Issues?

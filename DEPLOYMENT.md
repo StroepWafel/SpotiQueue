@@ -263,8 +263,8 @@ npm run preview:demo
 **Dev with demo mocks:**
 
 ```bash
-cd client && npm run dev:demo   # port 3000
-cd admin && npm run dev:demo    # port 3002
+cd client && npm run dev:demo   # http://localhost:3000/SpotiQueue/
+cd admin && npm run dev:demo    # http://localhost:3002/SpotiQueue/admin/
 ```
 
 ## Tests

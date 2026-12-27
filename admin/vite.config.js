@@ -15,7 +15,7 @@ export default defineConfig(({ command, mode }) => {
     (process.env.SPOTIQUEUE_DEV_UNIFIED === '1' || process.env.SPOTIQUEUE_DEV_UNIFIED === 'true')
   if (unifiedDev) {
     base = '/_admin/'
-  } else if (command === 'build') {
+  } else if (command === 'build' || isDemo) {
     if (isDemo && mode === 'demo-local') {
       base = '/admin/'
     } else if (isDemo) {
@@ -44,16 +44,6 @@ export default defineConfig(({ command, mode }) => {
     server: {
       port: 3002,
       host: true,
-      proxy: {
-        '^/(?!account|api|_admin|@vite|@fs|@id|node_modules)[^/]+/api': {
-          target: 'http://localhost:5000',
-          changeOrigin: true,
-        },
-        '/api': {
-          target: 'http://localhost:5000',
-          changeOrigin: true,
-        },
-      },
     },
   }
 })

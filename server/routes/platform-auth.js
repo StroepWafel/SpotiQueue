@@ -9,6 +9,7 @@ const {
   normalizeEmail,
   isValidEmailFormat,
   createEmailToken,
+  discardEmailToken,
   consumeEmailToken,
   findEmailToken,
   sendPasswordResetEmail,
@@ -16,7 +17,6 @@ const {
   findPasswordResetLogCode,
   consumePasswordResetLogCode,
   isSmtpConfigured,
-  invalidateEmailTokens,
   invalidatePasswordResets,
   recordPasswordResetLogCodeFailure,
   PASSWORD_RESET_TTL_MS,
@@ -144,6 +144,18 @@ async function finishOAuthLogin(req, res, user, { remember, returnTo }) {
   return res.redirect(`${getAccountOrigin()}/dashboard`);
 }
 
+const resetRequests = new Map();
+
+/** Run reset requests for one user in turn so only the latest link or code stays valid. */
+function queueResetRequest(userId, fn) {
+  const next = (resetRequests.get(userId) || Promise.resolve()).catch(() => {}).then(fn);
+  resetRequests.set(userId, next);
+  next.catch(() => {}).finally(() => {
+    if (resetRequests.get(userId) === next) resetRequests.delete(userId);
+  });
+  return next;
+}
+
 async function sendPasswordResetForUser(user, delivery) {
   if (delivery === 'email') {
     const tokenResult = await createEmailToken(user.id, 'password_reset', {
@@ -155,12 +167,12 @@ async function sendPasswordResetForUser(user, delivery) {
     try {
       await sendPasswordResetEmail(user.email, tokenResult.token, user.id);
     } catch (err) {
-      await invalidateEmailTokens(user.id, 'password_reset');
+      await discardEmailToken(tokenResult.token);
       throw err;
     }
-    return;
+    return { code: null };
   }
-  await issuePasswordResetLogCode(user.id);
+  return issuePasswordResetLogCode(user.id);
 }
 
 router.get('/public-config', routeHandler('public_config_failed', 'Could not load configuration', async (req, res) => {
@@ -314,15 +326,23 @@ router.post('/password/forgot', passwordResetLimiter, routeHandler('password_for
   let delivery = (await isSmtpConfigured()) ? 'email' : 'log';
   const user = await queryOne('SELECT id, email, banned_at FROM users WHERE email = $1', [email]);
   if (user && !user.banned_at) {
-    try {
-      await sendPasswordResetForUser(user, delivery);
-    } catch (err) {
-      if (delivery !== 'email') throw err;
-      if (err.code === 'email_daily_limit') return res.status(429).json({ error: err.message, code: err.code });
-      logger.warn('password_reset_email_failed', { message: err.message });
-      delivery = 'log';
-      await issuePasswordResetLogCode(user.id);
-    }
+    const failure = await queueResetRequest(user.id, async () => {
+      let result;
+      try {
+        result = await sendPasswordResetForUser(user, delivery);
+      } catch (err) {
+        if (delivery !== 'email') throw err;
+        if (err.code === 'email_daily_limit') return err;
+        logger.warn('password_reset_email_failed', { message: err.message });
+        delivery = 'log';
+        result = await issuePasswordResetLogCode(user.id);
+      }
+      if (delivery === 'log' && !result.code) {
+        return Object.assign(new Error('Too many reset codes were created in the last hour. Try again later.'), { code: 'reset_code_limit' });
+      }
+      return null;
+    });
+    if (failure) return res.status(429).json({ error: failure.message, code: failure.code });
   }
   res.json({ ...FORGOT_GENERIC, delivery });
 }));

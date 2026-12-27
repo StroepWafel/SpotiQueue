@@ -90,12 +90,30 @@ async function seedPlatformAdmin() {
   if (user) logger.info('platform_admin_seeded', { email: normalized });
 }
 
+/** Carry over Spotify app credentials from the environment variables older installs used. Runs once. */
+async function importLegacySpotifyEnv() {
+  const clientId = (process.env.SPOTIFY_CLIENT_ID || '').trim();
+  const clientSecret = (process.env.SPOTIFY_CLIENT_SECRET || '').trim();
+  if (!clientId || !clientSecret) return;
+  const { getPlatformSetting, setPlatformSetting } = require('./utils/config');
+  if (await getPlatformSetting('legacy_spotify_env_imported')) return;
+  const { rows } = await query('SELECT id, spotify_client_id FROM users ORDER BY created_at LIMIT 1');
+  if (!rows[0]) return;
+  if (!rows[0].spotify_client_id) {
+    const { encrypt } = require('./utils/encryption');
+    await query('UPDATE users SET spotify_client_id = $1, spotify_client_secret_enc = $2 WHERE id = $3', [clientId, encrypt(clientSecret), rows[0].id]);
+    logger.info('legacy_spotify_env_imported');
+  }
+  await setPlatformSetting('legacy_spotify_env_imported', 'true');
+}
+
 async function initDatabase() {
   if (!process.env.DATABASE_URL) {
     throw new Error('DATABASE_URL is required (SQLite is not supported in this OSS build)');
   }
   await runMigrations();
   await seedPlatformAdmin();
+  await importLegacySpotifyEnv();
   await require('./utils/platformSettings').applyRuntimeHostSettings();
   logger.info('database_initialized');
 }
@@ -106,6 +124,7 @@ function getDb() {
 
 module.exports = {
   initDatabase,
+  importLegacySpotifyEnv,
   getDb,
   seedDefaultInstanceConfig,
   resetInstanceConfigToDefaults,

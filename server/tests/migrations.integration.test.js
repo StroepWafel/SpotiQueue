@@ -81,6 +81,23 @@ describe('migrations keep existing data', { skip: ADMIN_URL ? false : 'Set TEST_
     }
   });
 
+  it('008 keeps earlier bans enforced', async () => {
+    const { db, id, userId, one, apply } = await upTo('008_song_lists.sql');
+    try {
+      const other = (await one(`INSERT INTO instances (slug, owner_user_id) VALUES ('other', $1) RETURNING id`, [userId])).id;
+      for (const inst of [id, other]) {
+        await db.query(`INSERT INTO instance_config (instance_id, key, value) VALUES ($1, 'song_blacklist_enabled', 'false')`, [inst]);
+      }
+      await db.query(`INSERT INTO banned_tracks (instance_id, track_id) VALUES ($1, 't1')`, [id]);
+      await apply();
+      const value = async (inst) => (await one(`SELECT value FROM instance_config WHERE instance_id = $1 AND key = 'song_blacklist_enabled'`, [inst])).value;
+      assert.equal(await value(id), 'true');
+      assert.equal(await value(other), 'false');
+    } finally {
+      await db.end();
+    }
+  });
+
   it('009 moves the old theme preset and drops retired keys', async () => {
     const { db, id, apply } = await upTo('009_queue_themes.sql');
     try {

@@ -312,6 +312,9 @@ export default function GuestAllowlist({ active = true }) {
                           {entry.display_id}
                         </span>
                       )}
+                      {!entry.allowed_email && !entry.display_id && entry.provider_account && entry.label !== entry.provider_account && (
+                        <span className="font-mono">{entry.provider_account}{entry.created_at ? ' · ' : ''}</span>
+                      )}
                       {(entry.allowed_email || entry.display_id) && entry.created_at ? ' · ' : ''}
                       {entry.created_at ? `Added ${formatAddedAt(entry.created_at)}` : ''}
                     </p>

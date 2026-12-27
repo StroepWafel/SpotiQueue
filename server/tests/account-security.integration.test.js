@@ -214,6 +214,8 @@ describe('account security and System settings', { skip }, () => {
     const r = await c('/api/platform/password/forgot', { body: { email: ADMIN.email } });
     assert.equal(r.body.delivery, 'log');
     assert.equal((await app.db.queryOne('SELECT COUNT(*)::int AS n FROM email_tokens WHERE used_at IS NULL')).n, 0);
+    const retry = await c('/api/platform/password/forgot', { body: { email: ADMIN.email } });
+    assert.equal(retry.body.delivery, 'log');
 
     await app.db.query('DELETE FROM email_tokens');
     await app.db.query(`INSERT INTO email_sends (recipient_email, user_id) SELECT $1, $2 FROM generate_series(1, $3)`, [ADMIN.email, userId, email.EMAIL_DAILY_LIMIT]);
@@ -221,6 +223,60 @@ describe('account security and System settings', { skip }, () => {
     assert.equal(limited.status, 429);
     assert.equal(limited.body.code, 'email_daily_limit');
     await setResolvedPlatformSetting('smtp_host', '');
+  });
+
+  it('keeps one live reset code under parallel requests and reports the hourly limit', async () => {
+    await app.db.query('DELETE FROM password_reset_log_codes');
+    const c = app.client();
+    const forgot = () => c('/api/platform/password/forgot', { body: { email: ADMIN.email } });
+    const results = await Promise.all([forgot(), forgot(), forgot()]);
+    for (const r of results) assert.equal(r.body.delivery, 'log');
+    assert.equal((await app.db.queryOne('SELECT COUNT(*)::int AS n FROM password_reset_log_codes WHERE used_at IS NULL')).n, 1);
+    for (let i = 3; i < 10; i += 1) await email.issuePasswordResetLogCode(userId);
+    const limited = await forgot();
+    assert.equal(limited.status, 429);
+    assert.equal(limited.body.code, 'reset_code_limit');
+    await app.db.query('DELETE FROM password_reset_log_codes');
+  });
+
+  it('ends pending second-factor challenges when the password changes', async () => {
+    const codes = await enableTotp();
+    const pending = app.client();
+    const totpChallenge = (await login(pending)).body.totpChallenge;
+    const { code } = await email.issuePasswordResetLogCode(userId);
+    const r = await app.client()('/api/platform/password/reset', { body: { email: ADMIN.email, logCode: code, password: ADMIN.password, totpCode: codes[1] } });
+    assert.equal(r.status, 200, r.text);
+    assert.equal((await pending('/api/platform/login/totp', { body: { code: codes[0], totpChallenge } })).status, 401);
+    await totp.disableUserTotp(userId);
+
+    await app.db.query(`INSERT INTO user_webauthn_credentials (user_id, credential_id, public_key) VALUES ($1, 'cred3', 'x')`, [userId]);
+    const key = app.client();
+    assert.equal((await login(key)).body.requiresWebAuthn, true);
+    await require('../utils/sessionCookies').destroyUserSessions(userId);
+    assert.equal((await key('/api/platform/login/webauthn/options', { body: {} })).status, 401);
+    await app.db.query('DELETE FROM user_webauthn_credentials');
+    await login(app.owner);
+  });
+
+  it('tells saved settings apart from environment fallbacks', async () => {
+    const { getAccountSettingsPayload, applyAccountSettingsPatch } = require('../utils/platformSettings');
+    process.env.DISCORD_CLIENT_SECRET = 'from-env';
+    try {
+      let s = await getAccountSettingsPayload();
+      assert.equal(s.discord_client_secret_configured, true);
+      assert.equal(s.discord_client_secret_stored, false);
+      await applyAccountSettingsPatch({ discord_client_secret: 'saved', log_level: 'warn' });
+      s = await getAccountSettingsPayload();
+      assert.equal(s.discord_client_secret_stored, true);
+      assert.equal(s.log_level_stored, true);
+      await applyAccountSettingsPatch({ discord_client_secret: '', log_level: '' });
+      s = await getAccountSettingsPayload();
+      assert.equal(s.discord_client_secret_stored, false);
+      assert.equal(s.log_level_stored, false);
+      assert.equal(s.log_level, s.log_level_default);
+    } finally {
+      delete process.env.DISCORD_CLIENT_SECRET;
+    }
   });
 
   it('restores the default remembered lifetime when cleared', async () => {

@@ -4,7 +4,7 @@ function resolvePublicOrigin() {
   const explicit = String(process.env.PUBLIC_ORIGIN || '').trim();
   if (explicit) return explicit.replace(/\/$/, '');
   const hardened = isHardenedRuntime();
-  const port = process.env.PORT || 5000;
+  const port = process.env.PORT || 3000;
   if (!hardened) return `http://localhost:${port}`;
   const base = String(process.env.BASE_DOMAIN || '').trim();
   if (!base) return `http://localhost:${port}`;

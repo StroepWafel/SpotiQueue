@@ -1,7 +1,7 @@
 const express = require('express');
 const { query, queryOne } = require('../db/pool');
 const { requirePlatformSession, readOnlyAccountPayload } = require('../middleware/auth');
-const { clearTokenCache, clearPlayerCaches } = require('../utils/spotify');
+const { resetSpotifyConnection } = require('../utils/localQueue');
 const { resolveSpotifyDisplayName } = require('../utils/spotifyProfile');
 const { getSpotifyAccountRedirectUri, isValidInstanceSlug, buildInstanceQueueUrl } = require('../utils/domains');
 const { deleteInstanceById } = require('../utils/userAdmin');
@@ -181,8 +181,7 @@ router.post('/:slug/spotify/disconnect', routeHandler('instance_route_failed', '
     `UPDATE instances SET spotify_refresh_token_enc = NULL, spotify_user_id = NULL, spotify_display_name = NULL, updated_at = NOW() WHERE id = $1`,
     [instance.id]
   );
-  clearTokenCache(instance.id);
-  clearPlayerCaches(instance.id);
+  resetSpotifyConnection(instance.id);
   logger.info('instance_spotify_disconnected', { ...logger.requestFields(req), instanceId: instance.id, via: 'platform' });
   res.json({ success: true });
 }));

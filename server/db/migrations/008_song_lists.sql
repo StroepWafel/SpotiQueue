@@ -55,6 +55,11 @@ ALTER TABLE banned_tracks
   ADD COLUMN IF NOT EXISTS playlist_id UUID REFERENCES song_playlists(id) ON DELETE CASCADE;
 CREATE INDEX IF NOT EXISTS banned_tracks_instance_track_idx ON banned_tracks (instance_id, track_id);
 
+-- Earlier bans were always enforced, so keep the merged blacklist on for those queues.
+UPDATE instance_config c SET value = 'true'
+WHERE c.key = 'song_blacklist_enabled' AND c.value = 'false'
+  AND EXISTS (SELECT 1 FROM banned_tracks b WHERE b.instance_id = c.instance_id);
+
 -- Keep tracks from the old named lists as manual entries.
 INSERT INTO whitelisted_tracks (instance_id, track_id, track_name, artist_name, album_art, source, created_at)
 SELECT DISTINCT ON (p.instance_id, t.track_id)

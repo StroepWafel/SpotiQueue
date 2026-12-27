@@ -109,8 +109,6 @@ An unknown `p` falls back to the default page and an unknown `s` is dropped. Swi
 
 Theme and compact mode are shared by `/account`, the guest queue, bigscreen and instance admin.
 
-Dev: Vite admin on port 3002 with the same `/{slug}/admin` path prefix.
-
 ## Excluded from default OSS (locked)
 
 Not mounted and not linked in the default UI:
@@ -119,7 +117,7 @@ Not mounted and not linked in the default UI:
 - Marketing SPA routes (`/gallery`, `/what-is`, landing funnel pages)
 - Host legal policy pages (`/terms`, `/privacy`, `/data-retention`, `/hosting-policy`)
 
-Production server returns 404 for those page paths. Use `npm run start:legacy` only for the historical single-queue SQLite layout; it is not the multi-instance OSS product.
+Production server returns 404 for those page paths.
 
 ## Demo (GitHub Pages only)
 

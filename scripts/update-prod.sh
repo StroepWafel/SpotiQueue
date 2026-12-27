@@ -22,7 +22,7 @@ main() {
 
   UNIT="${SPOTIQUEUE_SYSTEMD_UNIT:-spotiqueue}"
   UNIT="${UNIT%.service}"
-  PORT_VALUE="${PORT:-5000}"
+  PORT_VALUE="${PORT:-3000}"
   HEALTH_URL="http://127.0.0.1:${PORT_VALUE}/api/health"
   MAINTENANCE_FLAG="$ROOT/.maintenance"
   STAGING="build.next"

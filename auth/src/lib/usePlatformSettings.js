@@ -4,6 +4,8 @@ import { useSession } from './session'
 import { useFieldErrors } from '@/components/Field'
 
 const isSecret = (settings, key) => Object.prototype.hasOwnProperty.call(settings, `${key}_configured`)
+const savedValue = (settings, key) => (settings[`${key}_stored`] === false ? '' : settings[key] || '')
+const draftValue = (settings, key) => (isSecret(settings, key) ? '' : savedValue(settings, key))
 
 /** Load and save a subset of platform settings. Secret inputs stay blank unless replaced. */
 export default function usePlatformSettings(keys) {
@@ -23,7 +25,7 @@ export default function usePlatformSettings(keys) {
       const settings = data.settings || {}
       setSaved(settings)
       setRuntime(data.runtime || null)
-      setDraft(Object.fromEntries(keyList.split(',').map((k) => [k, k in keep ? keep[k] : isSecret(settings, k) ? '' : settings[k] || ''])))
+      setDraft(Object.fromEntries(keyList.split(',').map((k) => [k, k in keep ? keep[k] : draftValue(settings, k)])))
     } catch (err) {
       setError(apiError(err, 'Could not load settings.'))
     }
@@ -35,7 +37,7 @@ export default function usePlatformSettings(keys) {
     if (!saved) return {}
     const out = {}
     for (const [k, v] of Object.entries(draft)) {
-      if (isSecret(saved, k) ? v !== '' : v !== (saved[k] || '')) out[k] = v
+      if (isSecret(saved, k) ? v !== '' : v !== savedValue(saved, k)) out[k] = v
     }
     return out
   }, [draft, saved])
@@ -61,7 +63,7 @@ export default function usePlatformSettings(keys) {
   }
 
   const discard = () => {
-    setDraft(Object.fromEntries(keyList.split(',').map((k) => [k, isSecret(saved, k) ? '' : saved[k] || ''])))
+    setDraft(Object.fromEntries(keyList.split(',').map((k) => [k, draftValue(saved, k)])))
     fields.reset()
     setError('')
   }
@@ -80,7 +82,7 @@ export default function usePlatformSettings(keys) {
       attempt: fields.attempt,
       autoComplete: secret ? 'new-password' : 'off',
       spellCheck: false,
-      ...(secret ? { type: 'password', placeholder: saved[`${key}_configured`] ? 'Saved. Type to replace.' : '' } : {})
+      ...(secret ? { type: 'password', placeholder: saved[`${key}_stored`] ? 'Saved. Type to replace.' : saved[`${key}_configured`] ? 'Set in .env. Type to override.' : '' } : {})
     }
   }
 

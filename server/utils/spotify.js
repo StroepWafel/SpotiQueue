@@ -146,10 +146,19 @@ function credentialKey({ clientId, clientSecret, refreshToken }) {
 
 /**
  * Report whether this queue has the Spotify setup it needs, without calling Spotify.
- * @returns {Promise<'ready'|'not_configured'|'not_connected'>}
+ * @returns {Promise<'ready'|'not_configured'|'not_connected'|'reconnect_required'>}
  */
 async function getSpotifySetupState(instance) {
-  const { clientId, clientSecret, refreshToken } = await getInstanceCredentials(instance);
+  let credentials;
+  try {
+    credentials = await getInstanceCredentials(instance);
+  } catch (err) {
+    if (!err.spotifyUnavailable) throw err;
+    const { resolveSpotifyAppCredentials } = require('./spotifyAppCredentials');
+    const app = await resolveSpotifyAppCredentials(instance);
+    return app.clientId && app.clientSecret ? 'reconnect_required' : 'not_configured';
+  }
+  const { clientId, clientSecret, refreshToken } = credentials;
   if (!clientId || !clientSecret) return 'not_configured';
   if (!refreshToken) return 'not_connected';
   return 'ready';
@@ -470,7 +479,11 @@ async function getAlbumTracks(instance, albumId, { max = 1000 } = {}) {
   return tracks;
 }
 
-async function getNowPlaying(instance) {
+/**
+ * The current Spotify track, or null when nothing plays. With `strict`, a failed read
+ * that has no recent value to fall back on throws instead of looking idle.
+ */
+async function getNowPlaying(instance, { strict = false } = {}) {
   const instanceId = instance.id;
   if (!instance.spotify_user_id) {
     logPlayerDebug(instanceId, 'spotify_now_playing', {
@@ -492,9 +505,9 @@ async function getNowPlaying(instance) {
 
   const clientId = await getClientId(instance);
   if (isAppBudgetExhausted(clientId)) {
-    const cached = readCache(nowPlayingCache, instanceId, NOW_PLAYING_CACHE_TTL_MS, {
-      allowStale: true
-    }) ?? null;
+    const stale = readCache(nowPlayingCache, instanceId, NOW_PLAYING_CACHE_TTL_MS, { allowStale: true });
+    if (stale === undefined && strict) throw spotifyAuthError('spotify_unreachable', 'Spotify rate limit reached');
+    const cached = stale ?? null;
     logPlayerDebug(instanceId, 'spotify_now_playing', {
       result: 'app_budget_cache',
       cached: cached != null,
@@ -553,11 +566,18 @@ async function getNowPlaying(instance) {
     if (error.response?.status === 401) clearTokenCache(instanceId);
     if (error.response?.status === 429) {
       notePlayerRateLimit(clientId, error, instanceId);
-      return readCache(nowPlayingCache, instanceId, NOW_PLAYING_CACHE_TTL_MS, { allowStale: true }) ?? null;
+      const stale = readCache(nowPlayingCache, instanceId, NOW_PLAYING_CACHE_TTL_MS, { allowStale: true });
+      if (stale === undefined && strict) throw error;
+      return stale ?? null;
     }
-    if (error.spotifyUnavailable) return null;
+    if (error.spotifyUnavailable && error.code !== 'spotify_unreachable') {
+      if (strict) throw error;
+      return null;
+    }
     logPlayerWarn(instanceId, 'spotify_now_playing_error', summarizeSpotifyError(error));
-    return readCache(nowPlayingCache, instanceId, NOW_PLAYING_CACHE_TTL_MS, { allowStale: true }) ?? null;
+    const stale = readCache(nowPlayingCache, instanceId, NOW_PLAYING_CACHE_TTL_MS, { allowStale: true });
+    if (stale === undefined && strict) throw error;
+    return stale ?? null;
   }
 }
 
@@ -809,12 +829,7 @@ async function getQueue(instance) {
     }
     if (error.spotifyUnavailable) throw error;
     logPlayerWarn(instanceId, 'spotify_queue_error', summarizeSpotifyError(error));
-    if (!error.isAxiosError) throw error;
-    const status = error.response?.status;
-    if (status === 401 || status === 403) {
-      throw spotifyAuthError('spotify_reconnect_required', 'Spotify rejected this connection. Reconnect Spotify.');
-    }
-    throw spotifyAuthError('spotify_unreachable', error.response?.data?.error?.message || 'Could not reach Spotify');
+    throw error;
   }
 }
 

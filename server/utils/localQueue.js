@@ -8,7 +8,9 @@ const {
   startPlayback,
   skipToNext,
   getQueue,
-  isNoActiveDeviceError
+  isNoActiveDeviceError,
+  clearTokenCache,
+  clearPlayerCaches
 } = require('./spotify');
 const { getConfig } = require('./config');
 const { spotifyStateFromError, spotifyMessage } = require('./spotifyAvailability');
@@ -330,10 +332,16 @@ async function buildCurrentQueuePayload(instance, opts = {}) {
         spotifyStateCache.set(instanceId, state);
         if (state === 'unreachable') spotifyQueue = spotifyTailCache.get(instanceId) || [];
         else spotifyTailCache.delete(instanceId);
-      } else logger.warn('local_queue_spotify_queue_failed', {
-        instanceId,
-        ...logger.errorFields(err)
-      });
+      } else {
+        // The Spotify queue is only extra rows. Keep the last ones until the next refresh.
+        queueTailLastFetch.set(instanceId, Date.now());
+        spotifyStateCache.delete(instanceId);
+        spotifyQueue = spotifyTailCache.get(instanceId) || [];
+        logger.warn('local_queue_spotify_queue_failed', {
+          instanceId,
+          ...logger.errorFields(err)
+        });
+      }
     }
   } else {
     spotifyQueue = spotifyTailCache.get(instanceId) || [];
@@ -680,8 +688,9 @@ async function processInstancePlayback(instance) {
 
   let nowPlaying = null;
   try {
-    nowPlaying = await getNowPlaying(instance);
+    nowPlaying = await getNowPlaying(instance, { strict: true });
   } catch (err) {
+    if (err.spotifyUnavailable && err.code !== 'spotify_unreachable') return;
     logger.warn('playback_now_playing_failed', { instanceId, ...logger.errorFields(err) });
     return;
   }
@@ -859,8 +868,17 @@ function resetSpotifyTailCache(instanceId) {
   spotifyStateCache.delete(instanceId);
 }
 
+/** Forget everything cached for a queue's previous Spotify connection. */
+function resetSpotifyConnection(instanceId) {
+  clearTokenCache(instanceId);
+  clearPlayerCaches(instanceId);
+  resetSpotifyTailCache(instanceId);
+  require('../routes/queue').invalidateQueueCache(instanceId);
+}
+
 module.exports = {
   resetSpotifyTailCache,
+  resetSpotifyConnection,
   HANDOFF_LEAD_MS,
   HANDOFF_STALE_MS,
   remainingMs,

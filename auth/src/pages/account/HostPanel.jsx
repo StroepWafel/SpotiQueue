@@ -30,6 +30,7 @@ export default function HostPanel({ readOnly, active = true }) {
             <div>
               <label htmlFor="log-level" className="mb-1.5 block text-sm font-medium text-foreground">Log level</label>
               <select id="log-level" className="field-input" value={log.value} onChange={log.onChange}>
+                <option value="">Default ({form.saved.log_level_default || 'info'})</option>
                 {['debug', 'info', 'warn', 'error'].map((l) => <option key={l} value={l}>{l}</option>)}
               </select>
               <p className="mt-1.5 text-xs text-muted-foreground">Password reset codes are always printed.</p>

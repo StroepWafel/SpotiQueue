@@ -23,7 +23,7 @@ export default function EmailPanel({ readOnly, active = true }) {
             <Field label="Username" {...form.field('smtp_user')} />
             <div>
               <Field label="Password" {...form.field('smtp_pass')} />
-              {form.saved.smtp_pass_configured ? (
+              {form.saved.smtp_pass_stored ? (
                 <button type="button" disabled={form.saving} onClick={() => form.save({ smtp_pass: '' })} className="mt-2 text-sm text-red-600 hover:underline dark:text-red-400">
                   Remove saved password
                 </button>

@@ -2,7 +2,7 @@ const express = require('express');
 const { query } = require('../db/pool');
 const { routeHandler } = require('../utils/routeHandler');
 const { requireAdminSession } = require('../middleware/adminSession');
-const { clearTokenCache, clearPlayerCaches } = require('../utils/spotify');
+const { resetSpotifyConnection } = require('../utils/localQueue');
 const { resolveSpotifyDisplayName } = require('../utils/spotifyProfile');
 const { resolveSpotifyAppCredentials } = require('../utils/spotifyAppCredentials');
 const { startInstanceSpotifyAuthorize, completeInstanceSpotifyCallback } = require('../utils/spotifyOwnerOAuth');
@@ -41,8 +41,7 @@ router.post('/disconnect', routeHandler('instance_spotify_disconnect_failed', 'F
      WHERE id = $1`,
     [req.instanceId]
   );
-  clearTokenCache(req.instanceId);
-  clearPlayerCaches(req.instanceId);
+  resetSpotifyConnection(req.instanceId);
   logger.info('instance_spotify_disconnected', { ...logger.requestFields(req), instanceId: req.instanceId });
   res.json({ success: true });
 }));

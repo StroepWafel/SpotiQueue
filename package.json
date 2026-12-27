@@ -5,12 +5,6 @@
   "main": "server/index.oss.js",
   "scripts": {
     "dev": "nodemon --watch server --watch shared --ext js,cjs,json,sql server/dev.oss.js",
-    "dev:split": "concurrently \"npm run dev:server\" \"npm run dev:client\" \"npm run dev:admin\" \"npm run dev:auth\"",
-    "dev:legacy": "npm run dev:split",
-    "dev:auth": "cd auth && npm run dev",
-    "dev:server": "nodemon server/index.oss.js",
-    "dev:client": "cd client && npm run dev",
-    "dev:admin": "cd admin && npm run dev",
     "build": "node scripts/build-production.mjs",
     "build:demo": "node scripts/build-demo.mjs",
     "build:demo:local": "node scripts/build-demo.mjs --local",
@@ -18,7 +12,6 @@
     "dev:demo:client": "cd client && npm run dev:demo",
     "dev:demo:admin": "cd admin && npm run dev:demo",
     "start": "node server/index.oss.js",
-    "start:legacy": "node server/index.js",
     "test:unit": "node scripts/run-unit-tests.cjs",
     "install:all": "npm ci --include=dev --no-audit --no-fund && npm ci --include=dev --no-audit --no-fund --legacy-peer-deps --prefix client && npm ci --include=dev --no-audit --no-fund --legacy-peer-deps --prefix admin && npm ci --include=dev --no-audit --no-fund --legacy-peer-deps --prefix auth",
     "test": "node scripts/run-unit-tests.cjs",
@@ -52,7 +45,6 @@
     "pg": "^8.11.3"
   },
   "devDependencies": {
-    "concurrently": "^8.2.2",
     "nodemon": "^3.0.2"
   }
 }

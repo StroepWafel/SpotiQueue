@@ -248,7 +248,7 @@ export default function DashboardPage() {
           {instances.length > 0 ? <DefaultQueueSetting instances={instances} readOnly={readOnly} /> : null}
 
           <p className="text-sm text-muted-foreground">
-            Security and Spotify credentials live in <Link to="/settings" className="link">account settings</Link>.
+            Security and Spotify credentials live in <Link to="/settings" className="link">System settings</Link>.
           </p>
         </div>
       </main>
