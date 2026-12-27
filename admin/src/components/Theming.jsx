@@ -17,7 +17,7 @@ import {
   parseCustomThemes,
   newCustomThemeId,
   newCustomThemeName
-} from '@/lib/queueThemes'
+} from '@shared/queueThemes.js'
 
 function Swatches({ colors, mode = 'dark' }) {
   const palette = colors?.[mode] || colors || {}

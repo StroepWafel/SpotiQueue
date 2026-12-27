@@ -14,6 +14,7 @@ Prefix legend:
 | GET | `/api/health` | Liveness. `{ ok, maintenance, mode, hardened, origin }` |
 | GET | `/maintenance.html` | Maintenance page. While `.maintenance` exists or `MAINTENANCE_MODE=1`, API calls return 503 `maintenance` and pages redirect here |
 | GET | `/api/status` | Status report for the database, SMTP, OAuth apps and built frontends |
+| GET | `/api/public/root-redirect` | `{ redirect }` target for the site root |
 | GET | `/api/platform/public-config` | Password minimum, remember days, reset delivery, configured OAuth providers |
 | GET | `/api/platform/session` | Current platform user, or `bootstrapAllowed` when signed out |
 | POST | `/api/platform/bootstrap`, `/api/platform/register` | Create the single admin account. 403 `account_exists` once any user exists |
@@ -36,12 +37,18 @@ Prefix legend:
 | PUT | `/api/platform/theme` | Account light/dark/compact sync |
 | GET/POST/PATCH/DELETE | `/api/platform/instances/*` | CRUD queues, Spotify connect per queue. `PATCH /api/platform/instances/:slug` takes `displayName` and/or `slug` |
 | GET/PUT | `/api/platform/instances/preferences/default-queue` | Default queue for the site root |
-| GET/PUT/PATCH/DELETE | `/api/platform/account/*` | BYOK Spotify, platform settings, linked services |
+| GET/PUT/DELETE | `/api/platform/account/spotify/credentials` | Spotify app credentials for the account |
+| GET | `/api/platform/account/spotify/callback` | Spotify OAuth callback for every queue |
+| GET/PATCH | `/api/platform/account/settings/platform` | OAuth apps, SMTP and host settings |
 | GET | `/api/platform/account/linked-services` | Linked Google and GitHub accounts |
 | GET | `/api/platform/account/github/link` | Start linking GitHub |
 | DELETE | `/api/platform/account/google`, `/api/platform/account/github` | Unlink a provider with `password` and, with 2FA, `code` |
-| GET/POST/PATCH | `/api/platform/releases/*` | GitHub release check, acknowledge, update trigger |
-| POST | `/api/platform/releases/github-webhook` | Optional release webhook (raw body, signed with the webhook secret) |
+| GET | `/api/platform/releases/status` | Running version, GitHub releases, unread notes and updater state. `refresh=1` bypasses the cache |
+| GET | `/api/platform/releases/updater` | Updater state and the last update run |
+| POST | `/api/platform/releases/acknowledge` | Mark release notes up to `tag` as read |
+| PATCH | `/api/platform/releases/settings` | `uiUpdateEnabled`, `autoUpdateEnabled`, `trackMainEnabled` and `webhookSecret` |
+| POST | `/api/platform/releases/trigger-update` | Install the latest release, or `main` when tracking it |
+| POST | `/api/platform/releases/github-webhook` | GitHub push webhook for `main` (raw body, signed with the webhook secret) |
 
 ## Instance (guest + admin)
 

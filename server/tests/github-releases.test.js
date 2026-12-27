@@ -31,3 +31,24 @@ test('pickLatestRelease chooses highest version', () => {
   ];
   assert.strictEqual(pickLatestRelease(releases).tag, '1.2.0');
 });
+test('getRunningCommit reads loose, packed and detached refs', () => {
+  const fs = require('fs');
+  const os = require('os');
+  const path = require('path');
+  const { getRunningCommit } = require('../utils/ossVersion');
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'sq-git-'));
+  const sha = 'a'.repeat(40);
+  try {
+    assert.strictEqual(getRunningCommit(root), '');
+    fs.mkdirSync(path.join(root, '.git/refs/heads'), { recursive: true });
+    fs.writeFileSync(path.join(root, '.git/HEAD'), 'ref: refs/heads/main\n');
+    fs.writeFileSync(path.join(root, '.git/packed-refs'), `# pack\n${sha} refs/heads/main\n`);
+    assert.strictEqual(getRunningCommit(root), sha);
+    fs.writeFileSync(path.join(root, '.git/refs/heads/main'), `${'b'.repeat(40)}\n`);
+    assert.strictEqual(getRunningCommit(root), 'b'.repeat(40));
+    fs.writeFileSync(path.join(root, '.git/HEAD'), `${sha}\n`);
+    assert.strictEqual(getRunningCommit(root), sha);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});

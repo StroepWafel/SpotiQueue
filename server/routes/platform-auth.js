@@ -196,7 +196,7 @@ router.get('/session', routeHandler('session_load_failed', 'Could not load your 
     });
   }
   const user = await queryOne(
-    `SELECT id, email, role, banned_at, email_verified_at, totp_enabled_at, password_hash, theme, compact_mode FROM users WHERE id = $1`,
+    `SELECT id, email, role, banned_at, email_verified_at, totp_enabled_at, password_hash, theme, compact_mode, last_seen_release_notes_version FROM users WHERE id = $1`,
     [req.session.userId]
   );
   if (!user) {
@@ -215,7 +215,8 @@ router.get('/session', routeHandler('session_load_failed', 'Could not load your 
       totpEnabled: !!user.totp_enabled_at,
       hasPassword: !!user.password_hash,
       theme: user.theme || 'system',
-      compactMode: !!user.compact_mode
+      compactMode: !!user.compact_mode,
+      lastSeenReleaseNotesVersion: user.last_seen_release_notes_version || null
     },
     instances,
     instanceLimit: { max: null, count: instances.length, canCreate: true }

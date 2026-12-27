@@ -1,15 +1,11 @@
-version: '3.8'
-
 services:
   postgres:
     image: postgres:16-alpine
     container_name: spotiqueue-postgres
     environment:
       POSTGRES_USER: spotiqueue
-      POSTGRES_PASSWORD: spotiqueue
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-spotiqueue}
       POSTGRES_DB: spotiqueue
-    ports:
-      - "5432:5432"
     volumes:
       - spotiqueue-pg:/var/lib/postgresql/data
     healthcheck:
@@ -17,20 +13,23 @@ services:
       interval: 5s
       timeout: 5s
       retries: 5
+    restart: unless-stopped
 
   spotify-queue:
     build: .
     container_name: spotify-queue-app
     ports:
-      - "3000:3000"
+      - "${PORT:-3000}:3000"
+    env_file:
+      - .env
     environment:
-      - NODE_ENV=production
-      - PORT=3000
-      - DATABASE_URL=postgresql://spotiqueue:spotiqueue@postgres:5432/spotiqueue
-      - SESSION_SECRET=${SESSION_SECRET:-dev-change-me-at-least-32-chars-long}
-      - ENCRYPTION_KEY=${ENCRYPTION_KEY:-dev-change-me-at-least-32-chars-long!!}
-      - ALLOW_INSECURE_DEV=1
-      - PUBLIC_ORIGIN=${PUBLIC_ORIGIN:-http://localhost:3000}
+      NODE_ENV: production
+      PORT: 3000
+      DATABASE_URL: postgresql://spotiqueue@postgres:5432/spotiqueue
+      PGPASSWORD: ${POSTGRES_PASSWORD:-spotiqueue}
+      SESSION_SECRET: ${SESSION_SECRET:?Set SESSION_SECRET in .env}
+      ENCRYPTION_KEY: ${ENCRYPTION_KEY:?Set ENCRYPTION_KEY in .env}
+      PUBLIC_ORIGIN: ${PUBLIC_ORIGIN:-http://localhost:3000}
     depends_on:
       postgres:
         condition: service_healthy

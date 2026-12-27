@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react'
+import React, { lazy, Suspense, useEffect, useState } from 'react'
 import ReactDOM from 'react-dom/client'
 import { ThemeProvider } from './components/theme-provider'
 import '@fontsource/dm-sans/600.css'
@@ -81,8 +81,20 @@ function Root() {
   )
 }
 
+const DemoBanner = import.meta.env.VITE_DEMO_MODE === 'true' ? lazy(() => import('./demo/DemoBanner.jsx')) : null
+
 function Route({ kind }) {
   if (kind === 'bigscreen') return <Display />
+  if (DemoBanner) {
+    return (
+      <>
+        <Suspense fallback={null}>
+          <DemoBanner href={`${import.meta.env.BASE_URL}admin/`} label="Open admin" />
+        </Suspense>
+        {kind === 'songs' ? <SongListsPage /> : <App />}
+      </>
+    )
+  }
   if (kind === 'songs') return <SongListsPage />
   return (
     <RootSlugGuard>

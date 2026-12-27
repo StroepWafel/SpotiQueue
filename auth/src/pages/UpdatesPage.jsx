@@ -10,29 +10,82 @@ import { Switch } from '@/components/ui/switch'
 import Notice from '@/components/Notice'
 import ConfirmDialog from '@/components/ConfirmDialog'
 import Field from '@/components/Field'
-import ReleaseNoteMarkdown from '@/components/ReleaseNoteMarkdown'
+import { ReleaseNotesList } from '@/components/ReleaseNotes'
 import ProductHeader, { PAGE_SHELL } from '@/components/ProductHeader'
 
 const OPTIONS = [
-  { key: 'uiUpdateEnabled', label: 'Show update button', help: 'Allow starting the update script from this page.' },
-  { key: 'trackMainEnabled', label: 'Track main branch', help: 'Accept GitHub push webhooks for the main branch.' },
-  { key: 'autoUpdateEnabled', label: 'Auto-run update script', help: 'Run the update script when a webhook arrives. Intended for lab hosts.' }
+  { key: 'uiUpdateEnabled', label: 'Show update button', help: 'Allow installing updates from this page.' },
+  { key: 'trackMainEnabled', label: 'Track main branch', help: 'Install the newest commit on main instead of the latest release.' },
+  { key: 'autoUpdateEnabled', label: 'Auto-update', help: 'Check every hour and install new updates automatically.' }
 ]
+
+const INSTALL_NOTICES = {
+  docker: 'This install runs in Docker. Run this command in the SpotiQueue folder on the host to update.',
+  git: 'Updates from this page need SpotiQueue to run as a systemd service. You can update from the command line.',
+  systemd: 'The update service is not installed yet. Run this command in the SpotiQueue folder on the host.',
+  manual: 'Updates from this page need a git checkout run by systemd.'
+}
+
+function Command({ children }) {
+  return <code className="mt-2 block overflow-x-auto whitespace-nowrap rounded-md border border-border bg-muted px-3 py-2 font-mono text-xs text-foreground">{children}</code>
+}
+
+function LastRun({ run }) {
+  if (!run || run.status === 'running') return null
+  const when = formatDisplayDate(run.finishedAt || run.startedAt)
+  if (run.status === 'succeeded') {
+    return <p className="text-sm text-muted-foreground">Last update to {run.ref} finished on {when}.</p>
+  }
+  return (
+    <Notice>
+      The update to {run.ref} on {when} failed. {run.message || 'Check .deploy/update.log on the host.'}
+    </Notice>
+  )
+}
 
 export default function UpdatesPage() {
   usePageTitle('Updates')
   const { readOnly } = useSession()
-  const { status, error: loadError, loading, load } = useUpdates()
+  const { status, error: loadError, loading, load, acknowledge } = useUpdates()
   const [message, setMessage] = useState('')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(null)
   const [settings, setSettings] = useState({})
   const [confirmUpdate, setConfirmUpdate] = useState(false)
   const [webhookSecret, setWebhookSecret] = useState('')
+  const [updating, setUpdating] = useState(false)
 
   useEffect(() => {
     if (status?.settings) setSettings(status.settings)
   }, [status])
+
+  useEffect(() => {
+    if (status?.updater?.running) setUpdating(true)
+  }, [status])
+
+  useEffect(() => {
+    if (!updating) return undefined
+    let stopped = false
+    const timer = setInterval(async () => {
+      try {
+        const { data } = await api.get('/api/platform/releases/updater')
+        if (stopped || data.running) return
+        setUpdating(false)
+        if (data.lastRun?.status === 'succeeded') {
+          window.location.reload()
+          return
+        }
+        setMessage('')
+        await load({ quiet: true })
+      } catch {
+        // The server is restarting.
+      }
+    }, 3000)
+    return () => {
+      stopped = true
+      clearInterval(timer)
+    }
+  }, [updating, load])
 
   const run = async (name, fallback, fn) => {
     setError('')
@@ -47,10 +100,9 @@ export default function UpdatesPage() {
     }
   }
 
-  const acknowledge = (tag) => run(`ack:${tag}`, 'Could not mark this release as read.', async () => {
-    await api.post('/api/platform/releases/acknowledge', { tag })
-    setMessage(`Marked ${tag} as read.`)
-    await load()
+  const markRead = (tag) => run('ack', 'Could not mark release notes as read.', async () => {
+    await acknowledge(tag)
+    setMessage('Release notes marked as read.')
   })
 
   const toggle = (key, value) => {
@@ -59,6 +111,7 @@ export default function UpdatesPage() {
       try {
         const { data } = await api.patch('/api/platform/releases/settings', { [key]: value })
         setSettings(data.settings)
+        await load({ quiet: true })
         setMessage('Update preferences saved.')
       } catch (err) {
         setSettings((s) => ({ ...s, [key]: !value }))
@@ -67,21 +120,18 @@ export default function UpdatesPage() {
     })
   }
 
-  const saveWebhookSecret = (e) => {
-    e.preventDefault()
-    if (!webhookSecret.trim()) return
-    run('webhook', 'Could not save the webhook secret.', async () => {
-      const { data } = await api.patch('/api/platform/releases/settings', { webhookSecret: webhookSecret.trim() })
-      setSettings(data.settings)
-      setWebhookSecret('')
-      setMessage('Webhook secret saved.')
-    })
-  }
+  const saveWebhookSecret = (value) => run('webhook', 'Could not save the webhook secret.', async () => {
+    const { data } = await api.patch('/api/platform/releases/settings', { webhookSecret: value })
+    setSettings(data.settings)
+    setWebhookSecret('')
+    await load({ quiet: true })
+    setMessage(value ? 'Webhook secret saved.' : 'Webhook secret removed.')
+  })
 
-  const triggerUpdate = () => run('update', 'Update script failed to start.', async () => {
+  const triggerUpdate = () => run('update', 'The update failed to start.', async () => {
     try {
       await api.post('/api/platform/releases/trigger-update', {})
-      setMessage('Update script started on the host. Watch your process manager logs.')
+      setUpdating(true)
     } finally {
       setConfirmUpdate(false)
     }
@@ -89,6 +139,10 @@ export default function UpdatesPage() {
 
   const pending = status?.releasesSinceAcknowledged || []
   const repoUrl = status ? `https://github.com/${status.repo}` : ''
+  const updater = status?.updater || {}
+  const target = status?.updateTarget
+  const targetLabel = target?.kind === 'branch' ? 'main' : target?.ref
+  const canUpdate = !!updater.supported && !!settings.uiUpdateEnabled
 
   return (
     <div className="product-shell flex min-h-dvh flex-col">
@@ -100,7 +154,7 @@ export default function UpdatesPage() {
               <h1 className="font-display text-3xl font-semibold text-foreground">Updates</h1>
               <p className="mt-1 text-sm text-muted-foreground">Release notes and update options for this install.</p>
             </div>
-            <button type="button" onClick={load} disabled={loading} className="btn-secondary shrink-0">
+            <button type="button" onClick={() => load({ refresh: true })} disabled={loading || updating} className="btn-secondary shrink-0">
               {loading ? 'Checking…' : 'Check again'}
             </button>
           </div>
@@ -112,18 +166,23 @@ export default function UpdatesPage() {
           {status ? (
             <>
               <Notice tone="warning">{status.checkError}</Notice>
-              <section className="card">
+              <section className="card space-y-5">
                 <dl className="grid gap-4 sm:grid-cols-3">
                   <div>
                     <dt className="text-xs text-muted-foreground">Running version</dt>
                     <dd className="mt-1 font-display text-lg font-semibold">v{status.runningVersion}</dd>
+                    {status.runningCommit ? <dd className="font-mono text-xs text-muted-foreground">{status.runningCommit}</dd> : null}
                   </div>
                   <div>
-                    <dt className="text-xs text-muted-foreground">Latest release</dt>
-                    <dd className="mt-1 font-display text-lg font-semibold">{status.latestRelease?.tag || 'None found'}</dd>
-                    {status.latestRelease ? (
+                    <dt className="text-xs text-muted-foreground">{settings.trackMainEnabled ? 'Main branch' : 'Latest release'}</dt>
+                    <dd className="mt-1 font-display text-lg font-semibold">
+                      {settings.trackMainEnabled
+                        ? (target?.commit ? target.commit.slice(0, 7) : 'Unknown')
+                        : (status.latestRelease?.tag || 'None found')}
+                    </dd>
+                    {target && (target.kind === 'tag' || target.commit) ? (
                       <dd className={`text-xs ${status.updateAvailable ? 'text-primary' : 'text-muted-foreground'}`}>
-                        {status.updateAvailable ? 'Newer than this host' : 'Up to date'}
+                        {status.updateAvailable ? 'Update available' : 'Up to date'}
                       </dd>
                     ) : null}
                   </div>
@@ -134,47 +193,45 @@ export default function UpdatesPage() {
                     </dd>
                   </div>
                 </dl>
+
+                {updating ? (
+                  <Notice tone="warning">Updating SpotiQueue. This page reloads when the update finishes.</Notice>
+                ) : (
+                  <>
+                    {updater.supported ? null : (
+                      <div className="rounded-lg border border-border bg-background/40 px-4 py-3 text-sm text-muted-foreground">
+                        <p>{INSTALL_NOTICES[updater.kind] || INSTALL_NOTICES.manual}</p>
+                        {updater.command ? <Command>{updater.command}</Command> : null}
+                      </div>
+                    )}
+                    {canUpdate && status.updateAvailable ? (
+                      <button type="button" disabled={readOnly || !!busy} onClick={() => setConfirmUpdate(true)} className="btn-primary">
+                        Update to {targetLabel}
+                      </button>
+                    ) : null}
+                    <LastRun run={updater.lastRun} />
+                  </>
+                )}
               </section>
 
               <section className="space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-3">
-                  <h2 className="font-display text-xl font-semibold">Unread release notes</h2>
-                  {pending.length > 1 && status.latestRelease ? (
-                    <button type="button" disabled={readOnly || !!busy} onClick={() => acknowledge(status.latestRelease.tag)} className="btn-secondary">
-                      Mark all as read
+                  <h2 className="font-display text-xl font-semibold">Release notes</h2>
+                  {pending.length ? (
+                    <button type="button" disabled={readOnly || !!busy} onClick={() => markRead(pending[0].tag)} className="btn-secondary">
+                      {busy === 'ack' ? 'Saving…' : 'Mark as read'}
                     </button>
                   ) : null}
                 </div>
-                {pending.length === 0 ? (
-                  <p className="rounded-xl border border-dashed border-border px-5 py-8 text-center text-sm text-muted-foreground">No new release notes.</p>
-                ) : (
-                  pending.map((r) => (
-                    <article key={r.tag} className="card space-y-3">
-                      <div className="flex flex-wrap items-baseline justify-between gap-2">
-                        <h3 className="font-display text-lg font-semibold">{r.name || r.tag}</h3>
-                        <span className="text-xs text-muted-foreground">
-                          {r.tag}{r.publishedAt ? ` · ${formatDisplayDate(r.publishedAt)}` : ''}
-                        </span>
-                      </div>
-                      {r.body ? <ReleaseNoteMarkdown source={r.body} /> : <p className="text-sm text-muted-foreground">No notes for this release.</p>}
-                      <div className="flex flex-wrap items-center gap-3 pt-1">
-                        <button type="button" disabled={readOnly || !!busy} onClick={() => acknowledge(r.tag)} className="btn-secondary">
-                          {busy === `ack:${r.tag}` ? 'Saving…' : `Mark ${r.tag} as read`}
-                        </button>
-                        {r.htmlUrl ? <a href={r.htmlUrl} className="link text-sm" {...externalLinkProps(r.htmlUrl)}>View on GitHub</a> : null}
-                      </div>
-                    </article>
-                  ))
-                )}
+                <ReleaseNotesList releases={status.releases} unread={pending} />
               </section>
 
               <SettingsSection
-                title="Host update options"
+                title="Update options"
                 description={
                   <>
-                    Manual steps are in the{' '}
+                    Setup and manual steps are in the{' '}
                     <a href={`${repoUrl}/blob/HEAD/oss-migration/UPDATING.md`} className="link" {...externalLinkProps(repoUrl)}>update guide</a>.
-                    Automation needs OSS_UPDATE_SCRIPT on the server.
                   </>
                 }
               >
@@ -189,37 +246,42 @@ export default function UpdatesPage() {
                   </SettingsRow>
                 ))}
                 {settings.trackMainEnabled ? (
-                  <form onSubmit={saveWebhookSecret} className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-start">
-                    <Field
-                      className="flex-1"
-                      label="Webhook secret"
-                      type="password"
-                      autoComplete="new-password"
-                      value={webhookSecret}
-                      disabled={readOnly}
-                      onChange={(e) => setWebhookSecret(e.target.value)}
-                      placeholder={settings.webhookSecretConfigured ? 'Saved. Type to replace.' : ''}
-                      hint="Required. Use the same secret on the GitHub webhook for /api/platform/releases/github-webhook."
-                    />
-                    <button type="submit" disabled={readOnly || !!busy || !webhookSecret.trim()} className="btn-secondary sm:mt-7">
-                      {busy === 'webhook' ? 'Saving…' : 'Save secret'}
-                    </button>
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault()
+                      if (webhookSecret.trim()) saveWebhookSecret(webhookSecret.trim())
+                    }}
+                    className="mt-4 space-y-3"
+                  >
+                    <div className="text-sm text-muted-foreground">
+                      <p>To update as soon as main changes, add a GitHub push webhook with this URL and turn on auto-update.</p>
+                      <Command>{`${window.location.origin}/api/platform/releases/github-webhook`}</Command>
+                    </div>
+                    <div className="flex flex-col gap-3 sm:flex-row sm:items-start">
+                      <Field
+                        className="flex-1"
+                        label="Webhook secret"
+                        type="password"
+                        autoComplete="new-password"
+                        maxLength={512}
+                        value={webhookSecret}
+                        disabled={readOnly}
+                        onChange={(e) => setWebhookSecret(e.target.value)}
+                        placeholder={settings.webhookSecretConfigured ? 'Saved. Type to replace.' : ''}
+                        hint="Use the same secret on the GitHub webhook."
+                      />
+                      <div className="flex flex-wrap gap-2 sm:mt-7">
+                        <button type="submit" disabled={readOnly || !!busy || !webhookSecret.trim()} className="btn-secondary">
+                          {busy === 'webhook' ? 'Saving…' : 'Save secret'}
+                        </button>
+                        {settings.webhookSecretConfigured ? (
+                          <button type="button" disabled={readOnly || !!busy} onClick={() => saveWebhookSecret('')} className="btn-secondary">
+                            Remove secret
+                          </button>
+                        ) : null}
+                      </div>
+                    </div>
                   </form>
-                ) : null}
-                {settings.uiUpdateEnabled ? (
-                  <div className="mt-4 flex flex-wrap items-center gap-3">
-                    <button
-                      type="button"
-                      disabled={readOnly || !status.updateScriptConfigured || !!busy}
-                      onClick={() => setConfirmUpdate(true)}
-                      className="btn-primary"
-                    >
-                      Run update script
-                    </button>
-                    {!status.updateScriptConfigured ? (
-                      <span className="text-sm text-muted-foreground">Set OSS_UPDATE_SCRIPT on this host to enable it.</span>
-                    ) : null}
-                  </div>
                 ) : null}
               </SettingsSection>
             </>
@@ -228,9 +290,9 @@ export default function UpdatesPage() {
       </main>
       <ConfirmDialog
         open={confirmUpdate}
-        title="Run the update script?"
-        body="SpotiQueue may restart while the update runs."
-        confirmLabel="Run update"
+        title={`Update to ${targetLabel}?`}
+        body="SpotiQueue backs up the database, builds the update and restarts. Queues are unavailable for a short time."
+        confirmLabel="Update"
         busy={busy === 'update'}
         onConfirm={triggerUpdate}
         onClose={() => setConfirmUpdate(false)}

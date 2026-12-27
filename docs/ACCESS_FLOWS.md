@@ -2,6 +2,10 @@
 
 Single-origin path layout for the default self-host entry (`server/index.oss.js`, `npm start`). Replace `{origin}` with your `PUBLIC_ORIGIN` and `{slug}` with the queue id chosen at create time.
 
+## Site root
+
+`{origin}/` redirects to the default queue chosen on the dashboard, or the oldest active queue. With no active queue it redirects to `{origin}/account/`.
+
 ## Host account
 
 | Flow | URL |
@@ -16,7 +20,8 @@ Single-origin path layout for the default self-host entry (`server/index.oss.js`
 | Dashboard (list queues, default queue for site root) | `{origin}/account/dashboard` |
 | Create queue | `{origin}/account/create` |
 | System settings | `{origin}/account/settings?p={page}&s={section}`, defaulting to `p=spotify` |
-| Release checker / updates | `{origin}/account/updates` |
+| Security shortcut | `{origin}/account/security` redirects to `/account/settings?p=security` |
+| Updates and release notes | `{origin}/account/updates` |
 
 Each install has one admin account. With no users in the database, `/account/` opens `/account/setup`. Once any user exists, `/account/setup` redirects to sign-in and the server rejects further account creation. Installs that already have several users keep all of them working.
 
@@ -43,7 +48,7 @@ Each provider has one fixed callback, `{origin}/api/oauth/google/callback`, `{or
 
 Spotify connections for every queue return to `/api/platform/account/spotify/callback` on `PUBLIC_ORIGIN`. Spotify only accepts HTTPS or loopback HTTP, so a plain HTTP origin uses `127.0.0.1` as the callback host. When the browser is on a non-loopback address, Connect Spotify opens the queue admin's **Spotify** tab, where the owner can paste the loopback address Spotify redirected to.
 
-Platform session APIs live under `{origin}/api/platform/*` (see [API.md](./API.md)).
+Redirect URIs and scopes are in [OAUTH.md](./OAUTH.md). Platform session APIs live under `{origin}/api/platform/*` (see [API.md](./API.md)).
 
 ## Guest queue (per instance)
 
@@ -71,8 +76,6 @@ Guest footer in the default OSS build shows GitHub only. Terms, privacy, and con
 
 The guest header links to `{origin}/{slug}/bigscreen`. When the whitelist or blacklist is visible to guests, the queue form links to `{origin}/{slug}/songs`.
 
-Admin pages open with `?p=`. Song rules subpages use `?p=songs&s=whitelist`, `blacklist` or `requests`.
-
 When this device has an authenticated **host session** for `{slug}`, the guest header also links to `{origin}/{slug}/admin`, `{origin}/account/dashboard` and `{origin}/account/settings`. Otherwise those links stay hidden.
 
 ## Instance admin
@@ -85,6 +88,24 @@ When this device has an authenticated **host session** for `{slug}`, the guest h
 | Signed in as another account | Offers **Use a different account** or **Go to dashboard** |
 
 Instance admin uses the same account session as `/account`. Only the owner of `{slug}` can open it. Logging out in instance admin ends the account session. The admin header links back to `{origin}/{slug}`, and the sidebar has **Dashboard** (`{origin}/account/dashboard`) and **System settings** (`{origin}/account/settings`) links.
+
+Admin pages and sections:
+
+| `p` | Page | `s` |
+|-----|------|-----|
+| `spotify` | Spotify | none |
+| `queue` | Live queue | `now-playing`, `upcoming` |
+| `qr` | QR Code | none |
+| `prequeue` | Prequeue | none |
+| `devices` | Devices | none |
+| `allowlist` | Whitelist | `add`, `requests`, `entries` |
+| `songs` | Song rules | `whitelist` (default), `blacklist`, `requests` |
+| `theme` | Theme | `themes`, `palette` |
+| `config` | Configuration | `identity`, `queue`, `guests`, `limits`, `voting`, `content`, `display` |
+| `stats` | Statistics | `summary`, `attempts`, `guest-activity`, `peak-hours`, `status-breakdown`, `failure-reasons`, `playback-outcomes`, `top-tracks`, `top-artists`, `top-guests`, `prequeue-funnel`, `votes`, `bans`, `queue-depth` |
+| `danger` | Danger zone | `reset-settings`, `clear-data`, `delete` |
+
+An unknown `p` falls back to the default page and an unknown `s` is dropped. Switching pages clears `s`.
 
 Theme and compact mode are shared by `/account`, the guest queue, bigscreen and instance admin.
 
@@ -102,10 +123,11 @@ Production server returns 404 for those page paths. Use `npm run start:legacy` o
 
 ## Demo (GitHub Pages only)
 
-Static demo build: `npm run build:demo`. Not served by the default self-host server.
+Static demo build: `npm run build:demo`. Not served by the default self-host server. Under `/SpotiQueue/` it serves the guest queue, `/bigscreen`, `/songs` and `/admin/`. The demo admin opens without signing in and has no account pages.
 
 ## Related
 
 - [API.md](./API.md) route list
+- [OAUTH.md](./OAUTH.md) redirect URIs and scopes
 - [QUICKSTART.md](../QUICKSTART.md) setup
 - [plans/SAAS_TO_OSS_MIGRATION.md](../plans/SAAS_TO_OSS_MIGRATION.md)

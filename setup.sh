@@ -1,52 +1,33 @@
-#!/bin/bash
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")"
 
-echo "🎵 Spotify Queue App Setup"
-echo "=========================="
+echo "SpotiQueue setup"
 echo ""
 
-# Check if .env exists
 if [ ! -f .env ]; then
-    echo "Creating .env file from env.example..."
-    cp env.example .env
-    echo "✅ Created .env file"
-    echo "⚠️  Please edit .env and set DATABASE_URL, SESSION_SECRET, ENCRYPTION_KEY and PUBLIC_ORIGIN!"
+  cp env.example .env
+  chmod 600 .env
+  if command -v openssl >/dev/null 2>&1; then
+    sed -i.bak \
+      -e "s/^SESSION_SECRET=$/SESSION_SECRET=$(openssl rand -hex 32)/" \
+      -e "s/^ENCRYPTION_KEY=$/ENCRYPTION_KEY=$(openssl rand -hex 32)/" .env
+    rm -f .env.bak
+    echo "Created .env with new SESSION_SECRET and ENCRYPTION_KEY values."
+  else
+    echo "Created .env. Set SESSION_SECRET and ENCRYPTION_KEY."
+  fi
 else
-    echo "✅ .env file already exists"
+  echo ".env already exists."
 fi
 
-# Install root dependencies
 echo ""
-echo "Installing root dependencies..."
-npm install
-
-# Install client dependencies
-echo ""
-echo "Installing client dependencies..."
-cd client
-npm install
-cd ..
-
-# Install admin dependencies
-echo ""
-echo "Installing admin dependencies..."
-cd admin
-npm install
-cd ..
-
-# Install account dependencies
-echo ""
-echo "Installing account dependencies..."
-cd auth
-npm install
-cd ..
+echo "Installing dependencies..."
+npm run install:all
 
 echo ""
-echo "✅ Setup complete!"
-echo ""
-echo "Next steps:"
-echo "1. Edit .env and set DATABASE_URL, SESSION_SECRET, ENCRYPTION_KEY and PUBLIC_ORIGIN"
+echo "Setup complete. Next steps:"
+echo "1. Edit .env and set DATABASE_URL and PUBLIC_ORIGIN"
 echo "2. Run 'npm run dev' for development"
-echo "3. Or run 'docker compose up -d --build' for production
-echo "4. Open /account/ to create your admin account""
-echo ""
-
+echo "3. Or run 'docker compose up -d --build' for production"
+echo "4. Open /account/ to create your admin account"

@@ -6,7 +6,8 @@ SpotiQueue runs as one Node.js process backed by PostgreSQL. The account app, gu
 |-----|------|
 | `{PUBLIC_ORIGIN}/account/` | Host account |
 | `{PUBLIC_ORIGIN}/{slug}` | Guest queue |
-| `{PUBLIC_ORIGIN}/{slug}/display` | Full-screen display |
+| `{PUBLIC_ORIGIN}/{slug}/bigscreen` | Full-screen display |
+| `{PUBLIC_ORIGIN}/{slug}/songs` | Shared song lists |
 | `{PUBLIC_ORIGIN}/{slug}/admin` | Queue admin |
 
 ## Prerequisites
@@ -45,9 +46,9 @@ cp env.example .env
 docker compose up -d --build
 ```
 
-Compose reads `SESSION_SECRET`, `ENCRYPTION_KEY` and `PUBLIC_ORIGIN` from `.env` and supplies its own `DATABASE_URL` for the bundled database. Without those secrets it falls back to development placeholders, so always set your own.
+Compose passes `.env` into the container and supplies its own `DATABASE_URL` for the bundled database. It refuses to start without `SESSION_SECRET` and `ENCRYPTION_KEY`. `PORT` sets the host port.
 
-The default Compose file publishes PostgreSQL on port 5432 with a fixed password. On a public server, remove that `ports` entry and change the database password in both services.
+PostgreSQL is only reachable inside the Compose network. Set `POSTGRES_PASSWORD` in `.env` before the first start to choose its password. The container runs as the unprivileged `node` user and has a health check on `/api/health`.
 
 ## Direct Node.js install
 
@@ -56,7 +57,7 @@ The default Compose file publishes PostgreSQL on port 5432 with a fixed password
 ```bash
 sudo apt update
 curl -fsSL https://deb.nodesource.com/setup_22.x | sudo -E bash -
-sudo apt-get install -y nodejs postgresql git
+sudo apt-get install -y nodejs postgresql git curl
 ```
 
 Create the database:
@@ -94,33 +95,16 @@ Database migrations run automatically when the server starts.
 
 #### systemd
 
-Create `/etc/systemd/system/spotiqueue.service`:
-
-```ini
-[Unit]
-Description=SpotiQueue
-After=network.target postgresql.service
-
-[Service]
-Type=simple
-User=your-username
-WorkingDirectory=/path/to/SpotiQueue
-Environment=NODE_ENV=production
-ExecStart=/usr/bin/node server/index.oss.js
-Restart=always
-RestartSec=10
-
-[Install]
-WantedBy=multi-user.target
-```
-
 ```bash
-sudo systemctl daemon-reload
-sudo systemctl enable --now spotiqueue
+sudo bash scripts/deploy/install-systemd.sh
 sudo journalctl -u spotiqueue -f
 ```
 
+This installs `spotiqueue.service` and the `spotiqueue-update.service` unit that the Updates page uses. Both run as the owner of the checkout. Set `SPOTIQUEUE_APP_USER` or `SPOTIQUEUE_SYSTEMD_UNIT` to change the user or the unit name. The installer also adds a sudo rule that lets that user restart the service and start updates.
+
 #### PM2
+
+PM2 works, but the in-app updater needs systemd.
 
 ```bash
 sudo npm install -g pm2
@@ -192,6 +176,9 @@ Keep ports 3000 and 5432 closed to the internet.
    | Spotify | `{PUBLIC_ORIGIN}/api/platform/account/spotify/callback` |
    | Google | `{PUBLIC_ORIGIN}/api/oauth/google/callback` |
    | GitHub | `{PUBLIC_ORIGIN}/api/oauth/github/callback` |
+   | Discord | `{PUBLIC_ORIGIN}/api/oauth/discord/callback` |
+
+   [docs/OAUTH.md](docs/OAUTH.md) lists the scopes for each provider.
 
 3. Save the credentials in **System settings**, create a queue and connect Spotify.
 
@@ -200,8 +187,11 @@ Keep ports 3000 and 5432 closed to the internet.
 Back up PostgreSQL and keep a copy of `.env`. Stored secrets cannot be decrypted without the original `ENCRYPTION_KEY`.
 
 ```bash
-pg_dump "$DATABASE_URL" -Fc -f spotiqueue-$(date +%F).dump
+bash scripts/backup-server.sh
+SPOTIQUEUE_RESTORE_CONFIRM=1 bash scripts/restore-server.sh backups/2026-01-01_030000
 ```
+
+Backups go to `backups/` or `SPOTIQUEUE_BACKUP_DIR` and are kept for `SPOTIQUEUE_BACKUP_KEEP_DAYS` days (default 30). A restore stops the service, replaces the database contents, applies pending migrations and starts the service again. Run the backup from cron for a schedule.
 
 With Docker Compose:
 
@@ -211,14 +201,25 @@ docker compose exec -T postgres pg_dump -U spotiqueue -Fc spotiqueue > spotiqueu
 
 ## Updating
 
+With systemd, use the Updates page at `{PUBLIC_ORIGIN}/account/updates` or run:
+
+```bash
+npm run update:prod            # latest release
+npm run update:prod -- main    # newest commit on main
+```
+
+The update backs up the database, builds in the background, switches over in a short maintenance window and rolls back if the new version does not start. [oss-migration/UPDATING.md](oss-migration/UPDATING.md) covers auto-updates, webhooks and the other options.
+
+With PM2:
+
 ```bash
 git pull
 npm run install:all
 npm run build
-sudo systemctl restart spotiqueue   # or pm2 restart spotiqueue
+pm2 restart spotiqueue
 ```
 
-With Docker Compose, run `git pull` and then `docker compose up -d --build`. See [oss-migration/UPDATING.md](oss-migration/UPDATING.md) for release checks and optional automated updates.
+With Docker Compose, run `git pull && docker compose up -d --build`.
 
 ## Checklist
 
@@ -240,7 +241,7 @@ A static demo (guest + admin UI, no backend) deploys automatically on push to `m
 - Guest app: `https://<username>.github.io/SpotiQueue/`
 - Admin panel: `https://<username>.github.io/SpotiQueue/admin/`
 
-All demo state is stored in the browser (`localStorage`). Admin password is **demo** (no real secrets are stored or exposed).
+The demo uses sample songs and keeps changes in the browser (`localStorage`). The admin panel opens without signing in. Reset demo in the banner restores the sample queue.
 
 **Build locally:**
 
@@ -251,11 +252,11 @@ npm run preview:demo
 # Open http://127.0.0.1:3000/SpotiQueue/  (not the server root; assets use the /SpotiQueue/ base path)
 ```
 
-To serve at the site root instead (e.g. `npx serve demo-dist`), use the local base-path build:
+To serve at the site root instead, use the local base-path build:
 
 ```bash
 npm run build:demo:local
-npx serve demo-dist
+npm run preview:demo
 # Open http://127.0.0.1:3000/
 ```
 
@@ -266,11 +267,21 @@ cd client && npm run dev:demo   # port 3000
 cd admin && npm run dev:demo    # port 3002
 ```
 
+## Tests
+
+```bash
+npm test
+TEST_DATABASE_URL=postgresql://spotiqueue:password@localhost:5432/spotiqueue npm test
+```
+
+`TEST_DATABASE_URL` adds the PostgreSQL integration tests. The user must be allowed to create databases. CI runs these tests, the production and demo builds, and the smoke checks in `scripts/smoke/` against a throwaway database.
+
 ## Troubleshooting
 
 ### The server will not start
 
 ```bash
+bash scripts/logs-errors-recent.sh
 sudo journalctl -u spotiqueue -n 50   # or pm2 logs spotiqueue, or docker compose logs spotify-queue
 sudo ss -tulpn | grep 3000
 ```

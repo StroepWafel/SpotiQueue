@@ -34,6 +34,7 @@ New migrations in `server/db/migrations/`:
 - `008_song_lists.sql`: `whitelisted_tracks`, extended `banned_tracks`, playlist sources and `guest_song_requests`.
 - `009_queue_themes.sql`: moves `queue_theme_preset` to `theme_enabled` and `active_theme` and drops retired config keys.
 - `010_account_security.sql`: `link` OAuth flow, reset code attempts and `email_sends`. Moves shared Spotify credentials onto the admin account.
+- `011_release_notes.sql`: `users.last_seen_release_notes_version`.
 
 ## Stages
 
@@ -110,9 +111,13 @@ New migrations in `server/db/migrations/`:
 
 ### 9. Updater, deployment and demo
 
-- `server/utils/ossUpdate.js`, `scripts/oss-update.sh`, backup and restore scripts, smoke tests and CI.
-- `client/src/demo/` mocks.
-- `docs/ACCESS_FLOWS.md`, `docs/API.md`, `docs/OAUTH.md`.
+- `server/utils/ossUpdate.js`, `server/utils/githubReleases.js`, `server/routes/oss-releases.js` and the hourly auto-update check.
+- `auth/src/pages/UpdatesPage.jsx`, `auth/src/components/ReleaseNotes.jsx` and `auth/src/lib/updates.jsx`.
+- `scripts/update-prod.sh`, `scripts/deploy/install-systemd.sh`, `scripts/backup-server.sh`, `scripts/restore-server.sh`, `scripts/build-production.mjs` and `scripts/run-migrations.mjs`.
+- Multi-stage `Dockerfile` and a Compose file that reads `.env`.
+- `scripts/smoke/` and `.github/workflows/smoke.yml`.
+- `client/src/demo/` mocks for every guest and admin endpoint.
+- `docs/ACCESS_FLOWS.md`, `docs/API.md`, `docs/OAUTH.md`, `DEPLOYMENT.md`, `oss-migration/UPDATING.md`.
 
 ### 10. Parity audit follow-up
 
@@ -139,5 +144,5 @@ New migrations in `server/db/migrations/`:
 - [x] 6. Guest UI in a browser on desktop and mobile, light and dark. Bigscreen layout, lyrics, aura and guest page states.
 - [x] 7. Admin shell with `p` and `s` routing in a browser on desktop and mobile, light and dark.
 - [x] 8. Account UI in a browser on desktop and mobile, light and dark.
-- [ ] 9. Updater, deployment and demo. Production build, smoke tests and demo build.
+- [x] 9. Updater, deployment and demo. Production build, smoke tests and demo build.
 - [ ] 10. Parity audit follow-up. Every audited gap fixed and covered by a test.

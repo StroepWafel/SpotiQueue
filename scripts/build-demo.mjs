@@ -1,34 +1,36 @@
-import { cpSync, mkdirSync, rmSync, readFileSync, writeFileSync } from 'fs'
+import { mkdirSync, rmSync, readFileSync, writeFileSync, cpSync } from 'fs'
 import { join, dirname } from 'path'
 import { fileURLToPath } from 'url'
-import { execSync } from 'child_process'
+import { spawnSync } from 'child_process'
 
-const __dirname = dirname(fileURLToPath(import.meta.url))
-const root = join(__dirname, '..')
+const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 const demoDist = join(root, 'demo-dist')
+const mode = process.argv.includes('--local') ? 'demo-local' : 'demo'
 
-function run(cmd, cwd) {
-  execSync(cmd, { cwd, stdio: 'inherit', shell: true })
+function build(name, outDir) {
+  const cwd = join(root, name)
+  console.log(`Building ${name} (${mode})...`)
+  const vite = join(cwd, 'node_modules/vite/bin/vite.js')
+  const result = spawnSync(process.execPath, [vite, 'build', '--mode', mode, '--outDir', outDir, '--emptyOutDir'], {
+    cwd,
+    stdio: 'inherit',
+    env: { ...process.env, NODE_ENV: 'production' }
+  })
+  if (result.status !== 0) process.exit(result.status ?? 1)
 }
 
 rmSync(demoDist, { recursive: true, force: true })
 mkdirSync(demoDist, { recursive: true })
 
-console.log('Building guest client (demo)...')
-run('npm run build:demo', join(root, 'client'))
-
-console.log('Building admin panel (demo)...')
-run('npm run build:demo', join(root, 'admin'))
-
-console.log('Merging demo-dist...')
-cpSync(join(root, 'client', 'build'), demoDist, { recursive: true })
-mkdirSync(join(demoDist, 'admin'), { recursive: true })
-cpSync(join(root, 'admin', 'build'), join(demoDist, 'admin'), { recursive: true })
+build('client', demoDist)
+build('admin', join(demoDist, 'admin'))
 
 const indexHtml = readFileSync(join(demoDist, 'index.html'), 'utf8')
 writeFileSync(join(demoDist, '404.html'), indexHtml)
-
-const adminIndex = readFileSync(join(demoDist, 'admin', 'index.html'), 'utf8')
-writeFileSync(join(demoDist, 'admin', '404.html'), adminIndex)
+for (const page of ['display', 'bigscreen', 'songs']) {
+  mkdirSync(join(demoDist, page), { recursive: true })
+  writeFileSync(join(demoDist, page, 'index.html'), indexHtml)
+}
+cpSync(join(demoDist, 'admin', 'index.html'), join(demoDist, 'admin', '404.html'))
 
 console.log('Demo build complete:', demoDist)

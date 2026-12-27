@@ -206,9 +206,10 @@ export default function DashboardPage() {
           </div>
 
           {readOnly ? <Notice tone="warning">This account is disabled. You can view your queues but cannot change them.</Notice> : null}
-          {updates?.hasUnacknowledged ? (
+          {updates?.updateAvailable ? (
             <Notice tone="success">
-              New release notes are available. <Link to="/updates" className="link">Open updates</Link>
+              {updates.updateTarget?.kind === 'branch' ? 'A newer commit on main is available.' : `SpotiQueue ${updates.updateTarget?.ref} is available.`}{' '}
+              <Link to="/updates" className="link">Open updates</Link>
             </Notice>
           ) : null}
 
