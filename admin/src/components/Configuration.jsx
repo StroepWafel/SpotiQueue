@@ -231,6 +231,29 @@ function Configuration() {
           <h2 className="text-lg font-semibold mb-4">Guest Authentication</h2>
           <ConfigItem config={config} updateConfig={updateConfig} label={<label className="flex items-center gap-2"><input type="checkbox" checked={config.require_github_auth === 'true'} onChange={(e) => handleChange('require_github_auth', e.target.checked ? 'true' : 'false')} /> Require GitHub Sign-in</label>} saveKey="require_github_auth" saveVal={config.require_github_auth || 'false'} help="Guests must sign in with GitHub to queue or vote. Set GITHUB_CLIENT_ID and GITHUB_CLIENT_SECRET in the Environment tab." />
           <ConfigItem config={config} updateConfig={updateConfig} label={<label className="flex items-center gap-2"><input type="checkbox" checked={config.require_google_auth === 'true'} onChange={(e) => handleChange('require_google_auth', e.target.checked ? 'true' : 'false')} /> Require Google Sign-in</label>} saveKey="require_google_auth" saveVal={config.require_google_auth || 'false'} help="Guests must sign in with Google to queue or vote. Set GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET in the Environment tab." />
+          <ConfigItem config={config} updateConfig={updateConfig} label={<label className="flex items-center gap-2"><input type="checkbox" checked={config.guest_local_auth_enabled === 'true'} onChange={(e) => handleChange('guest_local_auth_enabled', e.target.checked ? 'true' : 'false')} /> Local guest username/password</label>} saveKey="guest_local_auth_enabled" saveVal={config.guest_local_auth_enabled || 'false'} help="Guests create a local account per queue when OAuth is not required." />
+          <ConfigItem config={config} updateConfig={updateConfig} label={<label className="flex items-center gap-2"><input type="checkbox" checked={config.guest_whitelist_enabled === 'true'} onChange={(e) => handleChange('guest_whitelist_enabled', e.target.checked ? 'true' : 'false')} /> Invite-only (guest allowlist)</label>} saveKey="guest_whitelist_enabled" saveVal={config.guest_whitelist_enabled || 'false'} help="Only fingerprints or accounts on the allowlist tab can queue." />
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardContent className="pt-6">
+          <h2 className="text-lg font-semibold mb-4">Song lists</h2>
+          <ConfigItem config={config} updateConfig={updateConfig} label={<label className="flex items-center gap-2"><input type="checkbox" checked={config.song_whitelist_enabled === 'true'} onChange={(e) => handleChange('song_whitelist_enabled', e.target.checked ? 'true' : 'false')} /> Enforce song whitelist</label>} saveKey="song_whitelist_enabled" saveVal={config.song_whitelist_enabled || 'false'} />
+          <ConfigItem config={config} updateConfig={updateConfig} label={<label className="flex items-center gap-2"><input type="checkbox" checked={config.song_blacklist_enabled !== 'false'} onChange={(e) => handleChange('song_blacklist_enabled', e.target.checked ? 'true' : 'false')} /> Enforce song blacklist</label>} saveKey="song_blacklist_enabled" saveVal={config.song_blacklist_enabled !== 'false' ? 'true' : 'false'} />
+          <ConfigItem config={config} updateConfig={updateConfig} label={<label className="flex items-center gap-2"><input type="checkbox" checked={config.song_lists_visible === 'true'} onChange={(e) => handleChange('song_lists_visible', e.target.checked ? 'true' : 'false')} /> Show song lists nav on guest queue</label>} saveKey="song_lists_visible" saveVal={config.song_lists_visible || 'false'} />
+          <ConfigItem config={config} updateConfig={updateConfig} label={<label className="flex items-center gap-2"><input type="checkbox" checked={config.song_requests_enabled === 'true'} onChange={(e) => handleChange('song_requests_enabled', e.target.checked ? 'true' : 'false')} /> Allow guests to request allow-list songs</label>} saveKey="song_requests_enabled" saveVal={config.song_requests_enabled || 'false'} />
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardContent className="pt-6">
+          <h2 className="text-lg font-semibold mb-4">Donation (Phase 3 expands copy)</h2>
+          <ConfigItem config={config} updateConfig={updateConfig} label="Donation URL" saveKey="donation_url" help="Link for banner and footer placeholders.">
+            <Input type="url" value={config.donation_url || ''} onChange={(e) => handleChange('donation_url', e.target.value)} placeholder="https://github.com/sponsors/..." className="w-full sm:w-80" />
+          </ConfigItem>
+          <ConfigItem config={config} updateConfig={updateConfig} label={<label className="flex items-center gap-2"><input type="checkbox" checked={config.donation_banner_enabled === 'true'} onChange={(e) => handleChange('donation_banner_enabled', e.target.checked ? 'true' : 'false')} /> Show donation banner on guest queue</label>} saveKey="donation_banner_enabled" saveVal={config.donation_banner_enabled || 'false'} />
+          <ConfigItem config={config} updateConfig={updateConfig} label={<label className="flex items-center gap-2"><input type="checkbox" checked={config.donation_footer_enabled === 'true'} onChange={(e) => handleChange('donation_footer_enabled', e.target.checked ? 'true' : 'false')} /> Show donation footer on guest and bigscreen</label>} saveKey="donation_footer_enabled" saveVal={config.donation_footer_enabled || 'false'} />
         </CardContent>
       </Card>
 

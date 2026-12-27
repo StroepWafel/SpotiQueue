@@ -111,11 +111,11 @@ Use a short subject line as usual; keep the body disclaimer on each substantive 
 
 ### Phase 2: Instance admin + guest parity (core product)
 
-- [ ] Port SaaS admin tabs: live queue, song lists, allow/block, theme tab, configuration, stats, device management, prequeue, QR, tours.
-- [ ] Guest queue + bigscreen with queue themes and donation banners.
-- [ ] Guest auth: fingerprint, optional OAuth, oauth link consent; design **local guest login** option.
-- [ ] Legacy instance admin password + TOTP retained alongside platform session where needed.
-- [ ] **Checkpoint:** `npm run test:unit`; smoke guest add/vote and admin skip.
+- [x] Port SaaS admin tabs: live queue, song lists, allow/block, theme tab, configuration, stats, device management, prequeue, QR, tours.
+- [x] Guest queue + bigscreen with queue themes and donation banners.
+- [x] Guest auth: fingerprint, optional OAuth, oauth link consent; design **local guest login** option.
+- [x] Legacy instance admin password + TOTP retained alongside platform session where needed.
+- [x] **Checkpoint:** `npm run test:unit`; smoke guest add/vote and admin skip.
 
 ### Phase 3: OSS-specific product
 

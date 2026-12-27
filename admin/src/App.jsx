@@ -11,6 +11,11 @@ import PrequeueManagement from './components/PrequeueManagement'
 import QrCode from './components/QrCode'
 import Stats from './components/Stats'
 import SpotifyConnect from './components/SpotifyConnect'
+import LiveQueue from './components/LiveQueue'
+import SongLists from './components/SongLists'
+import QueueTheme from './components/QueueTheme'
+import GuestAllowlist from './components/GuestAllowlist'
+import ProductTour from './components/ProductTour'
 import { Button } from './components/ui/button'
 import { cn } from '@/lib/utils'
 
@@ -25,7 +30,7 @@ function App() {
   const [authReady, setAuthReady] = useState(false)
   const [authenticated, setAuthenticated] = useState(false)
   const [totpRequired, setTotpRequired] = useState(false)
-  const [activeTab, setActiveTab] = useState('spotify')
+  const [activeTab, setActiveTab] = useState('live')
   const [sidebarOpen, setSidebarOpen] = useState(false)
 
   useEffect(() => {
@@ -90,7 +95,11 @@ function App() {
   }
 
   const tabs = [
+    { id: 'live', label: 'Live queue' },
     { id: 'spotify', label: 'Spotify' },
+    { id: 'songs', label: 'Song lists' },
+    { id: 'allowlist', label: 'Allow / block guests' },
+    { id: 'theme', label: 'Theme' },
     { id: 'qr', label: 'QR Code' },
     { id: 'prequeue', label: 'Prequeue' },
     { id: 'devices', label: 'Devices' },
@@ -128,6 +137,7 @@ function App() {
         </div>
       ) : (
         <>
+          <ProductTour onJumpToTab={selectTab} />
           {isDemoMode && (
             <div className="bg-amber-500/90 text-amber-950 text-center text-xs sm:text-sm py-1.5 px-3 shrink-0">
               Demo mode: guest UI uses browser storage. Admin password is <strong>demo</strong>.{' '}
@@ -228,7 +238,11 @@ function App() {
               </nav>
 
               <main className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-y-contain p-4 sm:p-6 pb-safe [-webkit-overflow-scrolling:touch]">
+                {activeTab === 'live' && <LiveQueue />}
                 {activeTab === 'spotify' && <SpotifyConnect />}
+                {activeTab === 'songs' && <SongLists />}
+                {activeTab === 'allowlist' && <GuestAllowlist />}
+                {activeTab === 'theme' && <QueueTheme />}
                 {activeTab === 'qr' && <QrCode />}
                 {activeTab === 'prequeue' && <PrequeueManagement />}
                 {activeTab === 'devices' && <DeviceManagement />}

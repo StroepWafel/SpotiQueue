@@ -3,6 +3,7 @@ const { getConfig, setConfig, getAllConfig } = require('../utils/config');
 const { requireAdminSession } = require('../middleware/adminSession');
 const { setAdminPasswordFromPlain, sanitizeConfigForClient } = require('../utils/adminPassword');
 const { getInstanceAdminUrl, buildInstanceQueueUrl } = require('../utils/domains');
+const { resolveQueueThemeVars, listQueueThemePresets } = require('../../shared/queueTheme.cjs');
 
 const router = express.Router({ mergeParams: true });
 
@@ -26,7 +27,25 @@ router.get('/public', async (req, res) => {
       rate_limit_custom_message: (await getConfig(instanceId, 'rate_limit_custom_message')) || '',
       queue_url: queueUrl,
       queue_grace_period_enabled: (await getConfig(instanceId, 'queue_grace_period_enabled')) !== 'false',
-      queue_grace_period_seconds: parseInt((await getConfig(instanceId, 'queue_grace_period_seconds')) || '5', 10)
+      queue_grace_period_seconds: parseInt((await getConfig(instanceId, 'queue_grace_period_seconds')) || '5', 10),
+      song_lists_visible: (await getConfig(instanceId, 'song_lists_visible')) === 'true',
+      song_whitelist_visible: (await getConfig(instanceId, 'song_whitelist_visible')) === 'true',
+      song_blacklist_visible: (await getConfig(instanceId, 'song_blacklist_visible')) === 'true',
+      song_requests_enabled: (await getConfig(instanceId, 'song_requests_enabled')) === 'true',
+      guest_local_auth_enabled: (await getConfig(instanceId, 'guest_local_auth_enabled')) === 'true',
+      queue_theme_preset: (await getConfig(instanceId, 'queue_theme_preset')) || 'default',
+      queue_theme_presets: listQueueThemePresets(),
+      queue_theme_light: resolveQueueThemeVars(
+        (await getConfig(instanceId, 'queue_theme_preset')) || 'default',
+        'light'
+      ).vars,
+      queue_theme_dark: resolveQueueThemeVars(
+        (await getConfig(instanceId, 'queue_theme_preset')) || 'default',
+        'dark'
+      ).vars,
+      donation_url: (await getConfig(instanceId, 'donation_url')) || '',
+      donation_banner_enabled: (await getConfig(instanceId, 'donation_banner_enabled')) === 'true',
+      donation_footer_enabled: (await getConfig(instanceId, 'donation_footer_enabled')) === 'true'
     });
   } catch (err) {
     res.status(500).json({ error: err.message || 'Failed to load config' });

@@ -58,6 +58,8 @@ router.post('/generate', async (req, res) => {
       requires_username: requireUsername && !fingerprint.username,
       requires_github_auth: authReq.needsGithubAuth,
       requires_google_auth: authReq.needsGoogleAuth,
+      requires_guest_local_auth: authReq.needsLocalAuth,
+      guest_local_auth_enabled: authReq.requireLocalAuth,
       github_oauth_configured: authReq.githubOAuthConfigured,
       google_oauth_configured: authReq.googleOAuthConfigured
     });

@@ -4,7 +4,11 @@ import { ThemeToggle } from './components/theme-toggle'
 import NowPlaying from './components/NowPlaying'
 import QueueForm from './components/QueueForm'
 import Queue from './components/Queue'
-import { Github, Tv } from 'lucide-react'
+import { Github, Tv, ListMusic } from 'lucide-react'
+import DonationBanner from './components/DonationBanner'
+import HostAdminChip from './components/HostAdminChip'
+import GuestLocalAuth from './components/GuestLocalAuth'
+import { useQueueTheme } from './hooks/useQueueTheme'
 
 const isDemoMode = import.meta.env.VITE_DEMO_MODE === 'true'
 const displayHref = `${import.meta.env.BASE_URL}display`.replace(/\/+/g, '/').replace(':/', '://')
@@ -17,6 +21,9 @@ function App() {
   const [requiresAuth, setRequiresAuth] = useState(false)
   const [githubConfigured, setGithubConfigured] = useState(false)
   const [googleConfigured, setGoogleConfigured] = useState(false)
+  const [requiresGuestLocalAuth, setRequiresGuestLocalAuth] = useState(false)
+  const [publicConfig, setPublicConfig] = useState(null)
+  useQueueTheme()
   const [authError, setAuthError] = useState('')
   const [username, setUsername] = useState('')
   const [usernameError, setUsernameError] = useState('')
@@ -33,6 +40,8 @@ function App() {
       window.history.replaceState({}, '', '/')
     }
 
+    axios.get('/api/config/public').then((r) => setPublicConfig(r.data)).catch(() => {})
+
     axios.post('/api/fingerprint/generate')
       .then(response => {
         const d = response.data
@@ -41,13 +50,15 @@ function App() {
         setRequiresAuth(!!(d.requires_github_auth || d.requires_google_auth))
         setGithubConfigured(d.github_oauth_configured || false)
         setGoogleConfigured(d.google_oauth_configured || false)
+        setRequiresGuestLocalAuth(!!d.requires_guest_local_auth)
         setLoading(false)
       })
       .catch(error => {
         const d = error.response?.data || {}
-        if (d.requires_username || d.requires_github_auth || d.requires_google_auth) {
+        if (d.requires_username || d.requires_github_auth || d.requires_google_auth || d.requires_guest_local_auth) {
           setRequiresUsername(!!d.requires_username)
           setRequiresAuth(!!(d.requires_github_auth || d.requires_google_auth))
+          setRequiresGuestLocalAuth(!!d.requires_guest_local_auth)
           setGithubConfigured(d.github_oauth_configured || false)
           setGoogleConfigured(d.google_oauth_configured || false)
         } else {
@@ -117,6 +128,19 @@ function App() {
     }
   }
 
+  if (requiresGuestLocalAuth) {
+    return (
+      <div className="min-h-screen min-h-[100dvh] flex items-center justify-center bg-background p-4">
+        <GuestLocalAuth
+          onSuccess={(data) => {
+            setFingerprintId(data.fingerprint_id)
+            setRequiresGuestLocalAuth(false)
+          }}
+        />
+      </div>
+    )
+  }
+
   if (requiresAuth) {
     return (
       <div className="min-h-screen min-h-[100dvh] flex items-center justify-center bg-background p-4 pt-[max(1rem,env(safe-area-inset-top))]">
@@ -183,7 +207,9 @@ function App() {
   }
 
   return (
-    <div className="min-h-screen bg-background min-h-[100dvh]">
+    <div className="min-h-screen bg-background min-h-[100dvh] text-[var(--queue-fg,inherit)] bg-[var(--queue-bg,inherit)]">
+      <DonationBanner />
+      <HostAdminChip />
       {isDemoMode && (
         <div className="bg-amber-500/90 text-amber-950 text-center text-xs sm:text-sm py-1.5 px-3">
           Demo mode: data is stored locally in your browser. Admin password is <strong>demo</strong>.{' '}
@@ -193,9 +219,16 @@ function App() {
         </div>
       )}
       <header className="flex justify-between items-center px-4 py-3 gap-2 pt-[max(0.75rem,env(safe-area-inset-top,0px))]">
-        <a href={displayHref} title="Display mode" className="hidden sm:inline-flex p-2.5 -ml-1 rounded-lg text-muted-foreground/60 hover:text-muted-foreground hover:bg-accent/50 transition-colors touch-manipulation">
-          <Tv className="h-5 w-5" />
-        </a>
+        <div className="flex items-center gap-1">
+          <a href={displayHref} title="Display mode" className="hidden sm:inline-flex p-2.5 -ml-1 rounded-lg text-muted-foreground/60 hover:text-muted-foreground hover:bg-accent/50 transition-colors touch-manipulation">
+            <Tv className="h-5 w-5" />
+          </a>
+          {(publicConfig?.song_lists_visible || publicConfig?.song_whitelist_visible) && (
+            <a href={`${import.meta.env.BASE_URL}songs`.replace(/\/+/g, '/').replace(':/', '://')} title="Song lists" className="inline-flex p-2.5 rounded-lg text-muted-foreground/60 hover:text-muted-foreground hover:bg-accent/50 transition-colors touch-manipulation">
+              <ListMusic className="h-5 w-5" />
+            </a>
+          )}
+        </div>
         <ThemeToggle />
       </header>
       <main className="container max-w-2xl mx-auto px-4 pb-8 pb-[max(2rem,env(safe-area-inset-bottom))]">
@@ -203,7 +236,12 @@ function App() {
         <NowPlaying track={nowPlaying} />
         <QueueForm fingerprintId={fingerprintId} />
         <Queue fingerprintId={fingerprintId} />
-        <footer className="mt-8 pt-4 flex justify-start">
+        <footer className="mt-8 pt-4 flex flex-col gap-2 items-start">
+          {publicConfig?.donation_footer_enabled && publicConfig?.donation_url && (
+            <a href={publicConfig.donation_url} target="_blank" rel="noopener noreferrer" className="text-xs text-muted-foreground hover:text-foreground">
+              Support this project
+            </a>
+          )}
           <a
             href="https://github.com/stroepwafel/spotiqueue"
             target="_blank"

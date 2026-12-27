@@ -25,6 +25,11 @@ const prequeueRouter = require('./routes/prequeue');
 const platformAuthRouter = require('./routes/platform-auth');
 const platformInstancesRouter = require('./routes/platform-instances');
 const accountRouter = require('./routes/account');
+const statusRouter = require('./routes/status');
+const songListsRouter = require('./routes/song-lists');
+const guestLocalAuthRouter = require('./routes/guest-local-auth');
+const guestHostAccessRouter = require('./routes/guest-host-access');
+const oauthLinkConsentRouter = require('./routes/oauth-link-consent');
 
 assertHardenedSecrets();
 const PORT = parseInt(process.env.PORT, 10) || 5000;
@@ -40,6 +45,7 @@ async function bootstrap() {
   app.use(cookieParser());
   app.use(sessionMiddleware);
 
+  app.use('/api', statusRouter);
   app.use('/api/platform', platformAuthRouter);
   app.use('/api/platform/instances', platformInstancesRouter);
   app.use('/api/platform/account', accountRouter);
@@ -55,6 +61,10 @@ async function bootstrap() {
   instanceApi.use('/github', githubAuthRouter);
   instanceApi.use('/google', googleAuthRouter);
   instanceApi.use('/prequeue', prequeueRouter);
+  instanceApi.use('/song-lists', songListsRouter);
+  instanceApi.use('/guest-local-auth', guestLocalAuthRouter);
+  instanceApi.use('/guest', guestHostAccessRouter);
+  instanceApi.use('/oauth-link-consent', oauthLinkConsentRouter);
   app.use('/:instanceSlug/api', instanceApi);
 
   app.get('/api/health', (req, res) => {
@@ -88,6 +98,10 @@ async function bootstrap() {
     app.get('/:instanceSlug/admin', (req, res) => res.sendFile(path.join(adminBuild, 'index.html')));
     app.get('/:instanceSlug/admin/*', (req, res) => res.sendFile(path.join(adminBuild, 'index.html')));
     app.use(express.static(clientBuild));
+    app.get('/:instanceSlug/display', (req, res) => res.sendFile(path.join(clientBuild, 'index.html')));
+    app.get('/:instanceSlug/bigscreen', (req, res) => res.sendFile(path.join(clientBuild, 'index.html')));
+    app.get('/:instanceSlug/songs', (req, res) => res.sendFile(path.join(clientBuild, 'index.html')));
+    app.get('/:instanceSlug/oauth/link-consent', (req, res) => res.sendFile(path.join(clientBuild, 'index.html')));
     app.get('/:instanceSlug', (req, res, next) => {
       if (req.path.startsWith('/api')) return next();
       res.sendFile(path.join(clientBuild, 'index.html'));

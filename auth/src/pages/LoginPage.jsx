@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { startAuthentication } from '@simplewebauthn/browser';
 
 const api = (path, options) =>
   fetch(`/api/platform${path}`, {
@@ -20,6 +21,7 @@ export default function LoginPage() {
   const [resetCode, setResetCode] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [error, setError] = useState('');
+  const [pendingWebAuthn, setPendingWebAuthn] = useState(false);
 
   useEffect(() => {
     api('/session')
@@ -45,7 +47,7 @@ export default function LoginPage() {
       return;
     }
     if (data.requiresWebAuthn) {
-      setError('WebAuthn sign-in is enabled. Use an API client or add browser WebAuthn UI in a follow-up.');
+      setPendingWebAuthn(true);
       return;
     }
     navigate('/dashboard');
@@ -61,7 +63,7 @@ export default function LoginPage() {
       return;
     }
     if (data.requiresWebAuthn) {
-      setError('Complete WebAuthn after TOTP (UI pending).');
+      setPendingWebAuthn(true);
       return;
     }
     navigate('/dashboard');
@@ -82,6 +84,26 @@ export default function LoginPage() {
       return;
     }
     navigate('/dashboard');
+  }
+
+  async function submitWebAuthn() {
+    setError('');
+    try {
+      const optRes = await api('/login/webauthn/options', { method: 'POST', body: '{}' });
+      const options = await optRes.json();
+      if (!optRes.ok) throw new Error(options.error || 'Could not start security key flow');
+      const credential = await startAuthentication(options);
+      const verRes = await api('/login/webauthn/verify', {
+        method: 'POST',
+        body: JSON.stringify(credential)
+      });
+      const data = await verRes.json();
+      if (!verRes.ok) throw new Error(data.error || 'Security key verification failed');
+      setPendingWebAuthn(false);
+      navigate('/dashboard');
+    } catch (e) {
+      setError(e.message || 'Security key sign-in failed');
+    }
   }
 
   async function submitForgot(e) {
@@ -121,7 +143,14 @@ export default function LoginPage() {
       <h1>{mode === 'register' ? 'Create account' : mode === 'forgot' ? 'Forgot password' : mode === 'reset' ? 'Reset password' : 'Sign in'}</h1>
       {error && <p role="alert">{error}</p>}
 
-      {pending2fa === 'totp' && (
+      {pendingWebAuthn && (
+        <div>
+          <p>Use your security key or passkey to finish signing in.</p>
+          <button type="button" onClick={submitWebAuthn}>Continue with security key</button>
+        </div>
+      )}
+
+      {pending2fa === 'totp' && !pendingWebAuthn && (
         <form onSubmit={submitTotp}>
           <p>Enter the code from your authenticator app.</p>
           <label>
@@ -132,7 +161,7 @@ export default function LoginPage() {
         </form>
       )}
 
-      {!pending2fa && mode === 'login' && (
+      {!pending2fa && !pendingWebAuthn && mode === 'login' && (
         <form onSubmit={submitLogin}>
           <label>
             Email

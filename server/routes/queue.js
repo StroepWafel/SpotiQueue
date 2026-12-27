@@ -4,6 +4,8 @@ const { query, queryOne, queryMany } = require('../db/pool');
 const { getConfig } = require('../utils/config');
 const { searchTracks, getTrack, parseSpotifyUrl, addToQueue, getQueue } = require('../utils/spotify');
 const { getGuestAuthRequirements, sendAuthRequiredResponse } = require('../utils/guest-auth');
+const { assertGuestAllowlist } = require('../utils/guestWhitelist');
+const { isTrackAllowedBySongLists, filterSearchTrackIds } = require('../utils/songLists');
 
 const router = express.Router({ mergeParams: true });
 
@@ -306,6 +308,12 @@ router.post('/search', async (req, res) => {
     if ((await getConfig(instanceId, 'ban_explicit')) === 'true') {
       tracks = tracks.filter((track) => !track.explicit);
     }
+    const allowedIds = await filterSearchTrackIds(
+      instanceId,
+      tracks.map((t) => t.id).filter(Boolean)
+    );
+    const allowedSet = new Set(allowedIds);
+    tracks = tracks.filter((t) => allowedSet.has(t.id));
     res.json({ tracks });
   } catch (error) {
     console.error('Search error:', error);
@@ -359,6 +367,11 @@ router.post('/add', async (req, res) => {
 
     const authReq = await getGuestAuthRequirements(fingerprint, instanceId);
     if (authReq.authRequired) return sendAuthRequiredResponse(res, authReq);
+
+    const allowlist = await assertGuestAllowlist(instanceId, fingerprint);
+    if (!allowlist.ok) {
+      return res.status(403).json({ error: allowlist.error, guest_whitelist_blocked: true });
+    }
 
     if ((await getConfig(instanceId, 'require_username')) === 'true' && !fingerprint.username) {
       return res.status(400).json({
@@ -461,6 +474,13 @@ router.post('/add', async (req, res) => {
         [instanceId, fingerprintId, trackId, now]
       );
       return res.status(403).json({ error: 'This song is not allowed.' });
+    }
+
+    const songListCheck = await isTrackAllowedBySongLists(instanceId, trackId);
+    if (!songListCheck.allowed) {
+      return res.status(403).json({
+        error: songListCheck.reason === 'whitelist' ? 'This song is not on the allow list.' : 'This song is blocked.'
+      });
     }
 
     const trackInfo = await getTrack(instance, trackId);

@@ -1,7 +1,7 @@
 const express = require('express');
 const { query, queryOne, queryMany } = require('../db/pool');
 const { getConfig } = require('../utils/config');
-const { requireAdminSession } = require('../middleware/adminSession');
+const { requireAdminSession, resolveAdminAuth } = require('../middleware/adminSession');
 const { isTotpEnabled, verifyTotp } = require('../utils/adminLogin');
 const { verifyAdminPassword, upgradePasswordToHashIfNeeded } = require('../utils/adminPassword');
 const { EDITABLE_ENV, EDITABLE_KEYS, listEditableEnvForAdmin, setEnvVar, removeEnvVar } = require('../utils/envFile');
@@ -72,9 +72,11 @@ router.post('/logout', (req, res) => {
 
 router.get('/session', async (req, res) => {
   try {
+    const auth = await resolveAdminAuth(req);
     res.json({
-      authenticated: !!(req.session && req.session.adminAuthenticated),
-      totpRequired: await isTotpEnabled(req.instanceId)
+      authenticated: auth.authenticated,
+      authMethod: auth.authMethod,
+      totpRequired: auth.authenticated && auth.authMethod === 'password' ? await isTotpEnabled(req.instanceId) : false
     });
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -82,6 +84,14 @@ router.get('/session', async (req, res) => {
 });
 
 router.use(requireAdminSession);
+
+const songListsAdmin = require('./song-lists').adminRouter;
+const adminLiveQueue = require('./admin-live-queue');
+const guestAllowlistRouter = require('./guest-allowlist');
+
+router.use('/song-lists', songListsAdmin);
+router.use('/', adminLiveQueue);
+router.use('/guest-allowlist', guestAllowlistRouter);
 
 router.get('/env', (req, res) => {
   try {

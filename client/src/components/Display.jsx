@@ -3,6 +3,7 @@ import axios from '@/lib/api'
 import { QRCodeSVG } from 'qrcode.react'
 import { Music, ChevronUp, ChevronDown, WifiOff, GripHorizontal } from 'lucide-react'
 import { useAuraColor } from '../hooks/useAuraColor'
+import { useQueueTheme } from '../hooks/useQueueTheme'
 import { cn } from '@/lib/utils'
 
 const QR_SIZE_KEY = 'spotiqueue-display-qr-size'
@@ -112,6 +113,9 @@ export default function Display() {
   const [votingEnabled, setVotingEnabled] = useState(false)
   const [auraEnabled, setAuraEnabled] = useState(false)
   const [queueUrl, setQueueUrl] = useState('')
+  const [donationUrl, setDonationUrl] = useState('')
+  const [donationFooter, setDonationFooter] = useState(false)
+  useQueueTheme()
   const [currentLyricIndex, setCurrentLyricIndex] = useState(0)
   const [cachedLyrics, setCachedLyrics] = useState(null)
   const [finishedTrackId, setFinishedTrackId] = useState(null)
@@ -300,6 +304,8 @@ export default function Display() {
         setVotingEnabled(res.data?.voting_enabled ?? false)
         setAuraEnabled(res.data?.aura_enabled ?? false)
         setQueueUrl(res.data?.queue_url || '')
+        setDonationUrl(res.data?.donation_url || '')
+        setDonationFooter(!!res.data?.donation_footer_enabled)
       } catch {
         if (!cancelled) setVotingEnabled(false)
       }
@@ -515,10 +521,17 @@ export default function Display() {
         </div>
       </div>
 
-      <div className="relative flex items-center justify-between px-6 sm:px-8 py-3 border-t border-white/10 bg-gray-950/95 backdrop-blur-sm shrink-0">
-        <div className="flex items-center gap-2">
-          <Music className="h-4 w-4 text-green-400" />
-          <span className="text-sm font-semibold tracking-tight">SpotiQueue</span>
+      <div className="relative flex items-center justify-between px-6 sm:px-8 py-3 border-t border-white/10 bg-gray-950/95 backdrop-blur-sm shrink-0 gap-4">
+        <div className="flex flex-col gap-0.5 min-w-0">
+          <div className="flex items-center gap-2">
+            <Music className="h-4 w-4 text-green-400" />
+            <span className="text-sm font-semibold tracking-tight">SpotiQueue</span>
+          </div>
+          {donationFooter && donationUrl && (
+            <a href={donationUrl} target="_blank" rel="noopener noreferrer" className="text-xs text-white/45 hover:text-white/70 truncate">
+              Support this project
+            </a>
+          )}
         </div>
         {nowPlaying?.is_playing ? (
           <div className="flex items-center gap-1.5">

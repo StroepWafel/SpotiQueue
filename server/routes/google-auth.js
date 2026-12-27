@@ -123,6 +123,21 @@ router.get('/callback', async (req, res) => {
       sameSite: 'lax'
     });
 
+    if (req.session?.userId) {
+      req.session.pendingGuestOAuthLink = {
+        instanceId,
+        fingerprintId,
+        provider: 'google',
+        guestUsername: username,
+        guestEmail: u.email || null,
+        googleId
+      };
+      await new Promise((resolve, reject) => {
+        req.session.save((err) => (err ? reject(err) : resolve()));
+      });
+      return res.redirect(`${getPublicOrigin()}/${slug}/oauth/link-consent`);
+    }
+
     const next = safeInstanceReturnTo(req.query.next, slug);
     res.redirect(`${getPublicOrigin()}${next}?google_auth=success`);
   } catch (error) {

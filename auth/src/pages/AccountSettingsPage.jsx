@@ -17,6 +17,13 @@ export default function AccountSettingsPage() {
   const [passwordNew, setPasswordNew] = useState('');
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
+  const [sessions, setSessions] = useState([]);
+
+  async function loadSessions() {
+    const res = await fetch('/api/platform/sessions', { credentials: 'include' });
+    const data = await res.json();
+    setSessions(data.sessions || []);
+  }
 
   async function load() {
     const [sRes, spRes, envRes] = await Promise.all([
@@ -34,6 +41,7 @@ export default function AccountSettingsPage() {
 
   useEffect(() => {
     load().catch((e) => setError(e.message));
+    loadSessions().catch(() => {});
   }, []);
 
   async function savePlatformPatch(patch) {
@@ -177,6 +185,48 @@ export default function AccountSettingsPage() {
           <textarea rows={8} value={envJson} onChange={(e) => setEnvJson(e.target.value)} />
           <button type="submit">Save env</button>
         </form>
+      </section>
+
+      <section className="card">
+        <h2>Sessions</h2>
+        <p>Active sign-ins for your host account. Revoke any you do not recognize.</p>
+        <ul>
+          {sessions.map((s) => (
+            <li key={s.sid} style={{ marginBottom: '0.75rem' }}>
+              <strong>{s.current ? 'This device' : 'Other device'}</strong>
+              {' · '}
+              {s.userAgent || 'Unknown browser'}
+              {!s.current && (
+                <>
+                  {' '}
+                  <button
+                    type="button"
+                    className="linkish"
+                    onClick={async () => {
+                      await fetch(`/api/platform/sessions/${encodeURIComponent(s.sid)}`, {
+                        method: 'DELETE',
+                        credentials: 'include'
+                      });
+                      await loadSessions();
+                    }}
+                  >
+                    Revoke
+                  </button>
+                </>
+              )}
+            </li>
+          ))}
+        </ul>
+        <button
+          type="button"
+          onClick={async () => {
+            await fetch('/api/platform/sessions/revoke-others', { method: 'POST', credentials: 'include' });
+            await loadSessions();
+            setMessage('Other sessions revoked.');
+          }}
+        >
+          Sign out other devices
+        </button>
       </section>
 
       <section className="card">

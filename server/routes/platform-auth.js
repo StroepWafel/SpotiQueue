@@ -27,9 +27,13 @@ const {
   clearSessionCookie,
   applySessionLifetime,
   destroyUserSessions,
+  destroyUserSessionBySid,
+  destroyOtherUserSessions,
+  listUserSessions,
   saveSession,
   isPendingTotpFresh
 } = require('../utils/sessionCookies');
+const { mapSessionRow, sortSessions } = require('../utils/sessionDisplay');
 const { requirePlatformSession, requireWritablePlatformSession } = require('../middleware/auth');
 const {
   userHasWebAuthnCredentials,
@@ -471,6 +475,35 @@ router.delete('/webauthn/credentials/:id', requireWritablePlatformSession, async
   const ok = await deleteCredential(req.session.userId, req.params.id);
   if (!ok) return res.status(404).json({ error: 'Not found' });
   res.json({ success: true });
+});
+
+router.get('/sessions', requirePlatformSession, async (req, res) => {
+  try {
+    const rows = await listUserSessions(req.session.userId);
+    const sessions = sortSessions(rows.map((row) => mapSessionRow(row, req.sessionID)));
+    res.json({ sessions });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+router.delete('/sessions/:sid', requireWritablePlatformSession, async (req, res) => {
+  try {
+    const ok = await destroyUserSessionBySid(req.session.userId, req.params.sid);
+    if (!ok) return res.status(404).json({ error: 'Session not found' });
+    res.json({ success: true });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+router.post('/sessions/revoke-others', requireWritablePlatformSession, async (req, res) => {
+  try {
+    await destroyOtherUserSessions(req.session.userId, req.sessionID);
+    res.json({ success: true });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
 });
 
 module.exports = router;
