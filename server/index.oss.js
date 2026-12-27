@@ -1,0 +1,95 @@
+require('./utils/expressAsyncPatch');
+const express = require('express');
+const cors = require('cors');
+const cookieParser = require('cookie-parser');
+const path = require('path');
+require('dotenv').config();
+
+const { initDatabase } = require('./db');
+const { createSessionMiddleware } = require('./sessionMiddleware');
+const { instanceResolver } = require('./middleware/instanceResolver');
+const { assertHardenedSecrets, isHardenedRuntime } = require('./utils/runtime');
+const { getPublicOrigin } = require('./utils/domains');
+const logger = require('./utils/logger');
+
+const fingerprintRouter = require('./routes/fingerprint');
+const queueRouter = require('./routes/queue');
+const nowPlayingRouter = require('./routes/nowPlaying');
+const adminRouter = require('./routes/admin');
+const configRouter = require('./routes/config');
+const authRouter = require('./routes/auth');
+const githubAuthRouter = require('./routes/github-auth');
+const googleAuthRouter = require('./routes/google-auth');
+const prequeueRouter = require('./routes/prequeue');
+const platformAuthRouter = require('./routes/platform-auth');
+const platformInstancesRouter = require('./routes/platform-instances');
+const accountRouter = require('./routes/account');
+
+assertHardenedSecrets();
+const PORT = parseInt(process.env.PORT, 10) || 5000;
+const app = express();
+app.set('trust proxy', 1);
+
+async function bootstrap() {
+  await initDatabase();
+  const sessionMiddleware = createSessionMiddleware();
+
+  app.use(cors({ origin: getPublicOrigin(), credentials: true }));
+  app.use(express.json());
+  app.use(cookieParser());
+  app.use(sessionMiddleware);
+
+  app.use('/api/platform', platformAuthRouter);
+  app.use('/api/platform/instances', platformInstancesRouter);
+  app.use('/api/platform/account', accountRouter);
+
+  const instanceApi = express.Router({ mergeParams: true });
+  instanceApi.use(instanceResolver);
+  instanceApi.use('/fingerprint', fingerprintRouter);
+  instanceApi.use('/queue', queueRouter);
+  instanceApi.use('/now-playing', nowPlayingRouter);
+  instanceApi.use('/admin', adminRouter);
+  instanceApi.use('/config', configRouter);
+  instanceApi.use('/auth', authRouter);
+  instanceApi.use('/github', githubAuthRouter);
+  instanceApi.use('/google', googleAuthRouter);
+  instanceApi.use('/prequeue', prequeueRouter);
+  app.use('/:instanceSlug/api', instanceApi);
+
+  app.get('/api/health', (req, res) => {
+    res.json({ ok: true, hardened: isHardenedRuntime(), origin: getPublicOrigin() });
+  });
+
+  if (process.env.NODE_ENV === 'production') {
+    const clientBuild = path.join(__dirname, '../client/build');
+    const adminBuild = path.join(__dirname, '../admin/build');
+    const authBuild = path.join(__dirname, '../auth/build');
+    app.use('/account', express.static(authBuild));
+    app.get('/account/*', (req, res) => res.sendFile(path.join(authBuild, 'index.html')));
+    app.use('/_admin', express.static(adminBuild, { index: false }));
+    app.get('/:instanceSlug/admin', (req, res) => res.sendFile(path.join(adminBuild, 'index.html')));
+    app.get('/:instanceSlug/admin/*', (req, res) => res.sendFile(path.join(adminBuild, 'index.html')));
+    app.use(express.static(clientBuild));
+    app.get('/:instanceSlug', (req, res, next) => {
+      if (req.path.startsWith('/api')) return next();
+      res.sendFile(path.join(clientBuild, 'index.html'));
+    });
+  }
+
+  app.use((err, req, res, next) => {
+    logger.error('express_unhandled_error', { ...logger.requestFields(req), ...logger.errorFields(err) });
+    if (!res.headersSent) res.status(500).json({ error: 'Internal server error' });
+    else next(err);
+  });
+
+  app.listen(PORT, () => {
+    logger.info('server_started', { port: PORT, mode: 'oss', origin: getPublicOrigin() });
+  });
+}
+
+bootstrap().catch((err) => {
+  logger.error('server_start_failed', logger.errorFields(err));
+  process.exit(1);
+});
+
+module.exports = app;

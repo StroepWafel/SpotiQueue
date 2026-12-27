@@ -1,24 +1,40 @@
 version: '3.8'
 
 services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: spotiqueue-postgres
+    environment:
+      POSTGRES_USER: spotiqueue
+      POSTGRES_PASSWORD: spotiqueue
+      POSTGRES_DB: spotiqueue
+    ports:
+      - "5432:5432"
+    volumes:
+      - spotiqueue-pg:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U spotiqueue"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
   spotify-queue:
     build: .
     container_name: spotify-queue-app
     ports:
-      - "3000:3000"  # Public guest UI
-      - "3001:3001"  # Admin panel
+      - "3000:3000"
     environment:
       - NODE_ENV=production
       - PORT=3000
-      - ADMIN_PORT=3001
-      - CLIENT_URL=${CLIENT_URL:-http://localhost:3000}
-      - ADMIN_CLIENT_URL=${ADMIN_CLIENT_URL:-http://localhost:3001}
-      - SPOTIFY_CLIENT_ID=${SPOTIFY_CLIENT_ID}
-      - SPOTIFY_CLIENT_SECRET=${SPOTIFY_CLIENT_SECRET}
-      - SPOTIFY_REFRESH_TOKEN=${SPOTIFY_REFRESH_TOKEN}
-      - SPOTIFY_USER_ID=${SPOTIFY_USER_ID}
-      - DB_PATH=/app/data/queue.db
-    volumes:
-      - ./data:/app/data
+      - DATABASE_URL=postgresql://spotiqueue:spotiqueue@postgres:5432/spotiqueue
+      - SESSION_SECRET=${SESSION_SECRET:-dev-change-me-at-least-32-chars-long}
+      - ENCRYPTION_KEY=${ENCRYPTION_KEY:-dev-change-me-at-least-32-chars-long!!}
+      - ALLOW_INSECURE_DEV=1
+      - PUBLIC_ORIGIN=${PUBLIC_ORIGIN:-http://localhost:3000}
+    depends_on:
+      postgres:
+        condition: service_healthy
     restart: unless-stopped
 
+volumes:
+  spotiqueue-pg:

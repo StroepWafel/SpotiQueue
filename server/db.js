@@ -1,167 +1,114 @@
-const Database = require('better-sqlite3');
-const path = require('path');
-const fs = require('fs');
+const { runMigrations } = require('./db/migrate');
+const { queryOne, query } = require('./db/pool');
+const { hashPassword } = require('./utils/password');
+const logger = require('./utils/logger');
 
-const dbPath = process.env.DB_PATH || path.join(__dirname, '../data/queue.db');
-const dbDir = path.dirname(dbPath);
+const DEFAULT_INSTANCE_CONFIG = [
+  { key: 'cooldown_duration', value: '300' },
+  { key: 'songs_before_cooldown', value: '1' },
+  { key: 'fingerprinting_enabled', value: 'true' },
+  { key: 'url_input_enabled', value: 'true' },
+  { key: 'search_ui_enabled', value: 'true' },
+  { key: 'queueing_enabled', value: 'true' },
+  { key: 'rate_limit_redirect_to_admin', value: 'false' },
+  { key: 'rate_limit_custom_message_enabled', value: 'false' },
+  { key: 'rate_limit_custom_message', value: '' },
+  { key: 'require_username', value: 'false' },
+  { key: 'voting_enabled', value: 'false' },
+  { key: 'voting_downvote_enabled', value: 'true' },
+  { key: 'require_google_auth', value: 'off' },
+  { key: 'require_github_auth', value: 'off' },
+  { key: 'require_discord_auth', value: 'off' },
+  { key: 'guest_whitelist_enabled', value: 'false' },
+  { key: 'guest_whitelist_require_platform_account', value: 'false' },
+  { key: 'prequeue_enabled', value: 'false' },
+  { key: 'aura_enabled', value: 'false' },
+  { key: 'lyrics_delay_seconds', value: '0' },
+  { key: 'queue_url', value: '' },
+  { key: 'queue_grace_period_enabled', value: 'true' },
+  { key: 'queue_grace_period_seconds', value: '5' },
+  { key: 'queue_undo_enabled', value: 'true' },
+  { key: 'queue_undo_max_songs', value: '1' },
+  { key: 'vote_bump_enabled', value: 'false' },
+  { key: 'vote_bump_first_threshold', value: '3' },
+  { key: 'vote_bump_growth', value: '3.33' },
+  { key: 'vote_bump_max_steps', value: '3' },
+  { key: 'ban_explicit', value: 'false' },
+  { key: 'song_whitelist_enabled', value: 'false' },
+  { key: 'song_blacklist_enabled', value: 'true' },
+  { key: 'song_lists_visible', value: 'false' },
+  { key: 'song_whitelist_visible', value: 'false' },
+  { key: 'song_blacklist_visible', value: 'false' },
+  { key: 'song_requests_enabled', value: 'false' },
+  { key: 'guest_show_queue_length_estimate', value: 'false' },
+  { key: 'guest_show_song_time_until', value: 'false' },
+  { key: 'bigscreen_show_queue_length_estimate', value: 'false' },
+  { key: 'bigscreen_show_song_time_until', value: 'false' }
+];
 
-// Ensure data directory exists
-if (!fs.existsSync(dbDir)) {
-  fs.mkdirSync(dbDir, { recursive: true });
+async function seedDefaultInstanceConfig(instanceId) {
+  for (const item of DEFAULT_INSTANCE_CONFIG) {
+    await query(
+      `INSERT INTO instance_config (instance_id, key, value)
+       VALUES ($1, $2, $3)
+       ON CONFLICT (instance_id, key) DO NOTHING`,
+      [instanceId, item.key, item.value]
+    );
+  }
 }
 
-const db = new Database(dbPath);
+async function resetInstanceConfigToDefaults(instanceId) {
+  await query('DELETE FROM instance_config WHERE instance_id = $1', [instanceId]);
+  for (const item of DEFAULT_INSTANCE_CONFIG) {
+    await query(
+      `INSERT INTO instance_config (instance_id, key, value)
+       VALUES ($1, $2, $3)`,
+      [instanceId, item.key, item.value]
+    );
+  }
+}
 
-function initDatabase() {
-  // Fingerprints table
-  db.exec(`
-    CREATE TABLE IF NOT EXISTS fingerprints (
-      id TEXT PRIMARY KEY,
-      first_seen INTEGER NOT NULL,
-      last_queue_attempt INTEGER,
-      cooldown_expires INTEGER,
-      status TEXT DEFAULT 'active' CHECK(status IN ('active', 'blocked')),
-      username TEXT,
-      created_at INTEGER DEFAULT (strftime('%s', 'now'))
-    )
-  `);
-  
-  try { db.exec(`ALTER TABLE fingerprints ADD COLUMN username TEXT`); } catch (e) { if (!e.message.includes('duplicate')) console.warn(e.message); }
-  try { db.exec(`ALTER TABLE fingerprints ADD COLUMN github_id TEXT`); } catch (e) { if (!e.message.includes('duplicate')) console.warn(e.message); }
-  try { db.exec(`ALTER TABLE fingerprints ADD COLUMN github_username TEXT`); } catch (e) { if (!e.message.includes('duplicate')) console.warn(e.message); }
-  try { db.exec(`ALTER TABLE fingerprints ADD COLUMN github_avatar TEXT`); } catch (e) { if (!e.message.includes('duplicate')) console.warn(e.message); }
-  try { db.exec(`ALTER TABLE fingerprints ADD COLUMN google_id TEXT`); } catch (e) { if (!e.message.includes('duplicate')) console.warn(e.message); }
-  try { db.exec(`ALTER TABLE fingerprints ADD COLUMN google_username TEXT`); } catch (e) { if (!e.message.includes('duplicate')) console.warn(e.message); }
-  try { db.exec(`ALTER TABLE fingerprints ADD COLUMN google_avatar TEXT`); } catch (e) { if (!e.message.includes('duplicate')) console.warn(e.message); }
+async function seedPlatformAdmin() {
+  const email = process.env.PLATFORM_ADMIN_EMAIL;
+  const password = process.env.PLATFORM_ADMIN_PASSWORD;
+  if (!email || !password) return;
 
-  // Queue attempts log
-  db.exec(`
-    CREATE TABLE IF NOT EXISTS queue_attempts (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      fingerprint_id TEXT NOT NULL,
-      track_id TEXT,
-      track_name TEXT,
-      artist_name TEXT,
-      status TEXT NOT NULL,
-      error_message TEXT,
-      timestamp INTEGER DEFAULT (strftime('%s', 'now')),
-      FOREIGN KEY (fingerprint_id) REFERENCES fingerprints(id)
-    )
-  `);
+  const normalized = email.toLowerCase().trim();
+  const existing = await queryOne('SELECT id, role FROM users WHERE email = $1', [normalized]);
+  if (existing) {
+    logger.warn('platform_admin_seed_skipped', {
+      email: normalized,
+      reason: 'email_exists'
+    });
+    return;
+  }
 
-  // Votes (for song voting) - direction: 1 = upvote, -1 = downvote
-  db.exec(`
-    CREATE TABLE IF NOT EXISTS votes (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      track_id TEXT NOT NULL,
-      fingerprint_id TEXT NOT NULL,
-      direction INTEGER NOT NULL DEFAULT 1 CHECK(direction IN (1, -1)),
-      created_at INTEGER DEFAULT (strftime('%s', 'now')),
-      UNIQUE(track_id, fingerprint_id)
-    )
-  `);
-  try { db.exec(`ALTER TABLE votes ADD COLUMN direction INTEGER NOT NULL DEFAULT 1`); } catch (e) { if (!e.message?.includes('duplicate')) console.warn(e.message); }
+  const passwordHash = await hashPassword(password);
+  await query(
+    `INSERT INTO users (email, password_hash, role, email_verified_at)
+     VALUES ($1, $2, 'platform_admin', NOW())`,
+    [normalized, passwordHash]
+  );
+  logger.info('platform_admin_seeded', { email: normalized });
+}
 
-  // Pending queues (grace period before adding to Spotify)
-  db.exec(`
-    CREATE TABLE IF NOT EXISTS pending_queues (
-      id TEXT PRIMARY KEY,
-      fingerprint_id TEXT NOT NULL,
-      track_id TEXT NOT NULL,
-      track_name TEXT NOT NULL,
-      artist_name TEXT NOT NULL,
-      album_art TEXT,
-      track_uri TEXT NOT NULL,
-      status TEXT DEFAULT 'pending' CHECK(status IN ('pending', 'confirmed', 'cancelled', 'failed')),
-      execute_at INTEGER NOT NULL,
-      created_at INTEGER DEFAULT (strftime('%s', 'now')),
-      FOREIGN KEY (fingerprint_id) REFERENCES fingerprints(id)
-    )
-  `);
-
-  // One-at-a-time lock so concurrent confirm paths cannot double-add to Spotify
-  db.exec(`
-    CREATE TABLE IF NOT EXISTS pending_queue_locks (
-      pending_id TEXT PRIMARY KEY,
-      locked_at INTEGER NOT NULL
-    )
-  `);
-
-  // Prequeue (moderation before adding to Spotify)
-  db.exec(`
-    CREATE TABLE IF NOT EXISTS prequeue (
-      id TEXT PRIMARY KEY,
-      fingerprint_id TEXT NOT NULL,
-      track_id TEXT NOT NULL,
-      track_name TEXT NOT NULL,
-      artist_name TEXT NOT NULL,
-      album_art TEXT,
-      status TEXT DEFAULT 'pending' CHECK(status IN ('pending', 'approved', 'declined')),
-      approved_by TEXT,
-      created_at INTEGER DEFAULT (strftime('%s', 'now')),
-      FOREIGN KEY (fingerprint_id) REFERENCES fingerprints(id)
-    )
-  `);
-
-  // Banned tracks
-  db.exec(`
-    CREATE TABLE IF NOT EXISTS banned_tracks (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      track_id TEXT UNIQUE NOT NULL,
-      artist_id TEXT,
-      reason TEXT,
-      created_at INTEGER DEFAULT (strftime('%s', 'now'))
-    )
-  `);
-
-  // Configuration
-  db.exec(`
-    CREATE TABLE IF NOT EXISTS config (
-      key TEXT PRIMARY KEY,
-      value TEXT NOT NULL,
-      updated_at INTEGER DEFAULT (strftime('%s', 'now'))
-    )
-  `);
-
-  // Initialize default config
-  const defaultConfig = [
-    { key: 'cooldown_duration', value: '300' }, // 5 minutes in seconds
-    { key: 'songs_before_cooldown', value: '1' }, // Number of songs allowed before cooldown starts
-    { key: 'fingerprinting_enabled', value: 'true' },
-    { key: 'url_input_enabled', value: 'true' },
-    { key: 'search_ui_enabled', value: 'true' },
-    { key: 'queueing_enabled', value: 'true' },
-    { key: 'admin_panel_url', value: '' }, // Empty by default, will use placeholder if not configured
-    { key: 'rate_limit_redirect_to_admin', value: 'false' },
-    { key: 'rate_limit_custom_message_enabled', value: 'false' },
-    { key: 'rate_limit_custom_message', value: '' },
-    { key: 'admin_password', value: 'admin' },
-    { key: 'require_username', value: 'false' }, // Require username on first visit
-    { key: 'voting_enabled', value: 'false' },
-    { key: 'voting_downvote_enabled', value: 'true' },
-    { key: 'require_github_auth', value: 'false' },
-    { key: 'require_google_auth', value: 'false' },
-    { key: 'prequeue_enabled', value: 'false' },
-    { key: 'aura_enabled', value: 'false' },
-    { key: 'queue_url', value: '' },
-    { key: 'queue_grace_period_enabled', value: 'true' },
-    { key: 'queue_grace_period_seconds', value: '5' }
-  ];
-
-  const stmt = db.prepare('INSERT OR IGNORE INTO config (key, value) VALUES (?, ?)');
-  const insertMany = db.transaction((configs) => {
-    for (const config of configs) {
-      stmt.run(config.key, config.value);
-    }
-  });
-  insertMany(defaultConfig);
-
-  console.log('Database initialized');
+async function initDatabase() {
+  if (!process.env.DATABASE_URL) {
+    throw new Error('DATABASE_URL is required (SQLite is not supported in this OSS build)');
+  }
+  await runMigrations();
+  await seedPlatformAdmin();
+  logger.info('database_initialized');
 }
 
 function getDb() {
-  return db;
+  return require('./db/pool');
 }
 
-module.exports = { initDatabase, getDb };
-
+module.exports = {
+  initDatabase,
+  getDb,
+  seedDefaultInstanceConfig,
+  resetInstanceConfigToDefaults,
+  DEFAULT_INSTANCE_CONFIG
+};

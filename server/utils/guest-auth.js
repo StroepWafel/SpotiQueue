@@ -1,27 +1,27 @@
 const { getConfig } = require('./config');
+const { getGoogleOAuthConfig, getGithubOAuthConfig } = require('./platformSettings');
 
-function isConfigEnabled(key) {
-  return getConfig(key) === 'true';
+async function isConfigEnabled(instanceId, key) {
+  return (await getConfig(instanceId, key)) === 'true';
 }
 
-function isGithubOAuthConfigured() {
-  return !!(process.env.GITHUB_CLIENT_ID && process.env.GITHUB_CLIENT_SECRET);
+async function isGithubOAuthConfigured() {
+  const gh = await getGithubOAuthConfig();
+  return !!gh.clientId;
 }
 
-function isGoogleOAuthConfigured() {
-  return !!(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET);
+async function isGoogleOAuthConfigured() {
+  const g = await getGoogleOAuthConfig();
+  return !!g.clientId;
 }
 
-function getGuestAuthRequirements(fingerprint) {
-  const requireGithubAuth = isConfigEnabled('require_github_auth');
-  const requireGoogleAuth = isConfigEnabled('require_google_auth');
-
+async function getGuestAuthRequirements(fingerprint, instanceId) {
+  const requireGithubAuth = await isConfigEnabled(instanceId, 'require_github_auth');
+  const requireGoogleAuth = await isConfigEnabled(instanceId, 'require_google_auth');
   const hasGithubAuth = !!fingerprint?.github_id;
   const hasGoogleAuth = !!fingerprint?.google_id;
-
   const needsGithubAuth = requireGithubAuth && !hasGithubAuth;
   const needsGoogleAuth = requireGoogleAuth && !hasGoogleAuth;
-
   return {
     requireGithubAuth,
     requireGoogleAuth,
@@ -30,8 +30,8 @@ function getGuestAuthRequirements(fingerprint) {
     needsGithubAuth,
     needsGoogleAuth,
     authRequired: needsGithubAuth || needsGoogleAuth,
-    githubOAuthConfigured: isGithubOAuthConfigured(),
-    googleOAuthConfigured: isGoogleOAuthConfigured()
+    githubOAuthConfigured: await isGithubOAuthConfigured(),
+    googleOAuthConfigured: await isGoogleOAuthConfigured()
   };
 }
 
@@ -39,21 +39,16 @@ function sendAuthRequiredResponse(res, requirements) {
   const missing = [];
   if (requirements.needsGithubAuth) missing.push('GitHub');
   if (requirements.needsGoogleAuth) missing.push('Google');
-
-  if (missing.length === 0) return;
-
-  return res.status(401).json({
-    error: `${missing.join(' or ')} authentication required.`,
-    requires_github_auth: requirements.needsGithubAuth,
-    requires_google_auth: requirements.needsGoogleAuth,
-    github_oauth_configured: requirements.githubOAuthConfigured,
-    google_oauth_configured: requirements.googleOAuthConfigured
+  return res.status(403).json({
+    error: `Authentication required: ${missing.join(' and ')}`,
+    auth_required: true,
+    requirements
   });
 }
 
 module.exports = {
-  isGithubOAuthConfigured,
-  isGoogleOAuthConfigured,
   getGuestAuthRequirements,
-  sendAuthRequiredResponse
+  sendAuthRequiredResponse,
+  isGithubOAuthConfigured,
+  isGoogleOAuthConfigured
 };
