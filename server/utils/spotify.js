@@ -1,4 +1,5 @@
 const axios = require('axios');
+const crypto = require('crypto');
 const { decrypt, encrypt } = require('./encryption');
 const logger = require('./logger');
 const {
@@ -106,19 +107,52 @@ function clearPlayerCaches(instanceId) {
   queueCache.clear();
 }
 
+/** Spotify setup problems the host has to fix before a queue can play. */
+function spotifyAuthError(code, message) {
+  const err = new Error(message);
+  err.code = code;
+  err.spotifyUnavailable = true;
+  return err;
+}
+
+const tokenFailures = new Map(); // instanceId -> { key, at, code, message }
+const TOKEN_FAILURE_TTL_MS = 30_000;
+
 async function getInstanceCredentials(instance) {
   const { resolveSpotifyAppCredentials } = require('./spotifyAppCredentials');
   const app = await resolveSpotifyAppCredentials(instance);
+  let refreshToken;
+  try {
+    refreshToken = decrypt(instance.spotify_refresh_token_enc);
+  } catch {
+    throw spotifyAuthError('spotify_reconnect_required', 'Stored Spotify connection could not be read. Reconnect Spotify.');
+  }
   return {
     clientId: app.clientId,
     clientSecret: app.clientSecret,
-    refreshToken: decrypt(instance.spotify_refresh_token_enc),
+    refreshToken,
     userId: instance.spotify_user_id
   };
 }
 
 function clearTokenCache(instanceId) {
   tokenCache.delete(instanceId);
+  tokenFailures.delete(instanceId);
+}
+
+function credentialKey({ clientId, clientSecret, refreshToken }) {
+  return crypto.createHash('sha256').update(`${clientId}\0${clientSecret}\0${refreshToken || ''}`).digest('hex');
+}
+
+/**
+ * Report whether this queue has the Spotify setup it needs, without calling Spotify.
+ * @returns {Promise<'ready'|'not_configured'|'not_connected'>}
+ */
+async function getSpotifySetupState(instance) {
+  const { clientId, clientSecret, refreshToken } = await getInstanceCredentials(instance);
+  if (!clientId || !clientSecret) return 'not_configured';
+  if (!refreshToken) return 'not_connected';
+  return 'ready';
 }
 
 async function getAccessToken(instance) {
@@ -126,17 +160,23 @@ async function getAccessToken(instance) {
   const now = Math.floor(Date.now() / 1000);
   const { clientId, clientSecret, refreshToken } = await getInstanceCredentials(instance);
   if (!clientId || !clientSecret) {
-    throw new Error('Spotify credentials not configured for this instance');
+    throw spotifyAuthError('spotify_not_configured', 'Spotify credentials not configured for this instance');
   }
 
+  const key = credentialKey({ clientId, clientSecret, refreshToken });
   const cached = tokenCache.get(instanceId);
   if (cached && cached.tokenExpiresAt > now + 60) {
-    // Host may connect Spotify after an earlier client-credentials token was cached.
-    if (refreshToken && !cached.userToken) {
+    // Drop a token minted for credentials or a connection that has since changed.
+    if (cached.key !== key) {
       tokenCache.delete(instanceId);
     } else {
       return cached.accessToken;
     }
+  }
+
+  const failure = tokenFailures.get(instanceId);
+  if (failure && failure.key === key && Date.now() - failure.at < TOKEN_FAILURE_TTL_MS) {
+    throw spotifyAuthError(failure.code, failure.message);
   }
 
   try {
@@ -155,7 +195,8 @@ async function getAccessToken(instance) {
           headers: {
             'Content-Type': 'application/x-www-form-urlencoded',
             Authorization: `Basic ${authHeader}`
-          }
+          },
+          timeout: 10000
         }
       );
       accessToken = response.data.access_token;
@@ -169,17 +210,20 @@ async function getAccessToken(instance) {
           client_secret: clientSecret
         }),
         {
-          headers: { 'Content-Type': 'application/x-www-form-urlencoded' }
+          headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+          timeout: 10000
         }
       );
       accessToken = response.data.access_token;
       tokenExpiresAt = now + response.data.expires_in;
     }
 
+    tokenFailures.delete(instanceId);
     tokenCache.set(instanceId, {
       accessToken,
       tokenExpiresAt,
       clientId,
+      key,
       userToken: !!refreshToken
     });
     return accessToken;
@@ -190,13 +234,18 @@ async function getAccessToken(instance) {
       spotifyError: error.response?.data?.error || null
     });
     const errorData = error.response?.data;
-    if (errorData?.error === 'invalid_client') {
-      throw new Error('Invalid Spotify credentials for this instance');
-    }
+    const status = error.response?.status;
+    let failureError = null;
     if (errorData?.error === 'invalid_grant') {
-      throw new Error('Invalid Spotify refresh token for this instance');
+      failureError = spotifyAuthError('spotify_reconnect_required', 'Invalid Spotify refresh token for this instance');
+    } else if (errorData?.error === 'invalid_client' || status === 400 || status === 401 || status === 403) {
+      failureError = spotifyAuthError('spotify_invalid_credentials', 'Invalid Spotify credentials for this instance');
     }
-    throw new Error(`Failed to authenticate with Spotify: ${errorData?.error_description || error.message}`);
+    if (failureError) {
+      tokenFailures.set(instanceId, { key, at: Date.now(), code: failureError.code, message: failureError.message });
+      throw failureError;
+    }
+    throw spotifyAuthError('spotify_unreachable', `Failed to authenticate with Spotify: ${errorData?.error_description || error.message}`);
   }
 }
 
@@ -326,7 +375,7 @@ async function getTrackWithPlatformApp(trackId) {
 async function searchTracks(instance, queryStr, limit = 10) {
   const { refreshToken } = await getInstanceCredentials(instance);
   if (!refreshToken) {
-    throw new Error('Spotify user connection required for search. Connect Spotify in queue admin.');
+    throw spotifyAuthError('spotify_not_connected', 'Spotify user connection required for search. Connect Spotify in queue admin.');
   }
 
   const token = await getAccessToken(instance);
@@ -785,7 +834,8 @@ async function getQueue(instance) {
     const token = await getAccessToken(instance);
     recordAppApiCall(clientId);
     const response = await axios.get(`${SPOTIFY_API_BASE}/me/player/queue`, {
-      headers: { Authorization: `Bearer ${token}` }
+      headers: { Authorization: `Bearer ${token}` },
+      timeout: 10000
     });
     const mapTrack = (track) => {
       if (!track?.id) return null;
@@ -828,7 +878,12 @@ async function getQueue(instance) {
       return { currently_playing: null, queue: [] };
     }
     logPlayerWarn(instanceId, 'spotify_queue_error', summarizeSpotifyError(error));
-    throw error;
+    if (error.spotifyUnavailable || !error.isAxiosError) throw error;
+    const status = error.response?.status;
+    if (status === 401 || status === 403) {
+      throw spotifyAuthError('spotify_reconnect_required', 'Spotify rejected this connection. Reconnect Spotify.');
+    }
+    throw spotifyAuthError('spotify_unreachable', error.response?.data?.error?.message || 'Could not reach Spotify');
   }
 }
 
@@ -874,5 +929,6 @@ module.exports = {
   clearTokenCache,
   clearPlayerCaches,
   getInstanceCredentials,
+  getSpotifySetupState,
   encrypt
 };

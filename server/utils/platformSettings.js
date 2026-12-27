@@ -16,10 +16,8 @@ const ENV_FALLBACK = {
   smtp_from: 'SMTP_FROM',
   google_client_id: 'GOOGLE_CLIENT_ID',
   google_client_secret: 'GOOGLE_CLIENT_SECRET',
-  google_redirect_uri: 'GOOGLE_REDIRECT_URI',
   github_client_id: 'GITHUB_CLIENT_ID',
   github_client_secret: 'GITHUB_CLIENT_SECRET',
-  github_platform_redirect_uri: 'GITHUB_PLATFORM_REDIRECT_URI',
   spotify_account_redirect_uri: 'SPOTIFY_ACCOUNT_REDIRECT_URI',
   spotify_require_byo: 'SPOTIFY_REQUIRE_BYO',
   spotify_client_id: 'SPOTIFY_CLIENT_ID',
@@ -38,10 +36,8 @@ const DEFAULTS = {
   smtp_from: '',
   google_client_id: '',
   google_client_secret: '',
-  google_redirect_uri: '',
   github_client_id: '',
   github_client_secret: '',
-  github_platform_redirect_uri: '',
   spotify_account_redirect_uri: '',
   spotify_require_byo: 'true',
   spotify_client_id: '',
@@ -129,16 +125,14 @@ async function getSmtpConfig() {
 async function getGoogleOAuthConfig() {
   return {
     clientId: (await getResolvedPlatformSetting('google_client_id')) || '',
-    clientSecret: (await getResolvedPlatformSetting('google_client_secret')) || '',
-    redirectUri: (await getResolvedPlatformSetting('google_redirect_uri')) || ''
+    clientSecret: (await getResolvedPlatformSetting('google_client_secret')) || ''
   };
 }
 
 async function getGithubOAuthConfig() {
   return {
     clientId: (await getResolvedPlatformSetting('github_client_id')) || '',
-    clientSecret: (await getResolvedPlatformSetting('github_client_secret')) || '',
-    platformRedirectUri: (await getResolvedPlatformSetting('github_platform_redirect_uri')) || ''
+    clientSecret: (await getResolvedPlatformSetting('github_client_secret')) || ''
   };
 }
 
@@ -157,7 +151,7 @@ async function getAccountSettingsPayload() {
 }
 
 const LOG_LEVELS = new Set(['debug', 'info', 'warn', 'error']);
-const URL_KEYS = new Set(['google_redirect_uri', 'github_platform_redirect_uri', 'spotify_account_redirect_uri']);
+const URL_KEYS = new Set(['spotify_account_redirect_uri']);
 
 function validateSetting(key, value) {
   const fail = (message) => {

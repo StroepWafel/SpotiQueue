@@ -2,7 +2,8 @@ const express = require('express');
 const crypto = require('crypto');
 const { query, queryOne, queryMany } = require('../db/pool');
 const { getConfig } = require('../utils/config');
-const { searchTracks, getTrack, parseSpotifyUrl, addToQueue, getQueue } = require('../utils/spotify');
+const { searchTracks, getTrack, parseSpotifyUrl, addToQueue, getQueue, getSpotifySetupState } = require('../utils/spotify');
+const { spotifyStateFromError, spotifyMessage, unavailableQueue } = require('../utils/spotifyAvailability');
 const { getGuestAuthRequirements, sendAuthRequiredResponse } = require('../utils/guest-auth');
 const { assertGuestAllowlist } = require('../utils/guestWhitelist');
 const { isTrackAllowedBySongLists, filterSearchTrackIds } = require('../utils/songLists');
@@ -260,12 +261,19 @@ router.get('/current', async (req, res) => {
     const instanceId = req.instanceId;
     const instance = req.instance;
     const now = Date.now();
+
+    const setup = await getSpotifySetupState(instance);
+    if (setup !== 'ready') {
+      invalidateQueueCache(instanceId);
+      return res.json(unavailableQueue(setup));
+    }
+
     const cached = queueCaches.get(instanceId);
     if (cached && cached.expiry > now) {
       return res.json(cached.data);
     }
 
-    const queue = await getQueue(instance);
+    const snapshot = await getQueue(instance);
     const guestRows = await queryMany(
       `SELECT DISTINCT track_id FROM queue_attempts
        WHERE instance_id = $1 AND status = 'success' AND track_id IS NOT NULL`,
@@ -273,25 +281,36 @@ router.get('/current', async (req, res) => {
     );
     const guestQueuedIds = new Set(guestRows.map((r) => r.track_id));
 
-    if (queue?.queue?.length > 0) {
-      queue.queue = queue.queue.map((t) => ({ ...t, votable: guestQueuedIds.has(t.id) }));
-    }
-    if (queue?.currently_playing) {
-      queue.currently_playing = {
-        ...queue.currently_playing,
-        votable: guestQueuedIds.has(queue.currently_playing.id)
-      };
-    }
+    const queue = {
+      currently_playing: snapshot?.currently_playing
+        ? { ...snapshot.currently_playing, votable: guestQueuedIds.has(snapshot.currently_playing.id) }
+        : null,
+      queue: (snapshot?.queue || []).map((t) => ({ ...t, votable: guestQueuedIds.has(t.id) })),
+      spotify: { available: true, state: 'ready', message: null }
+    };
 
     queueCaches.set(instanceId, { data: queue, expiry: now + QUEUE_CACHE_TTL });
     res.json(queue);
   } catch (error) {
-    console.error('Queue error:', error);
+    const state = spotifyStateFromError(error);
     const cached = queueCaches.get(req.instanceId);
+    if (state) {
+      if (state === 'unreachable' && cached) return res.json(cached.data);
+      invalidateQueueCache(req.instanceId);
+      return res.json(unavailableQueue(state));
+    }
+    console.error('Queue error:', error);
     if (cached) return res.json(cached.data);
-    res.status(500).json({ error: error.message || 'Failed to get queue' });
+    res.status(500).json({ error: 'Failed to get queue' });
   }
 });
+
+function sendSpotifyUnavailable(res, error) {
+  const state = spotifyStateFromError(error);
+  if (!state) return false;
+  res.status(503).json({ error: spotifyMessage(state), spotify: { available: false, state } });
+  return true;
+}
 
 router.post('/search', async (req, res) => {
   try {
@@ -316,6 +335,7 @@ router.post('/search', async (req, res) => {
     tracks = tracks.filter((t) => allowedSet.has(t.id));
     res.json({ tracks });
   } catch (error) {
+    if (sendSpotifyUnavailable(res, error)) return;
     console.error('Search error:', error);
     const statusCode = error.message.includes('authentication') ? 401 : 500;
     res.status(statusCode).json({ error: error.message || 'Failed to search tracks' });
@@ -494,7 +514,7 @@ router.post('/add', async (req, res) => {
     }
 
     if (!(await isGracePeriodEnabled(instanceId))) {
-      return queueTrackImmediately(instance, instanceId, fingerprintId, fingerprint, trackId, trackInfo, now, res);
+      return await queueTrackImmediately(instance, instanceId, fingerprintId, fingerprint, trackId, trackInfo, now, res);
     }
 
     const graceSeconds = await getGracePeriodSeconds(instanceId);
@@ -527,6 +547,7 @@ router.post('/add', async (req, res) => {
       track: trackInfo
     });
   } catch (error) {
+    if (sendSpotifyUnavailable(res, error)) return;
     console.error('Queue error:', error);
     const fingerprintId = req.body.fingerprint_id || req.cookies.fingerprint_id;
     const trackId = req.body.track_id;

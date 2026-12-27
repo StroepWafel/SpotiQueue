@@ -124,3 +124,24 @@ html.compact .gap-4 {
     padding-right: max(1rem, env(safe-area-inset-right, 0px));
   }
 }
+
+@keyframes adminDialogIn {
+  from {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .admin-dialog {
+    animation: adminDialogIn 180ms cubic-bezier(0.23, 1, 0.32, 1);
+  }
+  button {
+    transition-property: color, background-color, border-color, scale;
+    transition-duration: 150ms;
+    transition-timing-function: ease-out;
+  }
+  button:active:not(:disabled) {
+    scale: 0.97;
+  }
+}

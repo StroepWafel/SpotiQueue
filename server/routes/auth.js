@@ -5,7 +5,7 @@ const { startInstanceSpotifyAuthorize } = require('../utils/spotifyOwnerOAuth');
 const { query, queryOne } = require('../db/pool');
 const { encrypt, decrypt } = require('../utils/encryption');
 const { requireAdminSession } = require('../middleware/adminSession');
-const { clearTokenCache } = require('../utils/spotify');
+const { clearTokenCache, clearPlayerCaches } = require('../utils/spotify');
 const { resolveSpotifyAppCredentials } = require('../utils/spotifyAppCredentials');
 const { getPublicOrigin, getInstanceAdminUrl, toSpotifyRedirectUri } = require('../utils/domains');
 
@@ -98,6 +98,7 @@ router.post('/disconnect', requireAdminSession, async (req, res) => {
       [instanceId]
     );
     clearTokenCache(instanceId);
+    clearPlayerCaches(instanceId);
     res.json({ success: true, message: 'Spotify account disconnected successfully' });
   } catch (error) {
     console.error('Disconnect error:', error);

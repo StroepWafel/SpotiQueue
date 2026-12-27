@@ -4,8 +4,10 @@ import { Card, CardContent } from './ui/card'
 import { Button } from './ui/button'
 import { Input } from './ui/input'
 import { cn } from '@/lib/utils'
+import { useSpotifyUnavailable } from '@/hooks/useSpotifyAvailability'
 
 function QueueForm({ fingerprintId }) {
+  const unavailable = useSpotifyUnavailable()
   const [searchQuery, setSearchQuery] = useState('')
   const [urlInput, setUrlInput] = useState('')
   const [searchResults, setSearchResults] = useState([])
@@ -239,6 +241,8 @@ function QueueForm({ fingerprintId }) {
   }
 
   const inputsDisabled = isSearching || isQueueing || !!pendingQueue
+
+  if (unavailable && !pendingQueue) return null
 
   return (
     <Card>

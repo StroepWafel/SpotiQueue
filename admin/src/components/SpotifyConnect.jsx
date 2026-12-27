@@ -1,9 +1,11 @@
 import { useState, useEffect } from 'react'
 import axios from '@/lib/api'
+import { useDialog } from './DialogProvider'
 import { Card, CardContent } from './ui/card'
 import { Button } from './ui/button'
 
 function SpotifyConnect() {
+  const dialog = useDialog()
   const [status, setStatus] = useState(null)
   const [loading, setLoading] = useState(true)
   const [disconnecting, setDisconnecting] = useState(false)
@@ -30,19 +32,19 @@ function SpotifyConnect() {
       const response = await axios.get('/api/auth/authorize')
       window.location.href = response.data.authUrl
     } catch (error) {
-      alert('Failed to start authorization. Please check your Spotify credentials in the Environment tab.')
+      dialog.alert('Could not start Spotify sign-in', error.response?.data?.error || 'Check your Spotify credentials in account settings.')
     }
   }
 
   const handleDisconnect = async () => {
-    if (!window.confirm('Are you sure you want to disconnect your Spotify account?')) return
+    if (!(await dialog.confirm({ title: 'Disconnect Spotify?', body: 'Guests cannot queue songs until you connect Spotify again.', confirmLabel: 'Disconnect', danger: true }))) return
     setDisconnecting(true)
     try {
       await axios.post('/api/auth/disconnect')
       await checkStatus()
-      alert('Spotify account disconnected successfully.')
+      dialog.alert('Spotify disconnected', 'Connect Spotify again to let guests queue songs.')
     } catch (error) {
-      alert('Failed to disconnect: ' + (error.response?.data?.error || error.message))
+      dialog.alert('Could not disconnect Spotify', error.response?.data?.error || error.message)
     }
     finally { setDisconnecting(false) }
   }
@@ -77,12 +79,6 @@ function SpotifyConnect() {
             </>
           )}
         </div>
-        {(!status?.hasClientId || !status?.hasClientSecret) && (
-          <div className="rounded-lg bg-destructive/10 text-destructive p-3 mb-4 text-sm">
-            {!status?.hasClientId && <div>SPOTIFY_CLIENT_ID not configured. Set it in the Environment tab.</div>}
-            {!status?.hasClientSecret && <div>SPOTIFY_CLIENT_SECRET not configured. Set it in the Environment tab.</div>}
-          </div>
-        )}
         {showConnectButton && (
           <div className="flex gap-2 justify-center flex-wrap mb-4">
             <Button onClick={handleConnect}>
@@ -96,8 +92,10 @@ function SpotifyConnect() {
           </div>
         )}
         {!showConnectButton && status && (
-          <div className="rounded-lg bg-destructive/10 text-destructive p-3 mb-4 text-sm">
-            Please configure SPOTIFY_CLIENT_ID and SPOTIFY_CLIENT_SECRET in the Environment tab.
+          <div className="rounded-lg bg-destructive/10 text-foreground p-4 mb-4 text-sm">
+            Add your Spotify Client ID and Client Secret in{' '}
+            <a href="/account/settings?p=spotify" className="text-primary underline underline-offset-2">account settings</a>{' '}
+            before connecting this queue.
           </div>
         )}
         {isConnected && (

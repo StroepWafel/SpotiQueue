@@ -7,12 +7,12 @@ async function isConfigEnabled(instanceId, key) {
 
 async function isGithubOAuthConfigured() {
   const gh = await getGithubOAuthConfig();
-  return !!gh.clientId;
+  return !!(gh.clientId && gh.clientSecret);
 }
 
 async function isGoogleOAuthConfigured() {
   const g = await getGoogleOAuthConfig();
-  return !!g.clientId;
+  return !!(g.clientId && g.clientSecret);
 }
 
 async function isLocalGuestAuthEnabled(instanceId) {

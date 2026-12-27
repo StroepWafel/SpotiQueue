@@ -1,10 +1,12 @@
 import { useState, useEffect } from 'react'
 import axios from '@/lib/api'
+import { useDialog } from './DialogProvider'
 import { Card, CardContent } from './ui/card'
 import { Button } from './ui/button'
 import { Input } from './ui/input'
 
 function BannedTracks() {
+  const dialog = useDialog()
   const [tracks, setTracks] = useState([])
   const [loading, setLoading] = useState(true)
   const [newTrackId, setNewTrackId] = useState('')
@@ -28,15 +30,15 @@ function BannedTracks() {
       setNewTrackId('')
       setNewReason('')
       loadBannedTracks()
-    } catch (e) { alert(e.response?.data?.error || 'Failed to ban track') }
+    } catch (e) { dialog.alert('Could not ban this track', e.response?.data?.error || 'Try again in a moment.') }
   }
 
   const removeBannedTrack = async (trackId) => {
-    if (!window.confirm('Remove this track from the ban list?')) return
+    if (!(await dialog.confirm({ title: 'Unban this track?', body: 'Guests will be able to queue it again.', confirmLabel: 'Unban', danger: true }))) return
     try {
       await axios.delete(`/api/admin/banned-tracks/${trackId}`)
       loadBannedTracks()
-    } catch (e) { alert('Failed to remove banned track') }
+    } catch (e) { dialog.alert('Could not unban this track', 'Try again in a moment.') }
   }
 
   const formatTime = (ts) => ts ? new Date(ts * 1000).toLocaleString() : 'Unknown'

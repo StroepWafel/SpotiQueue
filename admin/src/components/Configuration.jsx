@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react'
 import axios from '@/lib/api'
+import { useDialog } from './DialogProvider'
 import { Card, CardContent } from './ui/card'
 import { Button } from './ui/button'
 import { Input } from './ui/input'
@@ -22,6 +23,7 @@ function ConfigItem({ label, children, saveKey, saveVal, help, config, updateCon
 }
 
 function Configuration() {
+  const dialog = useDialog()
   const [config, setConfig] = useState({})
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
@@ -47,7 +49,7 @@ function Configuration() {
       setMessageType('success')
       setTimeout(() => setMessage(null), 4000)
     } catch (e) {
-      alert('Failed to update configuration')
+      dialog.alert('Could not save this setting', e.response?.data?.error || 'Try again in a moment.')
     }
   }
 
@@ -208,8 +210,8 @@ function Configuration() {
       <Card>
         <CardContent className="pt-6">
           <h2 className="text-lg font-semibold mb-4">Guest Authentication</h2>
-          <ConfigItem config={config} updateConfig={updateConfig} label={<label className="flex items-center gap-2"><input type="checkbox" checked={config.require_github_auth === 'true'} onChange={(e) => handleChange('require_github_auth', e.target.checked ? 'true' : 'false')} /> Require GitHub Sign-in</label>} saveKey="require_github_auth" saveVal={config.require_github_auth || 'false'} help="Guests must sign in with GitHub to queue or vote. Set GITHUB_CLIENT_ID and GITHUB_CLIENT_SECRET in the Environment tab." />
-          <ConfigItem config={config} updateConfig={updateConfig} label={<label className="flex items-center gap-2"><input type="checkbox" checked={config.require_google_auth === 'true'} onChange={(e) => handleChange('require_google_auth', e.target.checked ? 'true' : 'false')} /> Require Google Sign-in</label>} saveKey="require_google_auth" saveVal={config.require_google_auth || 'false'} help="Guests must sign in with Google to queue or vote. Set GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET in the Environment tab." />
+          <ConfigItem config={config} updateConfig={updateConfig} label={<label className="flex items-center gap-2"><input type="checkbox" checked={config.require_github_auth === 'true'} onChange={(e) => handleChange('require_github_auth', e.target.checked ? 'true' : 'false')} /> Require GitHub Sign-in</label>} saveKey="require_github_auth" saveVal={config.require_github_auth || 'false'} help="Guests must sign in with GitHub to queue or vote. Add a GitHub app in account settings under OAuth apps." />
+          <ConfigItem config={config} updateConfig={updateConfig} label={<label className="flex items-center gap-2"><input type="checkbox" checked={config.require_google_auth === 'true'} onChange={(e) => handleChange('require_google_auth', e.target.checked ? 'true' : 'false')} /> Require Google Sign-in</label>} saveKey="require_google_auth" saveVal={config.require_google_auth || 'false'} help="Guests must sign in with Google to queue or vote. Add a Google app in account settings under OAuth apps." />
           <ConfigItem config={config} updateConfig={updateConfig} label={<label className="flex items-center gap-2"><input type="checkbox" checked={config.guest_local_auth_enabled === 'true'} onChange={(e) => handleChange('guest_local_auth_enabled', e.target.checked ? 'true' : 'false')} /> Local guest username/password</label>} saveKey="guest_local_auth_enabled" saveVal={config.guest_local_auth_enabled || 'false'} help="Guests create a local account per queue when OAuth is not required." />
           <ConfigItem config={config} updateConfig={updateConfig} label={<label className="flex items-center gap-2"><input type="checkbox" checked={config.guest_whitelist_enabled === 'true'} onChange={(e) => handleChange('guest_whitelist_enabled', e.target.checked ? 'true' : 'false')} /> Invite-only (guest allowlist)</label>} saveKey="guest_whitelist_enabled" saveVal={config.guest_whitelist_enabled || 'false'} help="Only fingerprints or accounts on the allowlist tab can queue." />
         </CardContent>
@@ -235,7 +237,7 @@ function Configuration() {
       <Card>
         <CardContent className="pt-6">
           <h2 className="text-lg font-semibold mb-4">URLs</h2>
-          <ConfigItem config={config} updateConfig={updateConfig} label="Queue URL:" saveKey="queue_url" help="Public URL for the queue (used in QR codes on Display mode and admin). Leave empty to use current host or CLIENT_URL.">
+          <ConfigItem config={config} updateConfig={updateConfig} label="Queue URL:" saveKey="queue_url" help="Public URL for the queue (used in QR codes on Display mode and admin). Leave empty to use this queue's address on your public origin.">
             <Input type="text" value={config.queue_url || ''} onChange={(e) => handleChange('queue_url', e.target.value)} placeholder="https://queue.example.com" className="w-full sm:w-64" />
           </ConfigItem>
         </CardContent>
@@ -269,14 +271,13 @@ function Configuration() {
               <p className="text-sm text-muted-foreground">Permanently delete all devices, statistics, and banned tracks. Configuration preserved. Cannot be undone.</p>
             </div>
             <Button variant="destructive" onClick={async () => {
-              if (!window.confirm('Reset all data? This cannot be undone.')) return
-              if (!window.confirm('Final warning. Continue?')) return
+              if (!(await dialog.confirm({ title: 'Reset all data?', body: 'This permanently deletes every device, statistic and banned track for this queue.', confirmLabel: 'Reset all data', danger: true, requireText: 'reset' }))) return
               try {
                 await axios.post('/api/admin/reset-all-data')
                 setMessage('All data has been reset.')
                 setMessageType('success')
                 setTimeout(() => setMessage(null), 5000)
-              } catch (e) { alert('Failed: ' + (e.response?.data?.error || e.message)) }
+              } catch (e) { dialog.alert('Could not reset data', e.response?.data?.error || e.message) }
             }}>Reset All Data</Button>
           </div>
         </CardContent>

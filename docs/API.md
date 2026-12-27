@@ -23,9 +23,9 @@ Prefix legend:
 | POST | `/api/platform/password/reset` | Complete reset |
 | POST | `/api/platform/password/change` | Change password |
 | GET | `/api/platform/google/login` | Google OAuth start |
-| GET | `/api/platform/google/callback` | Google OAuth callback |
 | GET | `/api/platform/github/login` | GitHub OAuth start |
-| GET | `/api/platform/github/callback` | GitHub OAuth callback |
+| GET | `/api/oauth/google/callback` | Shared Google OAuth callback for guests and the account |
+| GET | `/api/oauth/github/callback` | Shared GitHub OAuth callback for guests and the account |
 | GET/POST | `/api/platform/totp/*` | Account TOTP setup |
 | GET/POST/DELETE | `/api/platform/webauthn/*` | WebAuthn credentials |
 | POST | `/api/platform/login/webauthn/options`, `/verify` | Security key sign-in step |
@@ -48,15 +48,15 @@ Mounted under `/{slug}/api` after `instanceResolver`.
 | POST | `/fingerprint/generate` | Device id + cooldown state |
 | POST | `/fingerprint/validate` | Validate fingerprint |
 | GET | `/config/public` | Public config and themes |
-| GET | `/queue/current` | Queue snapshot |
+| GET | `/queue/current` | Queue snapshot. `spotify.available` is false with a `state` and `message` when Spotify is not usable |
 | POST | `/queue/search` | Spotify search |
 | POST | `/queue/add` | Add track (grace period flows) |
 | GET/POST | `/queue/pending/:id`, `/queue/confirm/:id`, `/queue/cancel/:id` | Grace period |
 | POST | `/queue/vote` | Up/down votes |
 | GET | `/queue/votes` | Vote totals |
 | GET | `/now-playing` | Now playing + lyrics metadata |
-| GET | `/github/login`, `/github/callback`, `/github/status` | Guest GitHub OAuth |
-| GET | `/google/login`, `/google/callback`, `/google/status` | Guest Google OAuth |
+| GET | `/github/login`, `/github/status` | Start guest GitHub OAuth |
+| GET | `/google/login`, `/google/status` | Start guest Google OAuth |
 | POST | `/prequeue/submit` | Prequeue request |
 | GET | `/song-lists/guest/browse` | Browse lists |
 | POST | `/song-lists/guest/request` | Request a song |
@@ -71,7 +71,7 @@ Mounted under `/{slug}/api` after `instanceResolver`.
 |--------|------|---------|
 | POST | `/admin/logout` | End the account session |
 | GET | `/admin/session` | Admin session state |
-| GET/PUT | `/admin/env` | Instance env (legacy tab) |
+| GET/PUT | `/admin/host` | Install-wide host settings and integration status |
 | GET | `/admin/devices`, `/admin/devices/:id` | Devices |
 | POST | `/admin/devices/*` | Block, cooldown reset |
 | GET/POST/DELETE | `/admin/banned-tracks` | Bans |

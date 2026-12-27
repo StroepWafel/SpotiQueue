@@ -1,4 +1,13 @@
-const { decrypt } = require('./encryption');
+const { decrypt: decryptValue } = require('./encryption');
+
+/** A secret that no longer decrypts (for example after ENCRYPTION_KEY changed) counts as missing. */
+function decrypt(value) {
+  try {
+    return decryptValue(value);
+  } catch {
+    return null;
+  }
+}
 const { queryOne } = require('../db/pool');
 const { isSpotifyByoRequired, getPlatformSpotifyAppCredentials } = require('./platformSettings');
 

@@ -1,7 +1,7 @@
 const express = require('express');
 const { query, queryOne } = require('../db/pool');
 const { requirePlatformSession, readOnlyAccountPayload } = require('../middleware/auth');
-const { clearTokenCache } = require('../utils/spotify');
+const { clearTokenCache, clearPlayerCaches } = require('../utils/spotify');
 const { resolveSpotifyDisplayName } = require('../utils/spotifyProfile');
 const { getSpotifyAccountRedirectUri, isValidInstanceSlug } = require('../utils/domains');
 const { deleteInstanceById } = require('../utils/userAdmin');
@@ -157,6 +157,7 @@ router.post('/:slug/spotify/disconnect', routeHandler('instance_route_failed', '
     [instance.id]
   );
   clearTokenCache(instance.id);
+  clearPlayerCaches(instance.id);
   res.json({ success: true });
 }));
 

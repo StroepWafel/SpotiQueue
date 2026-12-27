@@ -3,8 +3,9 @@ import axios from '@/lib/api'
 import { ThumbsUp, ThumbsDown } from 'lucide-react'
 import { Button } from './ui/button'
 import { cn } from '@/lib/utils'
+import { setSpotifyAvailability } from '@/hooks/useSpotifyAvailability'
 
-const CACHE_KEY = 'spotiqueue.queue.current.v1'
+const CACHE_KEY = `spotiqueue.queue.current.v1${axios.defaults.baseURL || ''}`
 const CACHE_TTL = 30000 // 30 seconds
 
 function readCache() {
@@ -38,6 +39,7 @@ function Queue({ fingerprintId }) {
     try {
       const res = await axios.get('/api/queue/current')
       setQueue(res.data)
+      setSpotifyAvailability(res.data?.spotify)
       writeCache(res.data)
     } catch (e) {
       const cached = readCache()

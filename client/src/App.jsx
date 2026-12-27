@@ -31,14 +31,14 @@ function App() {
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search)
-    if (params.get('github_auth') === 'success' || params.get('google_auth') === 'success') {
-      window.history.replaceState({}, '', '/')
-    }
-    if (params.get('error')) {
-      setAuthError(params.get('error') === 'github_auth_failed' || params.get('error') === 'google_auth_failed'
+    const oauthError = params.get('error')
+    if (oauthError) {
+      setAuthError(/^(github|google)_(auth|token)_failed$/.test(oauthError)
         ? 'Authentication failed. Please try again.'
-        : params.get('error'))
-      window.history.replaceState({}, '', '/')
+        : oauthError)
+    }
+    if (oauthError || params.get('github_auth') === 'success' || params.get('google_auth') === 'success') {
+      window.history.replaceState({}, '', window.location.pathname)
     }
 
     axios.get('/api/config/public').then((r) => setPublicConfig(r.data)).catch(() => {})

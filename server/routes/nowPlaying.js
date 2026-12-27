@@ -41,16 +41,15 @@ router.get('/', async (req, res) => {
       }
     }
 
-    try {
-      const { queue } = await getQueue(instance);
-      if (queue?.length > 0) {
-        for (let i = 0; i < Math.min(queue.length, 2); i++) {
-          const next = queue[i];
+    if (nowPlaying) {
+      try {
+        const { queue } = await getQueue(instance);
+        for (const next of (queue || []).slice(0, 2)) {
           ensureLyricsFetch(next, next.id);
         }
+      } catch {
+        /* non-critical */
       }
-    } catch {
-      /* non-critical */
     }
 
     res.json({ track: nowPlaying });
