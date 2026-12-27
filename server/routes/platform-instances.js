@@ -10,6 +10,8 @@ const { userHasSpotifyAppReady } = require('../utils/spotifyAppCredentials');
 const { startInstanceSpotifyAuthorize } = require('../utils/spotifyOwnerOAuth');
 const { isSpotifyByoRequired } = require('../utils/platformSettings');
 const { resolveSpotifyAppCredentials } = require('../utils/spotifyAppCredentials');
+const { getUserSetting, setUserSetting, setPlatformSetting } = require('../utils/config');
+const { DEFAULT_INSTANCE_ID_KEY } = require('../utils/defaultQueueRedirectLogic');
 const logger = require('../utils/logger');
 
 const router = express.Router({ mergeParams: true });
@@ -43,6 +45,29 @@ router.get('/', async (req, res) => {
 router.use((req, res, next) => {
   if (req.user?.banned_at) return res.status(403).json(readOnlyAccountPayload());
   next();
+});
+
+router.get('/preferences/default-queue', async (req, res) => {
+  const raw = await getUserSetting(req.session.userId, DEFAULT_INSTANCE_ID_KEY);
+  res.json({ defaultInstanceId: raw || null });
+});
+
+router.put('/preferences/default-queue', async (req, res) => {
+  const { instanceId } = req.body || {};
+  if (instanceId == null || instanceId === '') {
+    await setUserSetting(req.session.userId, DEFAULT_INSTANCE_ID_KEY, '');
+    await setPlatformSetting(DEFAULT_INSTANCE_ID_KEY, '');
+    return res.json({ success: true, defaultInstanceId: null });
+  }
+  const id = String(instanceId);
+  const owned = await queryOne(
+    `SELECT id FROM instances WHERE id = $1 AND owner_user_id = $2 AND status = 'active'`,
+    [id, req.session.userId]
+  );
+  if (!owned) return res.status(400).json({ error: 'Choose one of your active queues' });
+  await setUserSetting(req.session.userId, DEFAULT_INSTANCE_ID_KEY, id);
+  await setPlatformSetting(DEFAULT_INSTANCE_ID_KEY, id);
+  res.json({ success: true, defaultInstanceId: id });
 });
 
 router.post('/', async (req, res) => {

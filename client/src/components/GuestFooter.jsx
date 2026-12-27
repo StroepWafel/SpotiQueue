@@ -1,5 +1,5 @@
 import { Github, Heart } from 'lucide-react'
-import { SPONSOR_URL } from '../../../shared/donation.cjs'
+import { SPONSOR_URL } from '../../../shared/donation.js'
 
 const legalEnabled =
   import.meta.env.VITE_GUEST_LEGAL_FOOTER === '1' ||
@@ -49,7 +49,7 @@ export function GuestFooter({ publicConfig: _publicConfig, className = '' }) {
         >
           Support this project
         </a>
-      </motionDiv>
+      </div>
       {legalLinks.length > 0 && (
         <div className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground">
           {legalLinks.map((link) => (
@@ -70,8 +70,4 @@ export function GuestFooter({ publicConfig: _publicConfig, className = '' }) {
       </a>
     </footer>
   )
-}
-
-function motionDiv({ className, children }) {
-  return <div className={className}>{children}</div>
 }

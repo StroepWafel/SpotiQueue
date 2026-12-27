@@ -77,7 +77,10 @@ async function attachViteDevMiddleware(app, httpServer) {
     vite.middlewares(req, res, next);
   }
 
-  app.get('/account', (req, res) => res.redirect(301, '/account/'));
+  app.get('/account', (req, res, next) => {
+    if (req.path !== '/account') return next();
+    res.redirect(301, '/account/');
+  });
 
   app.use((req, res, next) => {
     if (req.method !== 'GET' && req.method !== 'HEAD') return next();
