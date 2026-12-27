@@ -4,8 +4,12 @@ const { getConfig } = require('../utils/config');
 const { requireAdminSession, resolveAdminAuth } = require('../middleware/adminSession');
 const { clearSessionCookie } = require('../utils/sessionCookies');
 const { routeHandler } = require('../utils/routeHandler');
-const { EDITABLE_ENV, EDITABLE_KEYS, listEditableEnvForAdmin, setEnvVar, removeEnvVar } = require('../utils/envFile');
-const { buildInstanceQueueUrl, getInstanceAdminUrl } = require('../utils/domains');
+const { buildInstanceQueueUrl, getInstanceAdminUrl, getPublicOrigin, getSpotifyAccountRedirectUri } = require('../utils/domains');
+const { getResolvedPlatformSetting, applyAccountSettingsPatch } = require('../utils/platformSettings');
+const { resolveSpotifyAppCredentials } = require('../utils/spotifyAppCredentials');
+const { isGithubOAuthConfigured, isGoogleOAuthConfigured } = require('../utils/guest-auth');
+const { isSmtpConfigured } = require('../utils/email');
+const logger = require('../utils/logger');
 
 const router = express.Router({ mergeParams: true });
 
@@ -51,65 +55,59 @@ router.use('/song-lists', songListsAdmin);
 router.use('/', adminLiveQueue);
 router.use('/guest-allowlist', guestAllowlistRouter);
 
-router.get('/env', (req, res) => {
-  try {
-    res.json({ vars: listEditableEnvForAdmin() });
-  } catch (error) {
-    console.error('Error reading env vars:', error);
-    res.status(500).json({ error: 'Failed to read environment variables' });
+const HOST_SETTING_KEYS = ['log_level', 'session_remember_days', 'spotify_account_redirect_uri'];
+
+async function hostSettingsPayload(instance) {
+  const settings = {};
+  for (const key of HOST_SETTING_KEYS) settings[key] = (await getResolvedPlatformSetting(key)) || '';
+  const [spotify, google, github, smtp, spotifyRedirectUri] = await Promise.all([
+    resolveSpotifyAppCredentials(instance),
+    isGoogleOAuthConfigured(),
+    isGithubOAuthConfigured(),
+    isSmtpConfigured(),
+    getSpotifyAccountRedirectUri()
+  ]);
+  return {
+    settings,
+    spotifyRedirectUri,
+    integrations: { spotify: !!(spotify.clientId && spotify.clientSecret), google, github, smtp },
+    runtime: {
+      publicOrigin: getPublicOrigin(),
+      port: process.env.PORT || '5000',
+      nodeEnv: process.env.NODE_ENV || 'development',
+      databaseConfigured: !!process.env.DATABASE_URL,
+      sessionSecretConfigured: !!process.env.SESSION_SECRET,
+      encryptionKeyConfigured: !!process.env.ENCRYPTION_KEY
+    }
+  };
+}
+
+router.get('/host', routeHandler('admin_host_load_failed', 'Could not load host settings', async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  res.json(await hostSettingsPayload(req.instance));
+}));
+
+router.put('/host', routeHandler('admin_host_save_failed', 'Could not save host settings', async (req, res) => {
+  const body = req.body;
+  if (!body || typeof body !== 'object' || Array.isArray(body)) {
+    return res.status(400).json({ error: 'Settings object required' });
   }
-});
-
-router.put('/env', (req, res) => {
-  try {
-    const updates = req.body?.updates;
-    if (!updates || typeof updates !== 'object' || Array.isArray(updates)) {
-      return res.status(400).json({ error: 'updates object required' });
+  const unknown = Object.keys(body).filter((key) => !HOST_SETTING_KEYS.includes(key));
+  if (unknown.length) return res.status(400).json({ error: `Unknown host setting: ${unknown[0]}` });
+  for (const key of ['log_level', 'session_remember_days']) {
+    if (body[key] !== undefined && String(body[key] ?? '').trim() === '') {
+      return res.status(400).json({ error: 'Enter a value for this setting', field: key });
     }
-
-    const metaByKey = Object.fromEntries(EDITABLE_ENV.map((m) => [m.key, m]));
-    const applied = [];
-    const skipped = [];
-    let needsRestart = false;
-
-    for (const [key, value] of Object.entries(updates)) {
-      const meta = metaByKey[key];
-      if (!meta || !EDITABLE_KEYS.has(key)) {
-        skipped.push({ key, reason: 'not editable' });
-        continue;
-      }
-      if (value === null) {
-        removeEnvVar(key);
-        applied.push(key);
-        if (meta.needsRestart) needsRestart = true;
-        continue;
-      }
-      if (value === undefined) continue;
-      const str = String(value);
-      if (meta.secret && str.trim() === '') {
-        skipped.push({ key, reason: 'unchanged' });
-        continue;
-      }
-      setEnvVar(key, str);
-      applied.push(key);
-      if (meta.needsRestart) needsRestart = true;
-    }
-
-    if (applied.includes('SPOTIFY_CLIENT_ID') || applied.includes('SPOTIFY_CLIENT_SECRET') || applied.includes('SPOTIFY_REFRESH_TOKEN')) {
-      try {
-        const spotifyUtils = require('../utils/spotify');
-        if (spotifyUtils.clearTokenCache) spotifyUtils.clearTokenCache(req.instanceId);
-      } catch {
-        /* ignore */
-      }
-    }
-
-    res.json({ success: true, applied, skipped, needsRestart, vars: listEditableEnvForAdmin() });
-  } catch (error) {
-    console.error('Error updating env vars:', error);
-    res.status(500).json({ error: error.message || 'Failed to update environment variables' });
   }
-});
+  try {
+    const changed = await applyAccountSettingsPatch(body);
+    logger.info('admin_host_settings_updated', { userId: req.session.userId, changed });
+  } catch (err) {
+    if (err.status === 400) return res.status(400).json({ error: err.message, field: err.field });
+    throw err;
+  }
+  res.json({ success: true, ...(await hostSettingsPayload(req.instance)) });
+}));
 
 router.get('/devices', async (req, res) => {
   try {

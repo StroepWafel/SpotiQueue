@@ -6,7 +6,7 @@ import AdminLogin from './components/AdminLogin'
 import DeviceManagement from './components/DeviceManagement'
 import BannedTracks from './components/BannedTracks'
 import Configuration from './components/Configuration'
-import EnvVariables from './components/EnvVariables'
+import HostSettings from './components/HostSettings'
 import PrequeueManagement from './components/PrequeueManagement'
 import QrCode from './components/QrCode'
 import Stats from './components/Stats'
@@ -35,7 +35,7 @@ function App() {
   const [loggingOut, setLoggingOut] = useState(false)
   const [activeTab, setActiveTab] = useState(() => {
     const requested = new URLSearchParams(window.location.search).get('p')
-    return requested === 'spotify' ? 'spotify' : 'live'
+    return requested === 'spotify' || requested === 'host' ? requested : 'live'
   })
   const [sidebarOpen, setSidebarOpen] = useState(false)
 
@@ -131,7 +131,7 @@ function App() {
     { id: 'devices', label: 'Devices' },
     { id: 'banned', label: 'Banned Tracks' },
     { id: 'config', label: 'Configuration' },
-    { id: 'env', label: 'Environment' },
+    { id: 'host', label: 'Host settings' },
     { id: 'stats', label: 'Statistics' }
   ]
 
@@ -290,7 +290,7 @@ function App() {
                 {activeTab === 'devices' && <DeviceManagement />}
                 {activeTab === 'banned' && <BannedTracks />}
                 {activeTab === 'config' && <Configuration />}
-                {activeTab === 'env' && <EnvVariables />}
+                {activeTab === 'host' && <HostSettings />}
                 {activeTab === 'stats' && <Stats />}
               </main>
             </div>

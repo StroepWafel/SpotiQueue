@@ -1,157 +1,112 @@
-# Non-Docker Deployment Guide
+# Deployment Guide
 
-This guide covers deploying the Spotify Queue App directly on an Ubuntu server without Docker.
+SpotiQueue runs as one Node.js process backed by PostgreSQL. The account app, guest queues and queue admin all share one origin and one port.
+
+| URL | Page |
+|-----|------|
+| `{PUBLIC_ORIGIN}/account/` | Host account |
+| `{PUBLIC_ORIGIN}/{slug}` | Guest queue |
+| `{PUBLIC_ORIGIN}/{slug}/display` | Full-screen display |
+| `{PUBLIC_ORIGIN}/{slug}/admin` | Queue admin |
 
 ## Prerequisites
 
-- Ubuntu 20.04 or later
-- Node.js 18+ installed
-- npm installed
+- A Linux server. The commands below assume Ubuntu 22.04 or later.
+- Node.js 20 or later and PostgreSQL 16 or later, or Docker with Compose
+- A domain with HTTPS. Spotify only accepts HTTPS redirect URIs outside of `127.0.0.1`.
 - Root or sudo access
 
-## Step 1: Install Node.js
+## Environment
+
+Copy `env.example` to `.env`. These values are required:
+
+| Variable | Purpose |
+|----------|---------|
+| `DATABASE_URL` | PostgreSQL connection string |
+| `SESSION_SECRET` | Signs session cookies. Use a long random value. |
+| `ENCRYPTION_KEY` | Encrypts stored secrets. At least 32 characters. Keep it stable. |
+| `PUBLIC_ORIGIN` | The exact origin visitors use, such as `https://queue.example.com` |
+| `PORT` | Port the server listens on. Use `3000`. |
+| `NODE_ENV` | Set to `production` so the server serves the built pages. |
+
+Generate secrets with `openssl rand -hex 32`.
+
+Spotify, Google, GitHub and SMTP credentials are entered in **Account > Settings** after the first start. `env.example` lists the optional environment fallbacks.
+
+## Docker Compose
+
+The included `docker-compose.yml` starts PostgreSQL and SpotiQueue together.
 
 ```bash
-# Install Node.js 18.x
-curl -fsSL https://deb.nodesource.com/setup_18.x | sudo -E bash -
-sudo apt-get install -y nodejs
-
-# Verify installation
-node --version
-npm --version
+git clone https://github.com/StroepWafel/SpotiQueue
+cd SpotiQueue
+cp env.example .env
+# Set SESSION_SECRET, ENCRYPTION_KEY and PUBLIC_ORIGIN in .env
+docker compose up -d --build
 ```
 
-## Step 2: Clone and Setup
+Compose reads `SESSION_SECRET`, `ENCRYPTION_KEY` and `PUBLIC_ORIGIN` from `.env` and supplies its own `DATABASE_URL` for the bundled database. Without those secrets it falls back to development placeholders, so always set your own.
+
+The default Compose file publishes PostgreSQL on port 5432 with a fixed password. On a public server, remove that `ports` entry and change the database password in both services.
+
+## Direct Node.js install
+
+### 1. Install Node.js and PostgreSQL
 
 ```bash
-# Clone repository
-git clone <repository-url>
-cd SpotifyQueueApp
+sudo apt update
+curl -fsSL https://deb.nodesource.com/setup_22.x | sudo -E bash -
+sudo apt-get install -y nodejs postgresql git
+```
 
-# Install all dependencies
+Create the database:
+
+```bash
+sudo -u postgres psql -c "CREATE USER spotiqueue WITH PASSWORD 'choose-a-password';"
+sudo -u postgres createdb -O spotiqueue spotiqueue
+```
+
+### 2. Clone, configure and build
+
+```bash
+git clone https://github.com/StroepWafel/SpotiQueue
+cd SpotiQueue
+cp env.example .env
+nano .env
 npm run install:all
-```
-
-## Step 3: Build Frontend Applications
-
-```bash
-# Build client and admin Vite apps
 npm run build
 ```
 
-This creates:
-- `client/build/` - Public guest UI (Vite output)
-- `admin/build/` - Admin panel UI (Vite output)
-
-## Step 4: Configure Environment
-
-```bash
-# Copy example env file
-cp env.example .env
-
-# Edit .env file
-nano .env
-```
-
-Configure your `.env`:
+A production `.env` looks like this:
 
 ```env
-# Server Configuration
-NODE_ENV=production
+DATABASE_URL=postgresql://spotiqueue:choose-a-password@localhost:5432/spotiqueue
+SESSION_SECRET=<long random value>
+ENCRYPTION_KEY=<another long random value>
+PUBLIC_ORIGIN=https://queue.example.com
 PORT=3000
-ADMIN_PORT=3001
-CLIENT_URL=http://your-domain.com:3000
-ADMIN_CLIENT_URL=http://your-domain.com:3001
-
-# Spotify Credentials
-SPOTIFY_CLIENT_ID=your_client_id
-SPOTIFY_CLIENT_SECRET=your_client_secret
-SPOTIFY_REFRESH_TOKEN=
-SPOTIFY_USER_ID=
-
-# Optional: GitHub OAuth (require guest sign-in)
-# GITHUB_CLIENT_ID=
-# GITHUB_CLIENT_SECRET=
-
-# Optional: Google OAuth (require guest sign-in)
-# GOOGLE_CLIENT_ID=
-# GOOGLE_CLIENT_SECRET=
-
-# Database Path
-DB_PATH=./data/queue.db
+NODE_ENV=production
 ```
 
-## Step 5: Run with PM2 (Recommended)
+### 3. Run as a service
 
-PM2 is a process manager that keeps your app running and restarts it if it crashes.
+Database migrations run automatically when the server starts.
 
-### Install PM2
+#### systemd
 
-```bash
-# PM2 is an npm package, NOT an apt package
-# You must install it using npm after installing Node.js
-sudo npm install -g pm2
-
-# Verify installation
-pm2 --version
-```
-
-### Start the Application
-
-```bash
-# Start the app
-pm2 start server/index.js --name spotify-queue
-
-# Save PM2 configuration
-pm2 save
-
-# Setup PM2 to start on boot
-pm2 startup
-# Follow the instructions it prints
-```
-
-### PM2 Useful Commands
-
-```bash
-# View status
-pm2 status
-
-# View logs
-pm2 logs spotify-queue
-
-# Restart app
-pm2 restart spotify-queue
-
-# Stop app
-pm2 stop spotify-queue
-
-# Monitor
-pm2 monit
-```
-
-## Step 6: Alternative - Systemd Service
-
-If you prefer systemd over PM2:
-
-### Create Service File
-
-```bash
-sudo nano /etc/systemd/system/spotify-queue.service
-```
-
-Add:
+Create `/etc/systemd/system/spotiqueue.service`:
 
 ```ini
 [Unit]
-Description=Spotify Queue App
-After=network.target
+Description=SpotiQueue
+After=network.target postgresql.service
 
 [Service]
 Type=simple
 User=your-username
-WorkingDirectory=/path/to/SpotifyQueueApp
+WorkingDirectory=/path/to/SpotiQueue
 Environment=NODE_ENV=production
-ExecStart=/usr/bin/node server/index.js
+ExecStart=/usr/bin/node server/index.oss.js
 Restart=always
 RestartSec=10
 
@@ -159,144 +114,121 @@ RestartSec=10
 WantedBy=multi-user.target
 ```
 
-### Enable and Start
-
 ```bash
-# Reload systemd
 sudo systemctl daemon-reload
-
-# Enable service (start on boot)
-sudo systemctl enable spotify-queue
-
-# Start service
-sudo systemctl start spotify-queue
-
-# Check status
-sudo systemctl status spotify-queue
-
-# View logs
-sudo journalctl -u spotify-queue -f
+sudo systemctl enable --now spotiqueue
+sudo journalctl -u spotiqueue -f
 ```
 
-## Step 7: Configure Firewall
+#### PM2
 
 ```bash
-# Allow ports
-sudo ufw allow 3000/tcp
-sudo ufw allow 3001/tcp
+sudo npm install -g pm2
+NODE_ENV=production pm2 start server/index.oss.js --name spotiqueue
+pm2 save
+pm2 startup
+```
 
-# Enable firewall
+Check that the server responds:
+
+```bash
+curl http://localhost:3000/api/health
+```
+
+## Reverse proxy and HTTPS
+
+Proxy the whole domain to port 3000. Every page and API is served by the same process.
+
+```bash
+sudo apt install -y nginx certbot python3-certbot-nginx
+```
+
+Create `/etc/nginx/sites-available/spotiqueue`:
+
+```nginx
+server {
+    listen 80;
+    server_name queue.example.com;
+
+    location / {
+        proxy_pass http://127.0.0.1:3000;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+}
+```
+
+```bash
+sudo ln -s /etc/nginx/sites-available/spotiqueue /etc/nginx/sites-enabled/
+sudo nginx -t
+sudo systemctl reload nginx
+sudo certbot --nginx -d queue.example.com
+```
+
+Set `PUBLIC_ORIGIN=https://queue.example.com` and restart SpotiQueue.
+
+[CLOUDFLARE_TUNNEL.md](CLOUDFLARE_TUNNEL.md) covers Cloudflare Tunnel as an alternative.
+
+### Firewall
+
+```bash
+sudo ufw allow OpenSSH
+sudo ufw allow 'Nginx Full'
 sudo ufw enable
 ```
 
-## Step 8: Set Up Reverse Proxy (Optional but Recommended)
+Keep ports 3000 and 5432 closed to the internet.
 
-### Install Nginx
+## First sign-in
 
-```bash
-sudo apt install -y nginx
-```
+1. Open `{PUBLIC_ORIGIN}/account/` and create the admin account. To create it during the first start instead, set `PLATFORM_ADMIN_EMAIL` and `PLATFORM_ADMIN_PASSWORD` beforehand and remove them afterwards.
+2. Register these redirect URIs with the providers you use:
 
-### Create Nginx Configuration
+   | Provider | Redirect URI |
+   |----------|--------------|
+   | Spotify | `{PUBLIC_ORIGIN}/api/platform/account/spotify/callback` |
+   | Google | `{PUBLIC_ORIGIN}/api/oauth/google/callback` |
+   | GitHub | `{PUBLIC_ORIGIN}/api/oauth/github/callback` |
 
-```bash
-sudo nano /etc/nginx/sites-available/spotify-queue
-```
+3. Save the credentials in **Account > Settings**, create a queue and connect Spotify.
 
-Add:
+## Backups
 
-```nginx
-# Redirect HTTP to HTTPS
-server {
-    listen 80;
-    server_name your-domain.com;
-    return 301 https://$server_name$request_uri;
-}
-
-# HTTPS Configuration
-server {
-    listen 443 ssl http2;
-    server_name your-domain.com;
-
-    ssl_certificate /etc/letsencrypt/live/your-domain.com/fullchain.pem;
-    ssl_certificate_key /etc/letsencrypt/live/your-domain.com/privkey.pem;
-    
-    ssl_protocols TLSv1.2 TLSv1.3;
-    ssl_ciphers HIGH:!aNULL:!MD5;
-    ssl_prefer_server_ciphers on;
-
-    # Public Guest UI
-    location / {
-        proxy_pass http://localhost:3000;
-        proxy_http_version 1.1;
-        proxy_set_header Upgrade $http_upgrade;
-        proxy_set_header Connection 'upgrade';
-        proxy_set_header Host $host;
-        proxy_set_header X-Real-IP $remote_addr;
-        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-        proxy_set_header X-Forwarded-Proto $scheme;
-        proxy_cache_bypass $http_upgrade;
-    }
-
-    # Admin Panel
-    location /admin {
-        proxy_pass http://localhost:3001;
-        proxy_http_version 1.1;
-        proxy_set_header Upgrade $http_upgrade;
-        proxy_set_header Connection 'upgrade';
-        proxy_set_header Host $host;
-        proxy_set_header X-Real-IP $remote_addr;
-        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-        proxy_set_header X-Forwarded-Proto $scheme;
-        proxy_cache_bypass $http_upgrade;
-    }
-
-    # API endpoints
-    location /api {
-        proxy_pass http://localhost:3000;
-        proxy_http_version 1.1;
-        proxy_set_header Host $host;
-        proxy_set_header X-Real-IP $remote_addr;
-        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-        proxy_set_header X-Forwarded-Proto $scheme;
-    }
-}
-```
-
-Enable site:
+Back up PostgreSQL and keep a copy of `.env`. Stored secrets cannot be decrypted without the original `ENCRYPTION_KEY`.
 
 ```bash
-sudo ln -s /etc/nginx/sites-available/spotify-queue /etc/nginx/sites-enabled/
-sudo nginx -t
-sudo systemctl restart nginx
+pg_dump "$DATABASE_URL" -Fc -f spotiqueue-$(date +%F).dump
 ```
 
-## Step 9: Connect Spotify Account
-
-1. Access admin panel: `https://your-domain.com/{slug}/admin`
-2. Sign in with your admin account
-3. Go to Spotify tab
-4. Click "Connect Spotify Account"
-5. Authorize on Spotify
-6. No restart needed - connection is active immediately
-
-## Updating the Application
+With Docker Compose:
 
 ```bash
-# Pull latest changes
+docker compose exec -T postgres pg_dump -U spotiqueue -Fc spotiqueue > spotiqueue-$(date +%F).dump
+```
+
+## Updating
+
+```bash
 git pull
-
-# Install deps
-npm i
-
-# Rebuild frontend
+npm run install:all
 npm run build
-
-# Restart application
-pm2 restart spotify-queue
-# OR
-sudo systemctl restart spotify-queue
+sudo systemctl restart spotiqueue   # or pm2 restart spotiqueue
 ```
+
+With Docker Compose, run `git pull` and then `docker compose up -d --build`. See [oss-migration/UPDATING.md](oss-migration/UPDATING.md) for release checks and optional automated updates.
+
+## Checklist
+
+- [ ] `SESSION_SECRET` and `ENCRYPTION_KEY` are unique random values
+- [ ] `PUBLIC_ORIGIN` matches the public HTTPS address
+- [ ] `NODE_ENV=production`
+- [ ] Admin account created and 2FA enabled
+- [ ] Redirect URIs registered with each provider
+- [ ] PostgreSQL is not exposed publicly
+- [ ] Backups are scheduled
 
 ## GitHub Pages demo
 
@@ -336,31 +268,27 @@ cd admin && npm run dev:demo    # port 3002
 
 ## Troubleshooting
 
-### App won't start
+### The server will not start
 
 ```bash
-# Check if ports are in use
-sudo netstat -tulpn | grep -E '3000|3001'
-
-# Check logs
-pm2 logs spotify-queue
-# OR
-sudo journalctl -u spotify-queue -n 50
+sudo journalctl -u spotiqueue -n 50   # or pm2 logs spotiqueue, or docker compose logs spotify-queue
+sudo ss -tulpn | grep 3000
 ```
 
-### Permission errors
+Check that `DATABASE_URL` is reachable and that `SESSION_SECRET` and `ENCRYPTION_KEY` are set.
 
-```bash
-# Ensure data directory is writable
-chmod -R 755 ./data
-chown -R $USER:$USER ./data
-```
+### Pages are missing or blank
+
+Run `npm run build` and start the server with `NODE_ENV=production`.
+
+### Sign-in or OAuth redirects go to the wrong address
+
+Make `PUBLIC_ORIGIN` match the address in the browser exactly, including the scheme and any port.
 
 ### Build errors
 
 ```bash
-# Clean and rebuild
-rm -rf client/build admin/build node_modules client/node_modules admin/node_modules
+rm -rf node_modules client/node_modules admin/node_modules auth/node_modules client/build admin/build auth/build
 npm run install:all
 npm run build
 ```

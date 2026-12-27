@@ -1,10 +1,10 @@
 const express = require('express');
 const axios = require('axios');
-const crypto = require('crypto');
 const rateLimit = require('express-rate-limit');
 const { queryOne, query } = require('../db/pool');
 const { hashPassword, verifyPassword, validatePasswordStrength, DUMMY_HASH, MIN_PASSWORD_LENGTH } = require('../utils/password');
-const { getAccountOrigin, getApiOrigin } = require('../utils/domains');
+const { getAccountOrigin } = require('../utils/domains');
+const { startOAuth, fetchOAuthProfile } = require('../utils/oauthProviders');
 const {
   normalizeEmail,
   isValidEmailFormat,
@@ -346,121 +346,55 @@ router.post('/password/change', requireWritablePlatformSession, authLimiter, rou
   res.json({ success: true });
 }));
 
-function googleRedirectUri(google) {
-  return google.redirectUri || `${getApiOrigin()}/api/platform/google/callback`;
+for (const provider of ['google', 'github']) {
+  router.get(`/${provider}/login`, authLimiter, routeHandler(`${provider}_login_failed`, 'Could not start sign-in', async (req, res) => {
+    const authUrl = await startOAuth(res, { provider, flow: 'account', remember: req.query.remember === '1' });
+    res.json({ authUrl });
+  }));
 }
 
-function githubRedirectUri(github) {
-  return github.platformRedirectUri || `${getApiOrigin()}/api/platform/github/callback`;
+async function findGoogleUser(profile) {
+  const googleId = String(profile.id || '');
+  const email = normalizeEmail(profile.email);
+  const user = googleId ? await queryOne('SELECT * FROM users WHERE google_id = $1', [googleId]) : null;
+  if (user || !email || profile.verified_email !== true) return user;
+  const match = await queryOne('SELECT * FROM users WHERE email = $1 AND google_id IS NULL', [email]);
+  if (match) await linkGoogleToUser(match.id, { googleId, googleUsername: email, googleAvatar: profile.picture || null });
+  return match;
 }
 
-router.get('/google/login', authLimiter, routeHandler('google_login_failed', 'Could not start Google sign-in', async (req, res) => {
-  const google = await getGoogleOAuthConfig();
-  if (!google.clientId || !google.clientSecret) return res.status(400).json({ error: 'Google OAuth not configured' });
-  const state = crypto.randomBytes(16).toString('hex');
-  req.session.googleOAuthState = state;
-  req.session.rememberDevice = req.query.remember === '1';
-  await saveSession(req);
-  const authUrl =
-    `https://accounts.google.com/o/oauth2/v2/auth?client_id=${encodeURIComponent(google.clientId)}` +
-    `&redirect_uri=${encodeURIComponent(googleRedirectUri(google))}&response_type=code&scope=openid%20email%20profile` +
-    `&state=${state}&prompt=select_account`;
-  res.json({ authUrl });
-}));
+async function findGithubUser(profile, headers) {
+  const githubId = String(profile.id || '');
+  const user = githubId ? await queryOne('SELECT * FROM users WHERE github_id = $1', [githubId]) : null;
+  if (user) return user;
+  const emailRes = await axios.get('https://api.github.com/user/emails', { headers, timeout: 10000 });
+  const primary = (emailRes.data || []).find((e) => e.primary && e.verified);
+  const email = normalizeEmail(primary?.email);
+  const match = email ? await queryOne('SELECT * FROM users WHERE email = $1 AND github_id IS NULL', [email]) : null;
+  if (match) await linkGithubToUser(match.id, { githubId, githubUsername: profile.login, githubAvatar: profile.avatar_url });
+  return match;
+}
 
-router.get('/google/callback', async (req, res) => {
+/** Finish account sign-in from the shared /api/oauth/{provider}/callback route. */
+async function completeAccountOAuth(req, res, oauth) {
+  const provider = oauth.provider;
   const fail = (code) => res.redirect(`${getAccountOrigin()}/login?error=${code}`);
   try {
-    const { code, state } = req.query;
-    if (!state || state !== req.session.googleOAuthState) return fail('google_auth_failed');
-    delete req.session.googleOAuthState;
-    if (typeof code !== 'string' || !code) return fail('google_auth_failed');
-    const google = await getGoogleOAuthConfig();
-    const tokenRes = await axios.post(
-      'https://oauth2.googleapis.com/token',
-      new URLSearchParams({
-        code,
-        client_id: google.clientId,
-        client_secret: google.clientSecret,
-        redirect_uri: googleRedirectUri(google),
-        grant_type: 'authorization_code'
-      }),
-      { headers: { 'Content-Type': 'application/x-www-form-urlencoded' } }
-    );
-    const userRes = await axios.get('https://www.googleapis.com/oauth2/v2/userinfo', {
-      headers: { Authorization: `Bearer ${tokenRes.data.access_token}` }
-    });
-    const googleId = String(userRes.data.id || '');
-    const email = normalizeEmail(userRes.data.email);
-    let user = googleId ? await queryOne('SELECT * FROM users WHERE google_id = $1', [googleId]) : null;
-    if (!user && email && userRes.data.verified_email === true) {
-      const match = await queryOne('SELECT * FROM users WHERE email = $1 AND google_id IS NULL', [email]);
-      if (match) {
-        await linkGoogleToUser(match.id, { googleId, googleUsername: email, googleAvatar: userRes.data.picture || null });
-        user = match;
-      }
-    }
+    const code = readString(req.query.code, 2048);
+    if (!code) return fail(`${provider}_auth_failed`);
+    const result = await fetchOAuthProfile(provider, code, oauth.redirect_uri);
+    if (!result) return fail(`${provider}_auth_failed`);
+    const user = provider === 'google'
+      ? await findGoogleUser(result.profile)
+      : await findGithubUser(result.profile, result.headers);
     if (!user) return fail('no_account');
+    req.session.rememberDevice = !!oauth.remember;
     return await finishOAuthLogin(req, res, user);
   } catch (err) {
-    logger.error('platform_google_oauth_failed', logger.errorFields(err));
-    if (!res.headersSent) return fail('google_auth_failed');
+    logger.error(`platform_${provider}_oauth_failed`, logger.errorFields(err));
+    if (!res.headersSent) return fail(`${provider}_auth_failed`);
   }
-});
-
-router.get('/github/login', authLimiter, routeHandler('github_login_failed', 'Could not start GitHub sign-in', async (req, res) => {
-  const github = await getGithubOAuthConfig();
-  if (!github.clientId || !github.clientSecret) return res.status(400).json({ error: 'GitHub OAuth not configured' });
-  const state = crypto.randomBytes(16).toString('hex');
-  req.session.githubOAuthLoginState = state;
-  req.session.rememberDevice = req.query.remember === '1';
-  await saveSession(req);
-  const authUrl =
-    `https://github.com/login/oauth/authorize?client_id=${encodeURIComponent(github.clientId)}` +
-    `&redirect_uri=${encodeURIComponent(githubRedirectUri(github))}&scope=read:user%20user:email&state=${state}`;
-  res.json({ authUrl });
-}));
-
-router.get('/github/callback', async (req, res) => {
-  const fail = (code) => res.redirect(`${getAccountOrigin()}/login?error=${code}`);
-  try {
-    const { code, state } = req.query;
-    if (!state || state !== req.session.githubOAuthLoginState) return fail('github_auth_failed');
-    delete req.session.githubOAuthLoginState;
-    if (typeof code !== 'string' || !code) return fail('github_auth_failed');
-    const github = await getGithubOAuthConfig();
-    const tokenRes = await axios.post(
-      'https://github.com/login/oauth/access_token',
-      { client_id: github.clientId, client_secret: github.clientSecret, code, redirect_uri: githubRedirectUri(github) },
-      { headers: { Accept: 'application/json' } }
-    );
-    const accessToken = tokenRes.data.access_token;
-    if (!accessToken) return fail('github_auth_failed');
-    const headers = { Authorization: `Bearer ${accessToken}`, Accept: 'application/vnd.github+json' };
-    const userRes = await axios.get('https://api.github.com/user', { headers });
-    const githubId = String(userRes.data.id || '');
-    let user = githubId ? await queryOne('SELECT * FROM users WHERE github_id = $1', [githubId]) : null;
-    if (!user) {
-      const emailRes = await axios.get('https://api.github.com/user/emails', { headers });
-      const primary = (emailRes.data || []).find((e) => e.primary && e.verified);
-      const email = normalizeEmail(primary?.email);
-      const match = email ? await queryOne('SELECT * FROM users WHERE email = $1 AND github_id IS NULL', [email]) : null;
-      if (match) {
-        await linkGithubToUser(match.id, {
-          githubId,
-          githubUsername: userRes.data.login,
-          githubAvatar: userRes.data.avatar_url
-        });
-        user = match;
-      }
-    }
-    if (!user) return fail('no_account');
-    return await finishOAuthLogin(req, res, user);
-  } catch (err) {
-    logger.error('platform_github_oauth_failed', logger.errorFields(err));
-    if (!res.headersSent) return fail('github_auth_failed');
-  }
-});
+}
 
 router.get('/totp/status', requirePlatformSession, routeHandler('totp_status_failed', 'Could not load 2FA status', async (req, res) => {
   const user = await loadUserForTotp(req.session.userId);
@@ -603,3 +537,4 @@ router.put('/theme', requireWritablePlatformSession, routeHandler('theme_save_fa
 }));
 
 module.exports = router;
+module.exports.completeAccountOAuth = completeAccountOAuth;

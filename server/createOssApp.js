@@ -20,6 +20,7 @@ const configRouter = require('./routes/config');
 const authRouter = require('./routes/auth');
 const githubAuthRouter = require('./routes/github-auth');
 const googleAuthRouter = require('./routes/google-auth');
+const oauthCallbacksRouter = require('./routes/oauth-callbacks');
 const prequeueRouter = require('./routes/prequeue');
 const platformAuthRouter = require('./routes/platform-auth');
 const platformInstancesRouter = require('./routes/platform-instances');
@@ -62,6 +63,7 @@ async function createOssApp(options = {}) {
   app.use('/api/platform/releases', ossReleasesRouter);
   app.use('/api/platform/instances', platformInstancesRouter);
   app.use('/api/platform/account', accountRouter);
+  app.use('/api/oauth', oauthCallbacksRouter);
 
   const instanceApi = express.Router({ mergeParams: true });
   instanceApi.use(instanceResolver);

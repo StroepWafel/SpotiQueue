@@ -24,6 +24,8 @@ Passwords need at least 8 characters. Queues, Updates and Settings navigation on
 
 Google and GitHub sign-in buttons appear only when those apps are configured. They sign in an existing account with a matching verified email and never create a new one.
 
+Each provider has one fixed callback, `{origin}/api/oauth/google/callback` and `{origin}/api/oauth/github/callback`. Server-side state records whether the flow is account sign-in or guest sign-in for a queue, and returns the visitor to that queue or to the dashboard.
+
 Platform session APIs live under `{origin}/api/platform/*` (see [API.md](./API.md)).
 
 ## Guest queue (per instance)
@@ -36,6 +38,8 @@ Platform session APIs live under `{origin}/api/platform/*` (see [API.md](./API.m
 | OAuth link consent | `{origin}/{slug}/oauth/link-consent` |
 
 Instance APIs: `{origin}/{slug}/api/*`.
+
+When Spotify is not set up, not connected or rejecting its credentials, the guest page explains that the queue is not ready. The host also sees a link to fix it.
 
 Guest footer in the default OSS build shows GitHub only. Terms, privacy, and contact mailto links are not shipped (`OSS_GUEST_LEGAL_FOOTER` is off by default).
 

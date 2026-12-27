@@ -5,6 +5,7 @@ const { encrypt } = require('../utils/encryption');
 const { getSpotifyAccountRedirectUri, getPublicOrigin } = require('../utils/domains');
 const { isSpotifyByoRequired, getAccountSettingsPayload, applyAccountSettingsPatch } = require('../utils/platformSettings');
 const { getUserSetting, setUserSetting } = require('../utils/config');
+const { getOAuthRedirectUri } = require('../utils/oauthState');
 const { routeHandler, readString } = require('../utils/routeHandler');
 const logger = require('../utils/logger');
 
@@ -63,6 +64,7 @@ router.get('/settings/platform', routeHandler('platform_settings_load_failed', '
     settings: await getAccountSettingsPayload(),
     runtime: {
       publicOrigin: getPublicOrigin(),
+      oauthRedirectUris: { google: getOAuthRedirectUri('google'), github: getOAuthRedirectUri('github') },
       port: process.env.PORT || '5000',
       nodeEnv: process.env.NODE_ENV || 'development',
       sessionSecretConfigured: !!process.env.SESSION_SECRET,

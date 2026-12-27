@@ -107,8 +107,8 @@ SpotifyQueueApp/
 - `POST /api/queue/vote` - Toggle vote on a track
 - `GET /api/now-playing` - Currently playing track with lyrics
 - `GET /api/config/public` - Public config (prequeue_enabled, voting_enabled, aura_enabled)
-- `GET /api/github/login`, `/api/github/callback`, `/api/github/status`
-- `GET /api/google/login`, `/api/google/callback`, `/api/google/status`
+- `GET /api/github/login`, `/api/github/status` (callback `/api/oauth/github/callback`)
+- `GET /api/google/login`, `/api/google/status` (callback `/api/oauth/google/callback`)
 
 ### Admin API (Port 3001, requires session after login)
 - `POST /api/admin/logout` - Destroy session

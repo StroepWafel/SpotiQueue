@@ -1,9 +1,11 @@
 import { useState, useEffect } from 'react'
 import axios from '@/lib/api'
+import { useDialog } from './DialogProvider'
 import { Card, CardContent } from './ui/card'
 import { Button } from './ui/button'
 
 function DeviceManagement() {
+  const dialog = useDialog()
   const [devices, setDevices] = useState([])
   const [loading, setLoading] = useState(true)
   const [filter, setFilter] = useState('all')
@@ -33,30 +35,30 @@ function DeviceManagement() {
     try {
       await axios.post(`/api/admin/devices/${id}/reset-cooldown`)
       loadDevices()
-    } catch (e) { alert('Failed to reset cooldown') }
+    } catch (e) { dialog.alert('Could not reset the cooldown', 'Try again in a moment.') }
   }
 
   const blockDevice = async (id) => {
-    if (!window.confirm('Block this device?')) return
+    if (!(await dialog.confirm({ title: 'Block this device?', body: 'This device will not be able to queue songs until you unblock it.', confirmLabel: 'Block device', danger: true }))) return
     try {
       await axios.post(`/api/admin/devices/${id}/block`)
       loadDevices()
-    } catch (e) { alert('Failed to block device') }
+    } catch (e) { dialog.alert('Could not block this device', 'Try again in a moment.') }
   }
 
   const unblockDevice = async (id) => {
     try {
       await axios.post(`/api/admin/devices/${id}/unblock`)
       loadDevices()
-    } catch (e) { alert('Failed to unblock device') }
+    } catch (e) { dialog.alert('Could not unblock this device', 'Try again in a moment.') }
   }
 
   const resetAllCooldowns = async () => {
-    if (!window.confirm('Reset cooldowns for all devices?')) return
+    if (!(await dialog.confirm({ title: 'Reset all cooldowns?', body: 'Every device can queue again right away.', confirmLabel: 'Reset cooldowns', danger: false }))) return
     try {
       await axios.post('/api/admin/devices/reset-all-cooldowns')
       loadDevices()
-    } catch (e) { alert('Failed to reset cooldowns') }
+    } catch (e) { dialog.alert('Could not reset cooldowns', 'Try again in a moment.') }
   }
 
   const formatTime = (ts) => ts ? new Date(ts * 1000).toLocaleString() : 'Never'
@@ -70,7 +72,7 @@ function DeviceManagement() {
       setSelectedDevice({ ...res.data.device, display_id: res.data.device.id.substring(0, 8) + '...' })
       setQueueHistory(res.data.attempts || [])
     } catch (e) {
-      alert('Failed to load queue history')
+      dialog.alert('Could not load queue history', 'Try again in a moment.')
       setShowHistoryModal(false)
     }
     finally { setHistoryLoading(false) }

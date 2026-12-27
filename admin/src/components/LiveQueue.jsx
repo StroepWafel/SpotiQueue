@@ -51,7 +51,7 @@ export default function LiveQueue() {
 
       <Card>
         <CardContent className="pt-6 space-y-4">
-          <motionRow title="Now playing">
+          <MotionRow title="Now playing">
             {np ? (
               <div className="flex flex-col sm:flex-row gap-4 sm:items-center">
                 {np.album_art && <img src={np.album_art} alt="" className="h-20 w-20 rounded-lg object-cover" />}
@@ -69,7 +69,7 @@ export default function LiveQueue() {
             ) : (
               <p className="text-muted-foreground text-sm">Nothing playing on the connected Spotify device.</p>
             )}
-          </motionRow>
+          </MotionRow>
         </CardContent>
       </Card>
 
@@ -109,7 +109,7 @@ export default function LiveQueue() {
   )
 }
 
-function motionRow({ title, children }) {
+function MotionRow({ title, children }) {
   return (
     <div>
       <h2 className="text-lg font-semibold mb-3">{title}</h2>

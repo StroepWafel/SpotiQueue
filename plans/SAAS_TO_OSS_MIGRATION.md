@@ -142,6 +142,14 @@ Use a short subject line as usual; keep the body disclaimer on each substantive 
 - [x] `/{slug}/admin` uses the account session (`server/middleware/adminSession.js`) and sends signed-out visitors to `/account/login`.
 - [x] **Checkpoint:** `npm run test:unit`, `npm run build`, and a browser pass from fresh install through instance admin.
 
+### Phase 6: Remaining OSS fixes
+
+- [x] `GET /{slug}/api/queue/current` returns a `spotify` availability state instead of a 500 when Spotify is unusable, and the guest page explains it.
+- [x] The admin Environment tab is replaced by Host settings (`/admin/host`), backed by the same platform settings as `/account/settings?p=host`.
+- [x] Admin confirmations and errors use in-app dialogs.
+- [x] Google and GitHub each use one fixed callback under `/api/oauth/{provider}/callback`, with one-time server-side state in `oauth_states`.
+- [x] README, DEPLOYMENT, QUICKSTART and env.example describe the multi-queue Postgres setup.
+
 ## Verification (ongoing)
 
 - Every new/changed `server/routes/*` async handler: try/catch per `never-crash-on-request.mdc`.

@@ -5,7 +5,7 @@ import { Button } from './ui/button'
 import { Input } from './ui/input'
 import { cn } from '@/lib/utils'
 
-function QueueForm({ fingerprintId }) {
+function QueueForm({ fingerprintId, unavailable = false }) {
   const [searchQuery, setSearchQuery] = useState('')
   const [urlInput, setUrlInput] = useState('')
   const [searchResults, setSearchResults] = useState([])
@@ -239,6 +239,8 @@ function QueueForm({ fingerprintId }) {
   }
 
   const inputsDisabled = isSearching || isQueueing || !!pendingQueue
+
+  if (unavailable && !pendingQueue) return null
 
   return (
     <Card>

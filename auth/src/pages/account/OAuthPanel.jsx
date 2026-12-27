@@ -3,14 +3,22 @@ import { SettingsSection } from '@/lib/settingsPanel'
 import Panel from '@/components/Panel'
 import Field from '@/components/Field'
 import SettingsForm from '@/components/SettingsForm'
+import RedirectUriField from '@/components/SpotifyRedirectUriField'
 
-const KEYS = ['google_client_id', 'google_client_secret', 'google_redirect_uri', 'github_client_id', 'github_client_secret', 'github_platform_redirect_uri']
+const KEYS = ['google_client_id', 'google_client_secret', 'github_client_id', 'github_client_secret']
 
-function Provider({ form, title, idKey, secretKey, uriKey, defaultUri, uriHint }) {
+function Provider({ form, provider, title, hint }) {
+  const secretKey = `${provider}_client_secret`
   return (
     <SettingsSection title={title}>
       <div className="mt-3 grid gap-4 lg:grid-cols-2">
-        <Field label="Client ID" {...form.field(idKey)} />
+        <RedirectUriField
+          className="lg:col-span-2"
+          redirectUri={form.runtime?.oauthRedirectUris?.[provider]}
+          label={`${title} Redirect URI`}
+          hint={hint}
+        />
+        <Field label="Client ID" {...form.field(`${provider}_client_id`)} />
         <div>
           <Field label="Client secret" {...form.field(secretKey)} />
           {form.saved[`${secretKey}_configured`] ? (
@@ -19,7 +27,6 @@ function Provider({ form, title, idKey, secretKey, uriKey, defaultUri, uriHint }
             </button>
           ) : null}
         </div>
-        <Field className="lg:col-span-2" label="Redirect URI override" type="url" placeholder={defaultUri} hint={uriHint} {...form.field(uriKey)} />
       </div>
     </SettingsSection>
   )
@@ -27,30 +34,23 @@ function Provider({ form, title, idKey, secretKey, uriKey, defaultUri, uriHint }
 
 export default function OAuthPanel({ readOnly }) {
   const form = usePlatformSettings(KEYS)
-  const origin = form.runtime?.publicOrigin || window.location.origin
   return (
     <Panel
       title="OAuth apps"
-      description="Google and GitHub apps used for guest sign-in. They also let you sign in to this account when the provider email matches yours."
+      description="Google and GitHub apps used for guest sign-in. They also let you sign in to this account when the provider email matches yours. Each provider uses one redirect URI for every queue and for this account."
     >
       <SettingsForm form={form} readOnly={readOnly}>
         <Provider
           form={form}
+          provider="google"
           title="Google"
-          idKey="google_client_id"
-          secretKey="google_client_secret"
-          uriKey="google_redirect_uri"
-          defaultUri={`${origin}/api/platform/google/callback`}
-          uriHint="Optional. An override applies to both guest and account sign-in."
+          hint="Add this exact address to the authorized redirect URIs of your Google OAuth client."
         />
         <Provider
           form={form}
+          provider="github"
           title="GitHub"
-          idKey="github_client_id"
-          secretKey="github_client_secret"
-          uriKey="github_platform_redirect_uri"
-          defaultUri={`${origin}/api/platform/github/callback`}
-          uriHint="Optional. Applies to account sign-in only."
+          hint="Set this exact address as the authorization callback URL of your GitHub OAuth app."
         />
       </SettingsForm>
     </Panel>

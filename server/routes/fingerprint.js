@@ -25,7 +25,8 @@ router.post('/generate', async (req, res) => {
       }
       await query(
         `INSERT INTO fingerprints (instance_id, id, first_seen, last_queue_attempt, cooldown_expires, status, username)
-         VALUES ($1, $2, $3, NULL, NULL, 'active', $4)`,
+         VALUES ($1, $2, $3, NULL, NULL, 'active', $4)
+         ON CONFLICT (instance_id, id) DO NOTHING`,
         [instanceId, fingerprintId, now, username]
       );
     } else {
