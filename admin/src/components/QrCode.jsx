@@ -6,12 +6,22 @@ import { Button } from './ui/button'
 import { Input } from './ui/input'
 import PageHeader from './PageHeader'
 import { Download, ImageIcon } from 'lucide-react'
+import { copyText, selectForManualCopy } from '@shared/clipboard.js'
 
 function QrCode() {
   const [url, setUrl] = useState('')
   const [loading, setLoading] = useState(true)
   const [customUrl, setCustomUrl] = useState('')
-  const [copied, setCopied] = useState(false)
+  const [copyStatus, setCopyStatus] = useState('idle')
+  const urlInputRef = useRef(null)
+  const copyTimerRef = useRef(null)
+
+  const [manualCopy, setManualCopy] = useState(0)
+
+  useEffect(() => () => clearTimeout(copyTimerRef.current), [])
+  useEffect(() => {
+    if (manualCopy) selectForManualCopy(urlInputRef.current)
+  }, [manualCopy])
 
   useEffect(() => {
     axios.get('/api/admin/client-url')
@@ -26,11 +36,17 @@ function QrCode() {
   const displayUrl = customUrl.trim() || url
   const qrCanvasRef = useRef(null)
 
-  const handleCopy = () => {
+  const handleCopy = async () => {
     if (!displayUrl) return
-    navigator.clipboard.writeText(displayUrl)
-    setCopied(true)
-    setTimeout(() => setCopied(false), 2000)
+    clearTimeout(copyTimerRef.current)
+    if (await copyText(displayUrl)) {
+      setCopyStatus('copied')
+      copyTimerRef.current = setTimeout(() => setCopyStatus('idle'), 2000)
+      return
+    }
+    setCustomUrl(displayUrl)
+    setCopyStatus('failed')
+    setManualCopy((n) => n + 1)
   }
 
   const handleDownloadQR = () => {
@@ -112,16 +128,28 @@ function QrCode() {
                 <label htmlFor="qr-url" className="mb-1.5 block text-sm font-medium">Queue URL</label>
                 <div className="flex flex-col sm:flex-row gap-2">
                   <Input
+                    ref={urlInputRef}
                     id="qr-url"
                     value={customUrl}
-                    onChange={(e) => setCustomUrl(e.target.value)}
+                    onChange={(e) => {
+                      setCustomUrl(e.target.value)
+                      clearTimeout(copyTimerRef.current)
+                      setCopyStatus('idle')
+                    }}
                     placeholder="https://your-queue.com"
                     className="w-full font-mono"
                   />
                   <Button variant="outline" onClick={handleCopy} disabled={!displayUrl} className="sm:shrink-0">
-                    {copied ? 'Copied' : 'Copy'}
+                    {copyStatus === 'copied' ? 'Copied' : 'Copy'}
                   </Button>
                 </div>
+                <p role="status" className={copyStatus === 'failed' ? 'mt-2 text-xs text-foreground' : 'sr-only'}>
+                  {copyStatus === 'copied'
+                    ? 'Queue URL copied.'
+                    : copyStatus === 'failed'
+                      ? 'Could not copy automatically. The URL is selected so you can copy it yourself.'
+                      : ''}
+                </p>
                 <p className="mt-2 text-xs text-muted-foreground">
                   Taken from the Queue URL in Configuration, or your public origin. Override it here for one-off use.
                 </p>

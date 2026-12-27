@@ -113,6 +113,8 @@ The connection is stored encrypted in PostgreSQL and works immediately. Tokens r
 
 Spotify requires HTTPS for redirect URIs except on the loopback address `127.0.0.1`. For local use the redirect URI is `http://127.0.0.1:3000/api/platform/account/spotify/callback`. Use an HTTPS domain when you host SpotiQueue for others.
 
+If `PUBLIC_ORIGIN` is a plain HTTP network address such as `http://192.168.0.195:3000`, SpotiQueue still uses the `127.0.0.1` redirect URI because Spotify rejects the network address. To connect from another device, open the queue admin's **Spotify** tab, approve access in the Spotify tab it opens, and paste the `127.0.0.1` address that tab lands on back into SpotiQueue. For a direct connection, use an HTTPS domain or a tunnel and set `PUBLIC_ORIGIN` to that address.
+
 Until a queue is connected, the guest page tells visitors the queue is not ready.
 
 ## Optional Google and GitHub sign-in

@@ -26,6 +26,8 @@ Google and GitHub sign-in buttons appear only when those apps are configured. Th
 
 Each provider has one fixed callback, `{origin}/api/oauth/google/callback` and `{origin}/api/oauth/github/callback`. Server-side state records whether the flow is account sign-in or guest sign-in for a queue, and returns the visitor to that queue or to the dashboard.
 
+Spotify connections for every queue return to `/api/platform/account/spotify/callback` on `PUBLIC_ORIGIN`. Spotify only accepts HTTPS or loopback HTTP, so a plain HTTP origin uses `127.0.0.1` as the callback host. When the browser is on a non-loopback address, Connect Spotify opens the queue admin's **Spotify** tab, where the owner can paste the loopback address Spotify redirected to.
+
 Platform session APIs live under `{origin}/api/platform/*` (see [API.md](./API.md)).
 
 ## Guest queue (per instance)

@@ -57,6 +57,11 @@ function buildInstanceQueueUrl(slug) {
   return `${BASE_ORIGIN}/${path}`;
 }
 
+/** Spotify accepts HTTPS redirect URIs, or HTTP on a loopback IP literal. */
+function isSpotifyLoopbackHost(hostname) {
+  return hostname === '127.0.0.1' || hostname === '[::1]';
+}
+
 function toSpotifyRedirectUri(url) {
   let parsed;
   try {
@@ -65,12 +70,20 @@ function toSpotifyRedirectUri(url) {
     return url;
   }
   if (parsed.protocol !== 'http:') return parsed.toString();
-  if (parsed.hostname === '127.0.0.1' || parsed.hostname === '::1') return parsed.toString();
+  if (isSpotifyLoopbackHost(parsed.hostname)) return parsed.toString();
   parsed.hostname = '127.0.0.1';
   return parsed.toString();
 }
 
 async function getSpotifyAccountRedirectUri() {
+  return (await getSpotifyAccountRedirect()).redirectUri;
+}
+
+/**
+ * Resolve the Spotify callback. fallbackFrom is the origin that was swapped
+ * for 127.0.0.1 because Spotify rejects plain HTTP on that host.
+ */
+async function getSpotifyAccountRedirect() {
   let raw = '';
   try {
     const { getResolvedPlatformSetting } = require('./platformSettings');
@@ -84,7 +97,15 @@ async function getSpotifyAccountRedirectUri() {
   if (!raw) {
     raw = `${getApiOrigin()}/api/platform/account/spotify/callback`;
   }
-  return toSpotifyRedirectUri(raw);
+  const redirectUri = toSpotifyRedirectUri(raw);
+  let fallbackFrom = null;
+  try {
+    const source = new URL(raw);
+    if (source.protocol === 'http:' && !isSpotifyLoopbackHost(source.hostname)) fallbackFrom = source.origin;
+  } catch {
+    /* invalid URLs pass through unchanged */
+  }
+  return { redirectUri, fallbackFrom };
 }
 
 function safeInstanceReturnTo(returnTo, instanceSlug) {
@@ -138,6 +159,8 @@ module.exports = {
   buildInstanceQueueUrl,
   toSpotifyRedirectUri,
   getSpotifyAccountRedirectUri,
+  getSpotifyAccountRedirect,
+  isSpotifyLoopbackHost,
   safeInstanceReturnTo,
   resolveSafeClientNext,
   getAllowedHosts,
