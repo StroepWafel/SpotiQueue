@@ -123,9 +123,10 @@ New migrations in `server/db/migrations/`:
 
 - Fix every gap listed in the independent parity audit of the earlier stages.
 - Spotify failures: keep the playing song through a failed read, report unreadable tokens as needing a reconnect, ignore failures of the Spotify queue read and clear cached state on reconnect.
-- Migration 008 keeps earlier bans enforced, and provider-only allowlist entries show their account.
+- Migration 012 keeps earlier bans enforced, and provider-only allowlist entries show their account.
 - Remove `dev:split`, `start:legacy` and the Vite proxies so every slug loads on the single dev port.
 - Password reset retries after an SMTP failure and keeps one live reset code.
+- The updater shows working manual commands, knows the Docker image's commit and reads the running version from releases.
 - Chart axis labels, System settings section routing, environment-backed secrets and the log level default.
 
 ## UI changes
