@@ -40,8 +40,4 @@ Implementation plan: [`plans/SAAS_TO_OSS_MIGRATION.md`](../plans/SAAS_TO_OSS_MIG
 
 ## Commit attribution (ports from SaaS)
 
-When committing ported SaaS functionality into OSS, include in the **commit message body** (three lines):
-
-Ported with AI assistance from Production SpotiQueue into this OSS tree.
-AI was used to adapt features here from the human code faster than a full manual port.
-This was done as a majority of the SaaS code was incompatible with the OSS code, since the program underwent a major rewrite
+See [`COMMIT_ATTRIBUTION.md`](../COMMIT_ATTRIBUTION.md) and the **Commit attribution** section in [`plans/SAAS_TO_OSS_MIGRATION.md`](../plans/SAAS_TO_OSS_MIGRATION.md).
