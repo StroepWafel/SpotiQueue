@@ -4,7 +4,7 @@ import {
   dismissAdminDonationFor30Days,
   isAdminDonationDismissed
 } from '@shared/donationAdmin.js';
-import { SPONSOR_URL } from '@shared/donation.cjs';
+import { SPONSOR_URL } from '@shared/donation.js';
 
 export { ADMIN_DONATION_DISMISS_KEY };
 

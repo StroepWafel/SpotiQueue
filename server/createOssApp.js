@@ -30,6 +30,7 @@ const guestLocalAuthRouter = require('./routes/guest-local-auth');
 const guestHostAccessRouter = require('./routes/guest-host-access');
 const oauthLinkConsentRouter = require('./routes/oauth-link-consent');
 const ossReleasesRouter = require('./routes/oss-releases');
+const { registerRootRedirectRoutes } = require('./utils/defaultQueueRedirect');
 
 assertHardenedSecrets();
 
@@ -95,7 +96,9 @@ async function createOssApp(options = {}) {
     res.json({ ok: true, hardened: isHardenedRuntime(), origin: getPublicOrigin() });
   });
 
-  if (process.env.NODE_ENV !== 'production' && !unifiedDev) {
+  if (unifiedDev || process.env.NODE_ENV === 'production') {
+    registerRootRedirectRoutes(app);
+  } else if (process.env.NODE_ENV !== 'production') {
     const port = parseInt(process.env.PORT, 10) || 5000;
     app.get('/', (req, res) => {
       res.type('html').send(`<!DOCTYPE html>
@@ -128,6 +131,7 @@ function attachOssProductionSpa(app) {
   const clientBuild = path.join(__dirname, '../client/build');
   const adminBuild = path.join(__dirname, '../admin/build');
   const authBuild = path.join(__dirname, '../auth/build');
+  // registerRootRedirectRoutes already mounted GET / before static assets.
   app.use('/account', express.static(authBuild));
   app.get('/account/*', (req, res) => res.sendFile(path.join(authBuild, 'index.html')));
   app.use('/_admin', express.static(adminBuild, { index: false }));
