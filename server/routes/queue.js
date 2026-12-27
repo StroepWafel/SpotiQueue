@@ -1,4 +1,5 @@
 const express = require('express');
+const { spotifyPollLimiter, spotifySearchLimiter, spotifyMutateLimiter, guestVoteLimiter, guestVotesPollLimiter } = require('../middleware/platformSpotifyRateLimit');
 const crypto = require('crypto');
 const { query, queryOne, queryMany } = require('../db/pool');
 const { resolveGuestFingerprint } = require('../utils/guestFingerprint');
@@ -257,7 +258,7 @@ function invalidateQueueCache(instanceId) {
   queueCaches.delete(instanceId);
 }
 
-router.get('/current', async (req, res) => {
+router.get('/current', spotifyPollLimiter, async (req, res) => {
   try {
     const instanceId = req.instanceId;
     const instance = req.instance;
@@ -313,7 +314,7 @@ function sendSpotifyUnavailable(res, error) {
   return true;
 }
 
-router.post('/search', async (req, res) => {
+router.post('/search', spotifySearchLimiter, async (req, res) => {
   try {
     const instanceId = req.instanceId;
     if ((await getConfig(instanceId, 'queueing_enabled')) === 'false') {
@@ -365,7 +366,7 @@ async function queueTrackImmediately(instance, instanceId, fingerprintId, finger
   });
 }
 
-router.post('/add', async (req, res) => {
+router.post('/add', spotifyMutateLimiter, async (req, res) => {
   try {
     const instanceId = req.instanceId;
     const instance = req.instance;
@@ -663,7 +664,7 @@ router.post('/confirm/:pendingId', async (req, res) => {
   }
 });
 
-router.post('/vote', async (req, res) => {
+router.post('/vote', guestVoteLimiter, async (req, res) => {
   try {
     const instanceId = req.instanceId;
     if ((await getConfig(instanceId, 'voting_enabled')) !== 'true') {
@@ -739,7 +740,7 @@ router.post('/vote', async (req, res) => {
   }
 });
 
-router.get('/votes', async (req, res) => {
+router.get('/votes', guestVotesPollLimiter, async (req, res) => {
   try {
     const instanceId = req.instanceId;
     const fingerprintId = resolveGuestFingerprint(req);

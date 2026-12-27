@@ -11,8 +11,9 @@ Prefix legend:
 
 | Method | Path | Purpose |
 |--------|------|---------|
-| GET | `/api/health` | Liveness |
-| GET | `/api/status` | Postgres probe (no billing probes) |
+| GET | `/api/health` | Liveness. `{ ok, maintenance, mode, hardened, origin }` |
+| GET | `/maintenance.html` | Maintenance page. While `.maintenance` exists or `MAINTENANCE_MODE=1`, API calls return 503 `maintenance` and pages redirect here |
+| GET | `/api/status` | Status report for the database, SMTP, OAuth apps and built frontends |
 | GET | `/api/platform/public-config` | Password minimum, remember days, reset delivery, configured OAuth providers |
 | GET | `/api/platform/session` | Current platform user, or `bootstrapAllowed` when signed out |
 | POST | `/api/platform/bootstrap`, `/api/platform/register` | Create the single admin account. 403 `account_exists` once any user exists |
@@ -57,6 +58,7 @@ Guest identity comes only from the `fingerprint_id` cookie. Ids in the request b
 | POST | `/queue/vote` | Up/down votes |
 | GET | `/queue/votes` | Vote totals |
 | GET | `/now-playing` | Now playing + lyrics metadata |
+| GET | `/album-art?url=` | Same-origin proxy for Spotify album art |
 | GET | `/github/login`, `/github/status` | Start guest GitHub OAuth |
 | GET | `/google/login`, `/google/status` | Start guest Google OAuth |
 | POST | `/prequeue/submit` | Prequeue request |

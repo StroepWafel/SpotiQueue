@@ -2,6 +2,9 @@ const { spawn } = require('child_process');
 const crypto = require('crypto');
 const { getPlatformSetting, setPlatformSetting } = require('./config');
 const logger = require('./logger');
+const { encrypt, decrypt } = require('./encryption');
+
+const ENC_PREFIX = 'enc:v1:';
 
 const TOGGLE_KEYS = {
   uiUpdateEnabled: 'oss_ui_update_enabled',
@@ -42,11 +45,26 @@ async function applyOssUpdateSettings(patch) {
   if (patch.webhookSecret != null) {
     const v = String(patch.webhookSecret).trim();
     if (v && v !== '********') {
-      await setPlatformSetting(TOGGLE_KEYS.webhookSecret, v);
+      await setPlatformSetting(TOGGLE_KEYS.webhookSecret, ENC_PREFIX + encrypt(v));
       changed.push('webhookSecret');
     }
   }
   return changed;
+}
+
+/** Stored webhook secret, or the env fallback. Plaintext values from older installs still work. */
+async function getWebhookSecret() {
+  const stored = await getPlatformSetting(TOGGLE_KEYS.webhookSecret);
+  if (stored && stored.startsWith(ENC_PREFIX)) {
+    try {
+      return decrypt(stored.slice(ENC_PREFIX.length));
+    } catch (err) {
+      logger.warn('oss_update_webhook_secret_unreadable', logger.errorFields(err));
+    }
+  } else if (stored) {
+    return stored;
+  }
+  return process.env.OSS_UPDATE_WEBHOOK_SECRET || '';
 }
 
 function resolveUpdateScript() {
@@ -88,6 +106,7 @@ function runUpdateScript(trigger) {
 module.exports = {
   getOssUpdateSettings,
   applyOssUpdateSettings,
+  getWebhookSecret,
   resolveUpdateScript,
   verifyWebhookSignature,
   runUpdateScript,

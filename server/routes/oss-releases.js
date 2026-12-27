@@ -11,11 +11,11 @@ const { getRunningVersion, compareVersions } = require('../utils/ossVersion');
 const {
   getOssUpdateSettings,
   applyOssUpdateSettings,
+  getWebhookSecret,
   resolveUpdateScript,
   runUpdateScript,
   verifyWebhookSignature
 } = require('../utils/ossUpdate');
-const { getPlatformSetting } = require('../utils/config');
 const logger = require('../utils/logger');
 
 const router = express.Router();
@@ -116,10 +116,7 @@ async function handleGithubWebhook(req, res) {
     if (!settings.trackMainEnabled) {
       return res.status(403).json({ error: 'Track main is disabled' });
     }
-    const secret =
-      (await getPlatformSetting('oss_update_webhook_secret')) ||
-      process.env.OSS_UPDATE_WEBHOOK_SECRET ||
-      '';
+    const secret = await getWebhookSecret();
     const rawBody = req.body instanceof Buffer ? req.body : Buffer.from('');
     const sig = req.get('x-hub-signature-256');
     if (!secret || !verifyWebhookSignature(rawBody, sig, secret)) {

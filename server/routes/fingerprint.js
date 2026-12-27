@@ -1,4 +1,5 @@
 const express = require('express');
+const { fingerprintGenerateLimiter, fingerprintValidateLimiter } = require('../middleware/platformSpotifyRateLimit');
 const { queryOne, query } = require('../db/pool');
 const { getConfig } = require('../utils/config');
 const { getGuestAuthRequirements } = require('../utils/guest-auth');
@@ -6,7 +7,7 @@ const { resolveGuestFingerprint, newGuestFingerprintId, setGuestFingerprintCooki
 
 const router = express.Router({ mergeParams: true });
 
-router.post('/generate', async (req, res) => {
+router.post('/generate', fingerprintGenerateLimiter, async (req, res) => {
   try {
     const instanceId = req.instanceId;
     const fingerprintId = resolveGuestFingerprint(req) || newGuestFingerprintId();
@@ -63,7 +64,7 @@ router.post('/generate', async (req, res) => {
   }
 });
 
-router.post('/validate', async (req, res) => {
+router.post('/validate', fingerprintValidateLimiter, async (req, res) => {
   try {
     const instanceId = req.instanceId;
     const fingerprintId = resolveGuestFingerprint(req);

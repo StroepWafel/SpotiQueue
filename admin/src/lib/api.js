@@ -24,9 +24,26 @@ export const authHandlers = {
   onUnauthorized: null
 }
 
+function shouldRedirectToMaintenance(err) {
+  const data = err?.response?.data || {}
+  return err?.response?.status === 503 && (data.maintenance === true || data.code === 'maintenance')
+}
+
+function redirectToMaintenancePage() {
+  if (typeof window === 'undefined') return
+  const path = window.location.pathname || ''
+  if (path.endsWith('/maintenance.html')) return
+  const returnTo = encodeURIComponent(`${window.location.pathname}${window.location.search}`)
+  window.location.href = `/maintenance.html?return=${returnTo}`
+}
+
 axios.interceptors.response.use(
   (r) => r,
   (err) => {
+    if (shouldRedirectToMaintenance(err)) {
+      redirectToMaintenancePage()
+      return Promise.reject(err)
+    }
     if (err.response?.status !== 401) return Promise.reject(err)
     const url = err.config?.url || ''
     const base = err.config?.baseURL || ''

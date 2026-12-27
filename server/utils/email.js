@@ -1,7 +1,7 @@
 const nodemailer = require('nodemailer');
 const crypto = require('crypto');
 const { queryOne, query } = require('../db/pool');
-const { hashToken } = require('./encryption');
+const { hashToken, hashShortCode } = require('./encryption');
 const { isHardenedRuntime } = require('./runtime');
 const { getAccountOrigin, getPublicOrigin } = require('./domains');
 const { getSmtpConfig } = require('./platformSettings');
@@ -47,6 +47,20 @@ async function getTransporter() {
 async function isSmtpConfigured() {
   const smtp = await getSmtpConfig();
   return !!smtp.host;
+}
+
+/** Live SMTP connectivity check for GET /api/status. */
+async function verifySmtpConnection() {
+  if (!(await isSmtpConfigured())) return { configured: false, ok: true, skipped: true };
+  const start = Date.now();
+  try {
+    const t = await getTransporter();
+    if (!t) return { configured: false, ok: true, skipped: true };
+    await t.verify();
+    return { configured: true, ok: true, latencyMs: Date.now() - start };
+  } catch (err) {
+    return { configured: true, ok: false, latencyMs: Date.now() - start, message: err.message || 'SMTP verify failed' };
+  }
 }
 
 async function createEmailToken(userId, purpose, { ttlMs = TOKEN_TTL_MS, cooldownMs = null } = {}) {
@@ -119,7 +133,7 @@ async function issuePasswordResetLogCode(userId) {
     [userId]
   );
   const code = String(crypto.randomInt(0, 1000000)).padStart(6, '0');
-  const codeHash = hashToken(code);
+  const codeHash = hashShortCode(`reset:${userId}`, code);
   const expiresAt = new Date(Date.now() + LOG_RESET_CODE_TTL_MS);
   await query(
     `INSERT INTO password_reset_log_codes (user_id, code_hash, expires_at) VALUES ($1, $2, $3)`,
@@ -136,7 +150,7 @@ async function issuePasswordResetLogCode(userId) {
 
 async function findPasswordResetLogCode(userId, code) {
   if (!code || !/^\d{6}$/.test(String(code).trim())) return null;
-  const codeHash = hashToken(String(code).trim());
+  const codeHash = hashShortCode(`reset:${userId}`, String(code).trim());
   return queryOne(
     `SELECT id FROM password_reset_log_codes
      WHERE user_id = $1 AND code_hash = $2 AND used_at IS NULL AND expires_at > NOW() LIMIT 1`,
@@ -146,7 +160,7 @@ async function findPasswordResetLogCode(userId, code) {
 
 async function consumePasswordResetLogCode(userId, code) {
   if (!code || !/^\d{6}$/.test(String(code).trim())) return null;
-  const codeHash = hashToken(String(code).trim());
+  const codeHash = hashShortCode(`reset:${userId}`, String(code).trim());
   return queryOne(
     `UPDATE password_reset_log_codes SET used_at = NOW()
      WHERE user_id = $1 AND code_hash = $2 AND used_at IS NULL AND expires_at > NOW()
@@ -162,6 +176,7 @@ module.exports = {
   normalizeEmail,
   isValidEmailFormat,
   isSmtpConfigured,
+  verifySmtpConnection,
   createEmailToken,
   consumeEmailToken,
   findEmailToken,

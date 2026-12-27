@@ -35,8 +35,17 @@ function decrypt(ciphertext) {
   return decrypted.toString('utf8');
 }
 
+/** Unsalted SHA-256. Only for full-entropy tokens of about 32 bytes or more. */
 function hashToken(token) {
   return crypto.createHash('sha256').update(token).digest('hex');
 }
 
-module.exports = { encrypt, decrypt, hashToken };
+const fallbackPepper = crypto.randomBytes(32);
+
+/** Keyed HMAC for low-entropy values such as short numeric codes. */
+function hashShortCode(scope, code) {
+  const pepper = process.env.ENCRYPTION_KEY ? getKey() : fallbackPepper;
+  return crypto.createHmac('sha256', pepper).update(`${scope}:${code}`).digest('hex');
+}
+
+module.exports = { encrypt, decrypt, hashToken, hashShortCode };

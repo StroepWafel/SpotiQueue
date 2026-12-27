@@ -4,7 +4,7 @@ const { getApiOrigin, safeInstanceReturnTo } = require('./domains');
 const { hashBinderToken } = require('./guestOAuthState');
 
 const STATE_TTL_MINUTES = 15;
-const PROVIDERS = ['google', 'github'];
+const PROVIDERS = ['google', 'github', 'discord'];
 
 /** The single callback each provider uses for every queue and for account sign-in. */
 function getOAuthRedirectUri(provider) {

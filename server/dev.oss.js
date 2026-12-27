@@ -1,5 +1,7 @@
 require('./utils/expressAsyncPatch');
 require('dotenv').config();
+const { installProcessFatalHandlers, installGracefulShutdown } = require('./utils/processLifecycle');
+installProcessFatalHandlers();
 if (!process.env.PORT) process.env.PORT = '3000';
 
 const http = require('http');
@@ -7,6 +9,7 @@ const { createOssApp, attachOssErrorHandler, startOssBackgroundJobs } = require(
 const { attachViteDevMiddleware } = require('./viteDevMiddleware');
 const { getPublicOrigin } = require('./utils/domains');
 const logger = require('./utils/logger');
+const { isHardenedRuntime } = require('./utils/runtime');
 
 const PORT = parseInt(process.env.PORT, 10) || 3000;
 
@@ -17,10 +20,22 @@ async function main() {
   const server = http.createServer(app);
   await attachViteDevMiddleware(app, server);
   attachOssErrorHandler(app);
-  startOssBackgroundJobs();
+  const stopJobs = startOssBackgroundJobs();
 
   server.listen(PORT, () => {
-    logger.info('server_started', { port: PORT, mode: 'oss-unified-dev', origin: getPublicOrigin() });
+    logger.info('server_started', {
+      port: PORT,
+      mode: 'oss-unified-dev',
+      origin: getPublicOrigin(),
+      hardened: isHardenedRuntime(),
+      logLevel: process.env.LOG_LEVEL || 'info'
+    });
+  });
+  installGracefulShutdown(server, {
+    onShutdown: () => {
+      stopJobs();
+      server.closeAllConnections?.();
+    }
   });
 }
 

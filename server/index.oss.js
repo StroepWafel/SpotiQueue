@@ -1,20 +1,30 @@
 require('./utils/expressAsyncPatch');
 require('dotenv').config();
+const { installProcessFatalHandlers, installGracefulShutdown } = require('./utils/processLifecycle');
+installProcessFatalHandlers();
 
 const { createOssApp, attachOssErrorHandler, startOssBackgroundJobs } = require('./createOssApp');
 const { getPublicOrigin } = require('./utils/domains');
 const logger = require('./utils/logger');
+const { isHardenedRuntime } = require('./utils/runtime');
 
 const PORT = parseInt(process.env.PORT, 10) || 5000;
 
 async function bootstrap() {
   const app = await createOssApp({ unifiedDev: false });
   attachOssErrorHandler(app);
-  startOssBackgroundJobs();
+  const stopJobs = startOssBackgroundJobs();
 
-  app.listen(PORT, () => {
-    logger.info('server_started', { port: PORT, mode: 'oss', origin: getPublicOrigin() });
+  const server = app.listen(PORT, () => {
+    logger.info('server_started', {
+      port: PORT,
+      mode: 'oss',
+      origin: getPublicOrigin(),
+      hardened: isHardenedRuntime(),
+      logLevel: process.env.LOG_LEVEL || 'info'
+    });
   });
+  installGracefulShutdown(server, { onShutdown: stopJobs });
 }
 
 bootstrap().catch((err) => {
