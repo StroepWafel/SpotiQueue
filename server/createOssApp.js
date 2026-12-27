@@ -16,7 +16,8 @@ const { isSaasOnlyPagePath } = require('./ossProductSurface');
 
 const fingerprintRouter = require('./routes/fingerprint');
 const queueRouter = require('./routes/queue');
-const { processExpiredPendingQueues } = require('./routes/queue');
+const { processAllPlaybackAdvances, markInstanceSeen } = require('./utils/localQueue');
+const { recordGuestFingerprintActivityMiddleware } = require('./utils/fingerprintActivity');
 const nowPlayingRouter = require('./routes/nowPlaying');
 const albumArtRouter = require('./routes/albumArt');
 const adminRouter = require('./routes/admin');
@@ -31,7 +32,6 @@ const platformInstancesRouter = require('./routes/platform-instances');
 const accountRouter = require('./routes/account');
 const statusRouter = require('./routes/status');
 const songListsRouter = require('./routes/song-lists');
-const guestHostAccessRouter = require('./routes/guest-host-access');
 const oauthLinkConsentRouter = require('./routes/oauth-link-consent');
 const ossReleasesRouter = require('./routes/oss-releases');
 const { registerRootRedirectRoutes } = require('./utils/defaultQueueRedirect');
@@ -88,6 +88,11 @@ async function createOssApp(options = {}) {
 
   const instanceApi = express.Router({ mergeParams: true });
   instanceApi.use(instanceResolver);
+  instanceApi.use((req, res, next) => {
+    if (req.instance?.id) markInstanceSeen(req.instance.id);
+    next();
+  });
+  instanceApi.use(recordGuestFingerprintActivityMiddleware);
   instanceApi.use('/fingerprint', fingerprintRouter);
   instanceApi.use('/queue', queueRouter);
   instanceApi.use('/now-playing', nowPlayingRouter);
@@ -99,7 +104,6 @@ async function createOssApp(options = {}) {
   instanceApi.use('/google', googleAuthRouter);
   instanceApi.use('/prequeue', prequeueRouter);
   instanceApi.use('/song-lists', songListsRouter);
-  instanceApi.use('/guest', guestHostAccessRouter);
   instanceApi.use('/oauth-link-consent', oauthLinkConsentRouter);
   app.use('/:instanceSlug/api', instanceApi);
 
@@ -198,10 +202,10 @@ function attachOssProductionSpa(app) {
 function startOssBackgroundJobs() {
   const timers = [
     setInterval(() => {
-      processExpiredPendingQueues().catch((err) => {
-        logger.error('process_expired_pending_queues', logger.errorFields(err));
+      processAllPlaybackAdvances().catch((err) => {
+        logger.error('playback_advance_tick_failed', logger.errorFields(err));
       });
-    }, 1000)
+    }, 2000)
   ];
   return () => timers.forEach(clearInterval);
 }

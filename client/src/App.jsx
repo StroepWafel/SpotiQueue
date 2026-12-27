@@ -1,83 +1,195 @@
-import { useState, useEffect } from 'react'
-import axios, { queueHref } from '@/lib/api'
+import { useState, useEffect, useMemo } from 'react'
+import axios, { getInstanceSlug, queueHref, getAccountUrl, getDashboardUrl, isDemoMode } from '@/lib/api'
 import { ThemeToggle } from './components/theme-toggle'
 import NowPlaying from './components/NowPlaying'
 import QueueForm from './components/QueueForm'
 import Queue from './components/Queue'
-import SpotifyUnavailable from './components/SpotifyUnavailable'
-import { Github, MonitorPlay, ListMusic, Settings } from 'lucide-react'
-import BrandMark from './components/BrandMark'
+import { GuestQueueProvider, useGuestQueue } from './context/GuestQueueContext'
+import { GuestPublicConfigProvider, useGuestPublicConfig } from './context/GuestPublicConfigContext'
+import { Github, MonitorPlay, Settings } from 'lucide-react'
 import GoogleIcon from './components/GoogleIcon'
-import { useHostAdminUrl } from './hooks/useHostAdminUrl'
-import { useQueueTheme } from './hooks/useQueueTheme'
+import DiscordIcon from './components/DiscordIcon'
+import SpotifyUnavailable from './components/SpotifyUnavailable'
 import { GuestFooter } from './components/GuestFooter'
+import BrandMark from './components/BrandMark'
+import BigscreenPromo from './components/BigscreenPromo'
+import usePageTitle from './lib/usePageTitle'
+import { useQueueTheme } from './hooks/useQueueTheme'
 
-const isDemoMode = import.meta.env.VITE_DEMO_MODE === 'true'
+function GuestNowPlaying({ adminHref }) {
+  const { displayTrack, displayFetchedAt, displayPlaybackAnchor, serverQueue } = useGuestQueue()
+  const spotify = serverQueue?.spotify
+  if (spotify && spotify.available === false) return <SpotifyUnavailable spotify={spotify} adminUrl={adminHref} />
+  return (
+    <NowPlaying
+      track={displayTrack}
+      fetchedAt={displayFetchedAt}
+      playbackAnchor={displayPlaybackAnchor}
+    />
+  )
+}
 
-function App() {
+function GuestQueueForm(props) {
+  const { serverQueue } = useGuestQueue()
+  const spotify = serverQueue?.spotify
+  if (spotify && spotify.available === false && spotify.state !== 'unreachable') return null
+  return <QueueForm {...props} />
+}
+
+function AppContent({ slug }) {
+  const bigscreenHref = queueHref('bigscreen')
+  useQueueTheme()
+  const { publicConfig } = useGuestPublicConfig()
   const [fingerprintReady, setFingerprintReady] = useState(false)
-  const [nowPlaying, setNowPlaying] = useState(null)
-  const [spotifyUnavailable, setSpotifyUnavailable] = useState(null)
   const [loading, setLoading] = useState(true)
   const [requiresUsername, setRequiresUsername] = useState(false)
   const [requiresAuth, setRequiresAuth] = useState(false)
+  const [requiresGoogleAuth, setRequiresGoogleAuth] = useState(false)
+  const [requiresGithubAuth, setRequiresGithubAuth] = useState(false)
+  const [requiresDiscordAuth, setRequiresDiscordAuth] = useState(false)
+  const [optionalGoogleAuth, setOptionalGoogleAuth] = useState(false)
+  const [optionalGithubAuth, setOptionalGithubAuth] = useState(false)
+  const [optionalDiscordAuth, setOptionalDiscordAuth] = useState(false)
   const [githubConfigured, setGithubConfigured] = useState(false)
   const [googleConfigured, setGoogleConfigured] = useState(false)
-  const [publicConfig, setPublicConfig] = useState(null)
-  useQueueTheme()
-  const adminUrl = useHostAdminUrl()
+  const [discordConfigured, setDiscordConfigured] = useState(false)
   const [authError, setAuthError] = useState('')
   const [username, setUsername] = useState('')
   const [usernameError, setUsernameError] = useState('')
   const [savingUsername, setSavingUsername] = useState(false)
+  const [adminHref, setAdminHref] = useState(null)
+  const [guestInviteOnly, setGuestInviteOnly] = useState(false)
+  const [guestWhitelistRequestPending, setGuestWhitelistRequestPending] = useState(false)
+  const [whitelistRequestBusy, setWhitelistRequestBusy] = useState(false)
+  const [whitelistRequestError, setWhitelistRequestError] = useState('')
+  const [whitelistRequestNote, setWhitelistRequestNote] = useState('')
+  const [isOwner, setIsOwner] = useState(false)
+  const instanceName = useMemo(() => {
+    const name = (publicConfig?.instance_name || '').trim()
+    return name || slug || ''
+  }, [publicConfig, slug])
+
+  const queueingEnabled = publicConfig?.queueing_enabled !== false
+  const songWhitelistVisible = publicConfig?.song_whitelist_visible !== false
+  const songBlacklistVisible = publicConfig?.song_blacklist_visible !== false
+  const songListsVisible =
+    songWhitelistVisible || songBlacklistVisible || publicConfig?.song_lists_visible !== false
+  const queueTimeEstimates = useMemo(
+    () => ({
+      showQueueLength: publicConfig?.guest_show_queue_length_estimate === true,
+      showTimeUntil: publicConfig?.guest_show_song_time_until === true
+    }),
+    [publicConfig]
+  )
+
+  usePageTitle(instanceName || slug || 'Queue')
+
+  const applyFingerprintAuth = (d) => {
+    setFingerprintReady(!!d.ready)
+    setRequiresUsername(!!d.requires_username)
+    const needGoogle = !!d.requires_google_auth
+    const needGithub = !!d.requires_github_auth
+    const needDiscord = !!d.requires_discord_auth
+    setRequiresGoogleAuth(needGoogle)
+    setRequiresGithubAuth(needGithub)
+    setRequiresDiscordAuth(needDiscord)
+    setOptionalGoogleAuth(!!d.optional_google_auth)
+    setOptionalGithubAuth(!!d.optional_github_auth)
+    setOptionalDiscordAuth(!!d.optional_discord_auth)
+    setRequiresAuth(
+      needGoogle || needGithub || needDiscord || !!d.requires_supplementary_choice
+    )
+    setGithubConfigured(!!d.github_oauth_configured)
+    setGoogleConfigured(!!d.google_oauth_configured)
+    setDiscordConfigured(!!d.discord_oauth_configured)
+    const whitelistOn = !!d.guest_whitelist_enabled
+    const blockedReason = d.guest_whitelist_blocked_reason || null
+    setGuestInviteOnly(whitelistOn && blockedReason === 'not_allowlisted')
+    setGuestWhitelistRequestPending(!!d.guest_whitelist_request_pending)
+  }
+
+  const submitWhitelistAccessRequest = async () => {
+    setWhitelistRequestBusy(true)
+    setWhitelistRequestError('')
+    try {
+      const { data } = await axios.post('/api/fingerprint/whitelist-request', {
+        message: whitelistRequestNote.trim() || undefined
+      })
+      setGuestWhitelistRequestPending(true)
+      if (data?.message) {
+        setWhitelistRequestNote('')
+      }
+    } catch (err) {
+      setWhitelistRequestError(err.response?.data?.error || 'Could not send access request.')
+    } finally {
+      setWhitelistRequestBusy(false)
+    }
+  }
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search)
-    const oauthError = params.get('error')
-    if (oauthError) {
-      setAuthError(/^(github|google)_(auth|token)_failed$/.test(oauthError)
-        ? 'Authentication failed. Please try again.'
-        : oauthError)
+    if (
+      params.get('github_auth') === 'success' ||
+      params.get('google_auth') === 'success' ||
+      params.get('discord_auth') === 'success'
+    ) {
+      window.history.replaceState({}, '', window.location.pathname)
     }
-    if (oauthError || params.get('github_auth') === 'success' || params.get('google_auth') === 'success') {
+    if (params.get('error')) {
+      const err = params.get('error')
+      setAuthError(
+        /^(github|google|discord)_(auth|token)_failed$/.test(err)
+          ? 'Authentication failed. Please try again.'
+          : err
+      )
       window.history.replaceState({}, '', window.location.pathname)
     }
 
-    axios.get('/api/config/public').then((r) => setPublicConfig(r.data)).catch(() => {})
-
     axios.post('/api/fingerprint/generate')
       .then(response => {
-        const d = response.data
-        setFingerprintReady(!!d.ready)
-        setRequiresUsername(d.requires_username || false)
-        setRequiresAuth(!!(d.requires_github_auth || d.requires_google_auth))
-        setGithubConfigured(d.github_oauth_configured || false)
-        setGoogleConfigured(d.google_oauth_configured || false)
+        applyFingerprintAuth(response.data || {})
         setLoading(false)
       })
       .catch(error => {
         const d = error.response?.data || {}
-        if (d.requires_username || d.requires_github_auth || d.requires_google_auth) {
-          setRequiresUsername(!!d.requires_username)
-          setRequiresAuth(!!(d.requires_github_auth || d.requires_google_auth))
-          setGithubConfigured(d.github_oauth_configured || false)
-          setGoogleConfigured(d.google_oauth_configured || false)
+        if (d.requires_username || d.requires_github_auth || d.requires_google_auth || d.requires_discord_auth) {
+          applyFingerprintAuth(d)
         } else {
           console.error('Error generating fingerprint:', error)
         }
         setLoading(false)
       })
 
-    const updateNowPlaying = () => {
-      axios.get('/api/now-playing')
-        .then(response => setNowPlaying(response.data.track))
-        .catch(error => console.error('Error fetching now playing:', error))
-    }
+  }, [slug])
 
-    updateNowPlaying()
-    const interval = setInterval(updateNowPlaying, 3000)
-    return () => clearInterval(interval)
-  }, [])
+  useEffect(() => {
+    let cancelled = false
+    axios.get('/api/admin/session')
+      .then((sessionRes) => {
+        if (cancelled) return
+        if (!sessionRes.data?.authenticated) {
+          setAdminHref(null)
+          setIsOwner(false)
+          return
+        }
+        setIsOwner(true)
+        const url = (publicConfig?.admin_panel_url || '').trim()
+        if (url) {
+          setAdminHref(url)
+          return
+        }
+        setAdminHref(queueHref('admin'))
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setAdminHref(null)
+          setIsOwner(false)
+        }
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [slug, publicConfig?.admin_panel_url])
 
   const handleUsernameSubmit = async (e) => {
     e.preventDefault()
@@ -97,6 +209,7 @@ function App() {
       const response = await axios.post('/api/fingerprint/generate', {
         username: username.trim()
       })
+      applyFingerprintAuth(response.data || {})
       setFingerprintReady(!!response.data.ready)
       setRequiresUsername(false)
     } catch (error) {
@@ -106,13 +219,9 @@ function App() {
     }
   }
 
-
-  const displayHref = queueHref('display')
-  const instanceName = (publicConfig?.instance_name || '').trim()
-
   if (loading) {
     return (
-      <div className="product-shell flex min-h-dvh items-center justify-center">
+      <div className="min-h-[100dvh] flex items-center justify-center bg-background">
         <div className="text-muted-foreground animate-pulse">Loading...</div>
       </div>
     )
@@ -120,7 +229,7 @@ function App() {
 
   const handleGithubLogin = async () => {
     try {
-      const res = await axios.get('/api/github/login')
+      const res = await axios.get(`/api/github/login?return_to=/${slug}`)
       window.location.href = res.data.authUrl
     } catch (e) {
       setAuthError('GitHub OAuth not configured')
@@ -129,154 +238,309 @@ function App() {
 
   const handleGoogleLogin = async () => {
     try {
-      const res = await axios.get('/api/google/login')
+      const res = await axios.get(`/api/google/login?return_to=/${slug}`)
       window.location.href = res.data.authUrl
     } catch (e) {
       setAuthError('Google OAuth not configured')
     }
   }
 
-  const gateDisplayLink = (
-    <a
-      href={displayHref}
-      className="mt-6 hidden w-full items-center justify-center gap-2 rounded-md px-3 py-2.5 text-sm text-muted-foreground transition-colors hover:bg-accent/50 hover:text-foreground touch-manipulation sm:inline-flex"
-    >
-      <MonitorPlay className="h-4 w-4" aria-hidden />
-      Open display mode
-    </a>
-  )
+  const handleDiscordLogin = async () => {
+    try {
+      const res = await axios.get(`/api/discord/login?return_to=/${slug}`)
+      window.location.href = res.data.authUrl
+    } catch (e) {
+      setAuthError('Discord OAuth not configured')
+    }
+  }
+
+  const requiredLabels = [
+    requiresGoogleAuth && 'Google',
+    requiresGithubAuth && 'GitHub',
+    requiresDiscordAuth && 'Discord'
+  ].filter(Boolean)
+
+  const showGoogleButton = (requiresGoogleAuth || optionalGoogleAuth) && googleConfigured
+  const showGithubButton = (requiresGithubAuth || optionalGithubAuth) && githubConfigured
+  const showDiscordButton = (requiresDiscordAuth || optionalDiscordAuth) && discordConfigured
+  const hasOptionalProviders = optionalGoogleAuth || optionalGithubAuth || optionalDiscordAuth
+  const optionalTierLabels = [
+    optionalGoogleAuth && 'Google',
+    optionalGithubAuth && 'GitHub',
+    optionalDiscordAuth && 'Discord'
+  ].filter(Boolean)
 
   if (requiresAuth) {
     return (
-      <div className="product-shell guest-gate">
-        <div className="guest-gate-card panel-enter">
-          <h1 className="mb-2 font-display text-xl font-bold sm:text-2xl">Sign in to continue</h1>
-          <p className="mb-6 text-muted-foreground">You need to sign in to queue songs.</p>
-          {authError && <div role="alert" className="mb-4 text-sm text-red-600 dark:text-red-400">{authError}</div>}
+      <div className="flex min-h-[100dvh] items-start justify-center overflow-y-auto bg-background p-4 py-8 pt-[max(2rem,env(safe-area-inset-top))] sm:items-center sm:py-6">
+        <div className="w-full max-w-md rounded-xl border bg-card p-6 sm:p-8 shadow">
+          <h1 className="font-display text-xl sm:text-2xl font-bold mb-2">Sign in to continue</h1>
+          <p className="text-muted-foreground mb-6">
+            {requiredLabels.length
+              ? `Sign in with ${requiredLabels.join(' and ')}.${hasOptionalProviders ? ' Then choose one optional provider below.' : ''}`
+              : optionalTierLabels.length
+                ? `Sign in with at least one of ${optionalTierLabels.join(', ')}.`
+                : 'You need to sign in to queue songs.'}
+          </p>
+          {authError && <div className="mb-4 text-sm text-destructive">{authError}</div>}
           <div className="space-y-2">
-            {googleConfigured && (
-              <button type="button" onClick={handleGoogleLogin} className="guest-secondary">
-                <GoogleIcon className="h-5 w-5" />
+            {showGoogleButton && (
+              <button
+                onClick={handleGoogleLogin}
+                className="w-full flex items-center justify-center gap-2 rounded-md border border-input bg-background px-4 py-3 min-h-[48px] hover:bg-accent active:bg-accent/80 transition-colors touch-manipulation focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                <GoogleIcon />
                 Sign in with Google
+                {optionalGoogleAuth && !requiresGoogleAuth ? (
+                  <span className="text-xs text-muted-foreground">(one-of)</span>
+                ) : null}
               </button>
             )}
-            {githubConfigured && (
-              <button type="button" onClick={handleGithubLogin} className="guest-secondary">
-                <Github className="h-5 w-5" aria-hidden /> Sign in with GitHub
+            {showGithubButton && (
+              <button
+                onClick={handleGithubLogin}
+                className="w-full flex items-center justify-center gap-2 rounded-md border border-input bg-background px-4 py-3 min-h-[48px] hover:bg-accent active:bg-accent/80 transition-colors touch-manipulation focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                <Github className="h-5 w-5" /> Sign in with GitHub
+                {optionalGithubAuth && !requiresGithubAuth ? (
+                  <span className="text-xs text-muted-foreground">(one-of)</span>
+                ) : null}
+              </button>
+            )}
+            {showDiscordButton && (
+              <button
+                onClick={handleDiscordLogin}
+                className="w-full flex items-center justify-center gap-2 rounded-md border border-input bg-background px-4 py-3 min-h-[48px] hover:bg-accent active:bg-accent/80 transition-colors touch-manipulation focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                <DiscordIcon className="h-5 w-5 text-[#5865F2]" /> Sign in with Discord
+                {optionalDiscordAuth && !requiresDiscordAuth ? (
+                  <span className="text-xs text-muted-foreground">(one-of)</span>
+                ) : null}
               </button>
             )}
           </div>
-          {!githubConfigured && !googleConfigured && (
+          {((requiresGoogleAuth && !googleConfigured) ||
+            (requiresGithubAuth && !githubConfigured) ||
+            (requiresDiscordAuth && !discordConfigured)) && (
             <p className="mt-4 text-sm text-muted-foreground">OAuth is not configured. Contact the admin.</p>
           )}
-          {gateDisplayLink}
+          <a
+            href={bigscreenHref}
+            className="mt-6 hidden sm:inline-flex w-full items-center justify-center gap-2 rounded-md px-3 py-2.5 text-sm text-muted-foreground hover:text-foreground hover:bg-accent/50 transition-colors touch-manipulation"
+          >
+            <MonitorPlay className="h-4 w-4" />
+            Open TV / bigscreen
+          </a>
         </div>
       </div>
     )
   }
 
-  if (requiresUsername) {
+  if (guestInviteOnly) {
     return (
-      <div className="product-shell guest-gate">
-        <div className="guest-gate-card panel-enter">
-          <h1 className="mb-2 font-display text-xl font-bold sm:text-2xl">What should we call you?</h1>
-          <p className="mb-6 text-muted-foreground">Enter a display name to continue.</p>
-          <form noValidate onSubmit={handleUsernameSubmit} className="space-y-4">
-            <div>
-              <label htmlFor="guest-name" className="mb-2 block text-sm font-medium">Display name</label>
-              <input
-                id="guest-name"
-                type="text"
-                value={username}
-                onChange={(e) => {
-                  setUsername(e.target.value)
-                  setUsernameError('')
-                }}
-                placeholder="Your name"
-                aria-invalid={!!usernameError}
-                aria-describedby={usernameError ? 'guest-name-error' : undefined}
-                className={`guest-input ${usernameError ? 'field-shake' : ''}`}
-                maxLength={50}
-                autoComplete="nickname"
-                autoFocus
+      <div className="flex min-h-[100dvh] items-start justify-center overflow-y-auto bg-background p-4 py-8 pt-[max(2rem,env(safe-area-inset-top))] sm:items-center sm:py-6">
+        <div className="w-full max-w-md rounded-xl border bg-card p-6 sm:p-8 shadow">
+          <h1 className="font-display text-xl sm:text-2xl font-bold mb-2">Invite only</h1>
+          <p className="text-muted-foreground mb-4">
+            This queue is restricted to approved guests. Ask the host to allow you, or send a request below.
+          </p>
+          {guestWhitelistRequestPending ? (
+            <p className="mb-4 rounded-lg border border-border bg-muted/40 px-3 py-2 text-sm text-muted-foreground" role="status">
+              Your access request is waiting for the host.
+            </p>
+          ) : (
+            <div className="mb-4 space-y-3">
+              <label htmlFor="whitelist-request-note" className="text-sm font-medium">
+                Request access
+              </label>
+              <textarea
+                id="whitelist-request-note"
+                value={whitelistRequestNote}
+                onChange={(e) => setWhitelistRequestNote(e.target.value)}
+                placeholder="Optional note for the host (name, table, etc.)"
+                maxLength={300}
+                rows={3}
+                disabled={whitelistRequestBusy}
+                className="w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               />
-              {usernameError && (
-                <p id="guest-name-error" role="alert" className="mt-2 text-sm text-red-600 dark:text-red-400">{usernameError}</p>
+              {whitelistRequestError && (
+                <p className="text-sm text-destructive" role="alert">{whitelistRequestError}</p>
               )}
+              <button
+                type="button"
+                disabled={whitelistRequestBusy}
+                onClick={submitWhitelistAccessRequest}
+                className="w-full inline-flex items-center justify-center rounded-md bg-primary px-4 py-3 min-h-[44px] text-sm font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50 touch-manipulation"
+              >
+                {whitelistRequestBusy ? 'Sending…' : 'Request access'}
+              </button>
             </div>
-            <button type="submit" disabled={savingUsername} className="guest-primary">
+          )}
+          <a
+            href={bigscreenHref}
+            className="mt-6 hidden sm:inline-flex w-full items-center justify-center gap-2 rounded-md px-3 py-2.5 text-sm text-muted-foreground hover:text-foreground hover:bg-accent/50 transition-colors touch-manipulation"
+          >
+            <MonitorPlay className="h-4 w-4" />
+            Open TV / bigscreen
+          </a>
+        </div>
+      </div>
+    )
+  }
+
+  if (requiresUsername && !requiresAuth && !guestInviteOnly) {
+    return (
+      <div className="flex min-h-[100dvh] items-start justify-center overflow-y-auto bg-background p-4 py-8 pt-[max(2rem,env(safe-area-inset-top))] sm:items-center sm:py-6">
+        <div className="w-full max-w-md rounded-xl border bg-card p-6 sm:p-8 shadow">
+          <h1 className="font-display text-xl sm:text-2xl font-bold mb-2">What should we call you?</h1>
+          <p className="text-muted-foreground mb-6">Enter a display name to continue.</p>
+          <form onSubmit={handleUsernameSubmit} className="space-y-4">
+            <input
+              type="text"
+              value={username}
+              onChange={(e) => {
+                setUsername(e.target.value)
+                setUsernameError('')
+              }}
+              placeholder="Your name"
+              aria-label="Display name"
+              aria-invalid={!!usernameError}
+              className={`flex h-12 min-h-[44px] w-full rounded-md border bg-transparent px-3 py-2 text-base focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${usernameError ? 'border-destructive field-shake' : 'border-input'}`}
+              maxLength={50}
+              autoComplete="nickname"
+              autoFocus
+            />
+            {usernameError && (
+              <div className="text-sm text-destructive" role="alert">{usernameError}</div>
+            )}
+            <button
+              type="submit"
+              disabled={savingUsername}
+              className="w-full inline-flex items-center justify-center rounded-md bg-primary px-4 py-3 min-h-[44px] text-sm font-medium text-primary-foreground hover:bg-primary/90 active:bg-primary/80 disabled:opacity-50 touch-manipulation focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+            >
               {savingUsername ? 'Saving…' : 'Continue'}
             </button>
           </form>
-          {gateDisplayLink}
+          <a
+            href={bigscreenHref}
+            className="mt-6 hidden sm:inline-flex w-full items-center justify-center gap-2 rounded-md px-3 py-2.5 text-sm text-muted-foreground hover:text-foreground hover:bg-accent/50 transition-colors touch-manipulation"
+          >
+            <MonitorPlay className="h-4 w-4" />
+            Open TV / bigscreen
+          </a>
         </div>
       </div>
     )
   }
 
-  const brand = (
-    <>
-      <BrandMark size="md" />
-      <span className="truncate font-display text-sm font-semibold text-primary">SpotiQueue</span>
-    </>
-  )
-  const headerLink = 'inline-flex h-11 min-w-11 items-center justify-center gap-1.5 rounded-lg px-2.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-accent/50 hover:text-foreground touch-manipulation sm:h-9 sm:min-w-0'
-
   return (
-    <div className="product-shell flex min-h-dvh flex-col overflow-x-hidden">
-      {isDemoMode && (
-        <div className="bg-amber-500/90 text-amber-950 text-center text-xs sm:text-sm py-1.5 px-3">
-          Demo mode. Data is stored locally in your browser and the admin password is <strong>demo</strong>.{' '}
-          <a href={queueHref('admin/')} className="underline font-medium">
-            Open admin panel
-          </a>
-        </div>
-      )}
-      <header className="flex shrink-0 items-center justify-between gap-2 border-b border-border/60 px-4 py-3 pt-[max(0.75rem,env(safe-area-inset-top,0px))]">
-        <div className="flex min-w-0 items-center gap-1 sm:gap-2">
-          {adminUrl && !isDemoMode ? (
-            <a href="/account/dashboard" title="SpotiQueue dashboard" aria-label="SpotiQueue dashboard" className="flex min-w-0 items-center gap-2 rounded-md">
-              {brand}
+    <div className="flex min-h-[100dvh] flex-col overflow-x-hidden bg-background">
+      <header className="flex justify-between items-center px-4 py-3 gap-2 pt-[max(0.75rem,env(safe-area-inset-top,0px))] border-b border-border/60 shrink-0">
+        <div className="flex items-center gap-2 min-w-0">
+          {isOwner && !isDemoMode ? (
+            <a
+              href={getDashboardUrl()}
+              title="SpotiQueue dashboard"
+              aria-label="SpotiQueue dashboard"
+              className="flex min-w-0 items-center gap-2 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <BrandMark size="md" />
+              <p className="font-display text-sm font-semibold text-primary truncate">SpotiQueue</p>
             </a>
           ) : (
-            <div className="flex min-w-0 items-center gap-2">{brand}</div>
+            <div className="flex min-w-0 items-center gap-2">
+              <BrandMark size="md" />
+              <p className="font-display text-sm font-semibold text-primary truncate">SpotiQueue</p>
+            </div>
           )}
-          <a href={displayHref} title="Open display mode" aria-label="Open display mode" className="guest-icon-link hidden shrink-0 sm:inline-flex">
-            <MonitorPlay className="h-5 w-5" aria-hidden />
-          </a>
-          {(publicConfig?.song_lists_visible || publicConfig?.song_whitelist_visible) && (
-            <a href={queueHref('songs')} title="Song lists" aria-label="Song lists" className="guest-icon-link shrink-0">
-              <ListMusic className="h-5 w-5" aria-hidden />
+          <div className="relative hidden sm:block shrink-0">
+            <a
+              href={bigscreenHref}
+              title="Open bigscreen / TV view"
+              aria-label="Open bigscreen / TV view"
+              className="inline-flex p-2.5 rounded-lg text-muted-foreground hover:text-foreground hover:bg-accent/50 transition-colors touch-manipulation"
+            >
+              <MonitorPlay className="h-5 w-5" />
             </a>
-          )}
+            <BigscreenPromo href={bigscreenHref} />
+          </div>
         </div>
-        <div className="flex shrink-0 items-center gap-1 sm:gap-1.5">
-          {adminUrl && !isDemoMode && (
+        <div className="flex items-center gap-1.5 shrink-0">
+          {isOwner && !isDemoMode && (
             <>
-              <a href="/account/dashboard" className={`${headerLink} hidden md:inline-flex`}>Dashboard</a>
-              <a href="/account/settings" className={`${headerLink} hidden md:inline-flex`}>Account</a>
+              <a
+                href={getDashboardUrl()}
+                title="Dashboard"
+                className="inline-flex items-center rounded-lg px-2.5 py-2 text-xs font-medium text-muted-foreground hover:text-foreground hover:bg-accent/50 transition-colors touch-manipulation"
+              >
+                Dashboard
+              </a>
+              <a
+                href={getAccountUrl()}
+                title="Account"
+                className="hidden sm:inline-flex items-center rounded-lg px-2.5 py-2 text-xs font-medium text-muted-foreground hover:text-foreground hover:bg-accent/50 transition-colors touch-manipulation"
+              >
+                Account
+              </a>
             </>
           )}
-          {adminUrl && (
-            <a href={adminUrl} title="Open admin" aria-label="Open admin" className={headerLink}>
-              <Settings className="h-4 w-4" aria-hidden />
+          {adminHref && (
+            <a
+              href={adminHref}
+              title="Open admin"
+              className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-2 text-xs font-medium text-muted-foreground hover:text-foreground hover:bg-accent/50 transition-colors touch-manipulation"
+            >
+              <Settings className="h-4 w-4" />
               <span className="hidden sm:inline">Admin</span>
             </a>
           )}
           <ThemeToggle />
         </div>
       </header>
-      <main className="panel-enter container mx-auto w-full max-w-2xl flex-1 px-4 pb-8 pt-6">
+      <main className="container max-w-2xl mx-auto flex-1 w-full px-4 pb-8 pt-6">
         {instanceName && (
-          <p className="mb-1 truncate text-sm font-medium text-muted-foreground">{instanceName}</p>
+          <p className="text-sm font-medium text-muted-foreground mb-1">{instanceName}</p>
         )}
-        <h1 className="mb-6 font-display text-2xl font-semibold tracking-tight sm:text-3xl">Queue a Song</h1>
-        {spotifyUnavailable ? <SpotifyUnavailable spotify={spotifyUnavailable} adminUrl={adminUrl} /> : <NowPlaying track={nowPlaying} />}
-        <QueueForm unavailable={!!spotifyUnavailable} />
-        <Queue fingerprintReady={fingerprintReady} onSpotifyChange={setSpotifyUnavailable} />
+        <h1 className="font-display text-2xl sm:text-3xl font-semibold tracking-tight mb-6">Queue a Song</h1>
+        <GuestQueueProvider fingerprintReady={fingerprintReady} instanceSlug={slug}>
+          <GuestNowPlaying adminHref={adminHref} />
+          {!queueingEnabled ? (
+            <div className="rounded-xl border border-border bg-card/40 px-4 py-6 text-sm text-muted-foreground">
+              Queueing is closed right now. Check back later, or ask the host when requests reopen.
+            </div>
+          ) : (
+            <GuestQueueForm
+              isOwner={isOwner}
+              adminHref={adminHref}
+              songListNotice={
+                songListsVisible && slug
+                  ? {
+                      slug,
+                      whitelistVisible: songWhitelistVisible,
+                      blacklistVisible: songBlacklistVisible
+                    }
+                  : null
+              }
+            />
+          )}
+          <Queue
+            fingerprintReady={fingerprintReady}
+            instanceSlug={slug}
+            queueTimeEstimates={queueTimeEstimates}
+          />
+        </GuestQueueProvider>
       </main>
       <GuestFooter />
     </div>
+  )
+}
+
+function App() {
+  const slug = isDemoMode ? 'demo' : getInstanceSlug()
+  return (
+    <GuestPublicConfigProvider instanceSlug={slug}>
+      <AppContent slug={slug} />
+    </GuestPublicConfigProvider>
   )
 }
 

@@ -51,20 +51,19 @@ Guest identity comes only from the `fingerprint_id` cookie. Ids in the request b
 | POST | `/fingerprint/generate` | Set the `fingerprint_id` cookie and return guest gate state |
 | POST | `/fingerprint/validate` | Check the cookie device. Returns `{ valid: true }` |
 | GET | `/config/public` | Public config, queue name (`instance_name`) and themes |
-| GET | `/queue/current` | Queue snapshot. `spotify.available` is false with a `state` and `message` when Spotify is not usable |
-| POST | `/queue/search` | Spotify search |
-| POST | `/queue/add` | Add track (grace period flows) |
-| GET/POST | `/queue/pending/:id`, `/queue/confirm/:id`, `/queue/cancel/:id` | Grace period |
-| POST | `/queue/vote` | Up/down votes |
-| GET | `/queue/votes` | Vote totals |
-| GET | `/now-playing` | Now playing + lyrics metadata |
+| GET | `/queue/current` | Queue snapshot. SpotiQueue rows (`source: spotiqueue`) come before Spotify's own queue. `spotify.available` is false with a `state` and `message` when Spotify is not usable |
+| POST | `/queue/search` | Spotify search. Needs the `fingerprint_id` cookie |
+| POST | `/queue/add` | Add a track to the local queue. Returns `queue_item_id`, or 409 when the track is already queued |
+| POST | `/queue/undo` | Remove one of your own recent pending songs and refund its cooldown charge |
+| POST | `/queue/vote` | Up or down vote on a `queue_item_id` |
+| GET | `/queue/votes` | Vote totals keyed by `queue_item_id` |
+| GET | `/now-playing` | Now playing, `server_time` and optional lyrics |
 | GET | `/album-art?url=` | Same-origin proxy for Spotify album art |
 | GET | `/github/login`, `/github/status` | Start guest GitHub OAuth |
 | GET | `/google/login`, `/google/status` | Start guest Google OAuth |
 | POST | `/prequeue/submit` | Prequeue request |
 | GET | `/song-lists/guest/browse` | Browse lists |
 | POST | `/song-lists/guest/request` | Request a song |
-| GET | `/guest/host-access` | Host admin chip visibility |
 | GET/POST | `/oauth-link-consent/*` | OAuth link consent |
 
 ### Instance admin (account session of the queue owner)
@@ -79,14 +78,20 @@ Guest identity comes only from the `fingerprint_id` cookie. Ids in the request b
 | GET/POST/DELETE | `/admin/banned-tracks` | Bans |
 | GET | `/admin/client-url`, `/admin/stats` | URLs and stats |
 | POST | `/admin/reset-all-data` | Danger zone |
-| GET/POST | `/admin/live-queue/*` | Live queue control |
+| GET | `/admin/queue` | Live queue with guest labels |
+| POST | `/admin/queue/reorder` | Reorder pending songs with `ordered_ids` |
+| DELETE | `/admin/queue/items/:id` | Remove a pending song |
+| POST | `/admin/queue/items/:id/ban-track`, `/block-device`, `/force-cooldown` | Moderate a pending song |
+| POST | `/admin/queue/play`, `/pause`, `/seek`, `/skip` | Playback control |
+| POST | `/admin/queue/clear`, `/admin/queue/clear-spotify` | Clear pending SpotiQueue songs or Spotify's own queue |
 | GET/POST/DELETE | `/admin/song-lists/*` | Playlists, imports, requests |
 | GET/POST/DELETE | `/admin/guest-allowlist` | Guest allowlist |
-| GET/PUT | `/config`, `/config/:key` | Instance configuration |
+| GET/PUT | `/config`, `/config/:key` | Instance configuration. `GET /config` includes `vote_bump_preview` |
 | GET | `/auth/authorize`, `/auth/status` | Spotify connect through the account callback |
 | GET | `/auth/callback` | Legacy per-queue Spotify callback |
 | POST | `/auth/disconnect` | Disconnect Spotify |
 | GET/POST | `/prequeue/pending`, `/prequeue/approve/:id`, `/prequeue/decline/:id` | Prequeue moderation |
+| POST | `/prequeue/:id/ban-track`, `/block-device`, `/force-cooldown` | Moderate a prequeue request |
 
 ## Not available in OSS default build
 

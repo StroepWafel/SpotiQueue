@@ -49,7 +49,9 @@ New migrations in `server/db/migrations/`:
 
 - `server/utils/localQueue.js`, `server/utils/voteBumpLimits.js`, `server/utils/voteCounts.js`, `server/utils/guestModeration.js`.
 - `server/routes/queue.js`, `server/routes/prequeue.js`, `server/routes/nowPlaying.js`.
+- `server/routes/admin-live-queue.js` serves `/{slug}/api/admin/queue/*`.
 - The guest queue page and admin live queue move to the new queue payload in the same stage so the app keeps working.
+- `server/tests/helpers/pgApp.js` runs integration tests against PostgreSQL when `TEST_DATABASE_URL` is set.
 
 ### 3. Guest identity and OAuth
 
@@ -102,7 +104,7 @@ New migrations in `server/db/migrations/`:
 ## Checkpoints
 
 - [x] 1. Server foundations. `npm run test:unit`, `/api/health`, `/api/status`, maintenance page.
-- [ ] 2. Local queue engine. Add, undo, vote, bump and handoff.
+- [x] 2. Local queue engine. Add, undo, vote, bump and handoff.
 - [ ] 3. Guest identity and OAuth. Fingerprint generate and each provider gate.
 - [ ] 4. Song lists and allowlist server. List, request and allowlist routes.
 - [ ] 5. Admin server. Each admin route with and without a session.

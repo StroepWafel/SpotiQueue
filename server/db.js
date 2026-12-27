@@ -25,8 +25,6 @@ const DEFAULT_INSTANCE_CONFIG = [
   { key: 'aura_enabled', value: 'false' },
   { key: 'lyrics_delay_seconds', value: '0' },
   { key: 'queue_url', value: '' },
-  { key: 'queue_grace_period_enabled', value: 'true' },
-  { key: 'queue_grace_period_seconds', value: '5' },
   { key: 'queue_undo_enabled', value: 'true' },
   { key: 'queue_undo_max_songs', value: '1' },
   { key: 'vote_bump_enabled', value: 'false' },

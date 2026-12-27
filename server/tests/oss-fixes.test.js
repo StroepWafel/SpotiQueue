@@ -85,8 +85,10 @@ async function start(t) {
   t.after(() => server.close());
   const base = `http://127.0.0.1:${server.address().port}`;
   const jar = new Map();
-  const call = async (path, { method = 'GET', body, cookies = true } = {}) => {
-    const cookie = cookies ? [...jar].map(([k, v]) => `${k}=${v}`).join('; ') : '';
+  const call = async (path, { method = 'GET', body, cookies = true, fingerprint } = {}) => {
+    const pairs = cookies ? [...jar].map(([k, v]) => `${k}=${v}`) : [];
+    if (fingerprint) pairs.push(`fingerprint_id=${fingerprint}`);
+    const cookie = pairs.join('; ');
     const res = await fetch(base + path, {
       method,
       redirect: 'manual',
@@ -146,10 +148,12 @@ test('queue/current reports Spotify setup problems without failing', async (t) =
   await call('/party/api/queue/current');
   assert.equal(tokenCalls, 1, 'repeated polls reuse the recent failure');
 
-  res = await call('/party/api/queue/search', { method: 'POST', body: { query: 'song' } });
+  res = await call('/party/api/queue/search', { method: 'POST', body: { query: 'song' }, fingerprint: 'a'.repeat(32) });
   assert.equal(res.status, 503);
 
   clearTokenCache(instance.id);
+  require('../utils/localQueue').resetSpotifyTailCache(instance.id);
+  queueRouter.invalidateQueueCache(instance.id);
   axios.post = async () => ({ data: { access_token: 'token', expires_in: 3600 } });
   axios.get = async () => ({ status: 200, data: { currently_playing: null, queue: [] } });
   res = await call('/party/api/queue/current');

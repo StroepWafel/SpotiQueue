@@ -13,7 +13,7 @@ const authRouter = require('./routes/auth');
 const githubAuthRouter = require('./routes/github-auth');
 const googleAuthRouter = require('./routes/google-auth');
 const prequeueRouter = require('./routes/prequeue');
-const { processExpiredPendingQueues } = require('./routes/queue');
+const { processAllPlaybackAdvances } = require('./routes/queue');
 const { initDatabase } = require('./db');
 const { createSessionMiddleware } = require('./sessionMiddleware');
 
@@ -57,7 +57,7 @@ initDatabase();
 const sessionMiddleware = createSessionMiddleware();
 
 setInterval(() => {
-  processExpiredPendingQueues().catch(err => {
+  processAllPlaybackAdvances().catch(err => {
     console.error('Pending queue processor error:', err);
   });
 }, 1000);
