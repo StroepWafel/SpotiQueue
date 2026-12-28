@@ -67,7 +67,7 @@ router.get('/public', routeHandler('public_config_failed', 'Failed to load confi
   const legacyVisible = config.song_lists_visible !== 'false';
   const whitelistVisible = config.song_whitelist_visible != null ? config.song_whitelist_visible !== 'false' : legacyVisible;
   const blacklistVisible = config.song_blacklist_visible != null ? config.song_blacklist_visible !== 'false' : legacyVisible;
-  const themeEnabled = config.theme_enabled === 'true';
+  const themeColors = resolveActiveThemeColors(config.active_theme, parseCustomThemes(config.custom_themes));
 
   sendShortCachedJson(req, res, {
     prequeue_enabled: config.prequeue_enabled === 'true',
@@ -92,10 +92,7 @@ router.get('/public', routeHandler('public_config_failed', 'Failed to load confi
     song_requests_enabled: config.song_requests_enabled === 'true',
     instance_slug: slug,
     instance_name: req.instance?.display_name || slug || '',
-    theme: {
-      enabled: themeEnabled,
-      colors: themeEnabled ? resolveActiveThemeColors(config.active_theme, parseCustomThemes(config.custom_themes)) : null
-    },
+    theme: { enabled: !!themeColors, colors: themeColors },
     guest_show_queue_length_estimate: config.guest_show_queue_length_estimate === 'true',
     guest_show_song_time_until: config.guest_show_song_time_until === 'true',
     bigscreen_show_queue_length_estimate: config.bigscreen_show_queue_length_estimate === 'true',

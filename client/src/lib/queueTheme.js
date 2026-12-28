@@ -96,6 +96,23 @@ function displayPillRules(modeClass) {
   return `${modeClass} .bg-ink .display-pill{background-color:hsl(0 0% 100% / 0.04);border-color:hsl(0 0% 100% / 0.10)}`
 }
 
+function hexToRgbTriplet(hex) {
+  const value = String(hex).replace('#', '')
+  return [0, 2, 4].map((i) => parseInt(value.slice(i, i + 2), 16)).join(', ')
+}
+
+/** Recolour the fixed brand green on the bigscreen. Without a primary it stays green. */
+function displayBrandRules(modeClass, primary) {
+  if (!primary) return ''
+  const brand = hexToHslTriplet(primary)
+  return `
+${modeClass} .bg-ink{--display-brand:${hexToRgbTriplet(primary)}}
+${modeClass} .bg-ink .bg-brand{background-color:hsl(${brand})}
+${modeClass} .bg-ink [class*="bg-brand/"]{background-color:hsl(${brand} / 0.15)}
+${modeClass} .bg-ink .text-brand{color:hsl(${brand})}
+${modeClass} .bg-ink [class*="hover:bg-brand-dark"]:hover{background-color:color-mix(in srgb, hsl(${brand}) 84%, black)}`
+}
+
 function displayRulesFor(modeClass, colors) {
   const bg = hexToHslTriplet(colors.background || DISPLAY_FALLBACKS.background)
   const fg = hexToHslTriplet(colors.foreground || DISPLAY_FALLBACKS.foreground)
@@ -109,7 +126,7 @@ ${displayPillRules(modeClass)}
 ${modeClass} .bg-ink [class*="bg-white/"]{background-color:hsl(${card} / 0.08)}
 ${modeClass} .bg-ink [class*="border-white/"]{border-color:hsl(${border} / 0.45)}
 ${modeClass} .bg-ink [class*="text-white/"]{color:hsl(${muted} / 0.9)}
-${modeClass} .bg-ink .text-white{color:hsl(${fg})}`
+${modeClass} .bg-ink .text-white{color:hsl(${fg})}${displayBrandRules(modeClass, colors.primary)}`
 }
 
 function setMetaThemeColor(hex) {

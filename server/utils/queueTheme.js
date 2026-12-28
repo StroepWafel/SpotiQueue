@@ -4,7 +4,8 @@
  * instance_config.custom_themes as JSON. instance_config.active_theme names the
  * selected theme (a built-in id or a custom id). The public payload resolves the
  * active theme to `{ light, dark }` hex maps; the guest client converts them to HSL
- * triplets when injecting the :root override.
+ * triplets when injecting the :root override. The default SpotiQueue theme resolves
+ * to null so guests keep the product tokens.
  */
 
 const THEME_COLOR_KEYS = Object.freeze([
@@ -246,7 +247,7 @@ function completeCustomColors(colors) {
  * @returns {object|null} null when nothing should be applied
  */
 function resolveActiveThemeColors(activeTheme, customThemes) {
-  if (!activeTheme) return null;
+  if (!activeTheme || activeTheme === 'spotiqueue') return null;
   const builtIn = DEFAULT_THEMES[activeTheme];
   if (builtIn) return builtIn.colors;
   const custom = (customThemes || []).find((t) => t.id === activeTheme);

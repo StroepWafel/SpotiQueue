@@ -83,6 +83,19 @@ describe('buildDisplayCss', () => {
     assert.ok(/\.light \.bg-ink\{background-color:hsl\(/.test(css), 'light rules present');
   });
 
+  it('applies the theme brand colour on the bigscreen only when a theme is active', () => {
+    const css = buildDisplayCss(SUNSET);
+    assert.ok(css.includes('.dark .bg-ink{--display-brand:255, 140, 66}'));
+    assert.ok(css.includes('.light .bg-ink{--display-brand:238, 108, 46}'));
+    for (const mode of ['.light', '.dark']) {
+      assert.ok(css.includes(`${mode} .bg-ink .bg-brand{background-color:hsl(`));
+      assert.ok(css.includes(`${mode} .bg-ink [class*="bg-brand/"]{background-color:hsl(`));
+      assert.ok(css.includes(`${mode} .bg-ink .text-brand{color:hsl(`));
+      assert.ok(css.includes(`${mode} .bg-ink [class*="hover:bg-brand-dark"]:hover{`));
+    }
+    assert.ok(!buildDisplayCss(null).includes('brand'), 'the default look keeps the brand green');
+  });
+
   it('keeps both display rules hsl()-wrapped', () => {
     for (const css of [buildDisplayCss(null), buildDisplayCss(SUNSET)]) {
       assert.ok(!/background-color:\d/.test(css), 'no raw triplet background-color');

@@ -133,7 +133,7 @@ describe('resolveActiveThemeColors', () => {
 
   it('returns null for unknown or deleted ids', () => {
     assert.equal(resolveActiveThemeColors('gone', []), null);
-    assert.equal(resolveActiveThemeColors('spotiqueue', null), DEFAULT_THEMES.spotiqueue.colors);
+    assert.equal(resolveActiveThemeColors('spotiqueue', null), null, 'SpotiQueue keeps the product tokens');
   });
 });
 

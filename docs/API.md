@@ -63,7 +63,7 @@ The guest device comes only from the `fingerprint_id` cookie. Ids in the request
 | POST | `/fingerprint/generate` | Set the `fingerprint_id` cookie and return guest gate state |
 | POST | `/fingerprint/validate` | Check the cookie device, cooldown and display name |
 | POST | `/fingerprint/whitelist-request` | Ask the host for access to an invite-only queue. Body `{ message? }` |
-| GET | `/config/public` | Public config, queue name (`instance_name`) and `theme { enabled, colors }`. Cached for 2 seconds with an ETag |
+| GET | `/config/public` | Public config, queue name (`instance_name`) and `theme { enabled, colors }`, which is off for the default `spotiqueue` theme. Cached for 2 seconds with an ETag |
 | GET | `/queue/current` | Queue snapshot. SpotiQueue rows (`source: spotiqueue`) come before Spotify's own queue. `spotify.available` is false with a `state` and `message` when Spotify is not usable |
 | POST | `/queue/search` | Spotify search. Needs the `fingerprint_id` cookie |
 | POST | `/queue/add` | Add a track to the local queue. Returns `queue_item_id`, or 409 when the track is already queued |
@@ -117,7 +117,7 @@ The guest device comes only from the `fingerprint_id` cookie. Ids in the request
 | DELETE | `/admin/guest-whitelist/:id` | Remove an allowlist entry |
 | GET | `/admin/guest-whitelist/requests` | Access requests by `status` |
 | POST | `/admin/guest-whitelist/requests/:id/approve`, `/admin/guest-whitelist/requests/:id/deny` | Resolve an access request |
-| GET/PUT | `/config`, `/config/:key` | Instance configuration. `GET /config` includes `vote_bump_preview`. `require_{provider}_auth` takes `off`, `required` or `supplementary`. Unknown keys return 400 `unknown_config_key` |
+| GET/PUT | `/config`, `/config/:key` | Instance configuration. `GET /config` includes `vote_bump_preview`. `require_{provider}_auth` takes `off`, `required` or `supplementary`. `active_theme` selects the queue theme. Unknown keys return 400 `unknown_config_key` |
 | GET | `/auth/authorize`, `/auth/status` | Spotify connect through the account callback |
 | GET | `/auth/callback` | Legacy alias of `/api/platform/account/spotify/callback` |
 | PUT/DELETE | `/auth/credentials` | 410 `byok_account_scoped`. Credentials live in System settings |

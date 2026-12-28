@@ -42,7 +42,6 @@ const ALLOWED_INSTANCE_CONFIG_KEYS = new Set([
   'song_whitelist_visible',
   'song_blacklist_visible',
   'song_requests_enabled',
-  'theme_enabled',
   'active_theme',
   'custom_themes',
   'guest_show_queue_length_estimate',

@@ -30,6 +30,7 @@ describe('migrations keep existing data', { skip: ADMIN_URL ? false : 'Set TEST_
     const db = new Client({ connectionString: url.toString() });
     await db.connect();
     const apply = (f) => db.query(fs.readFileSync(path.join(DIR, f), 'utf8'));
+    await db.query('CREATE TABLE schema_migrations (name TEXT PRIMARY KEY, applied_at TIMESTAMPTZ NOT NULL DEFAULT NOW())');
     for (const f of FILES.filter((f) => f < file)) await apply(f);
     const one = async (sql, params) => (await db.query(sql, params)).rows[0];
     const user = await one(`INSERT INTO users (email) VALUES ('a@b.c') RETURNING id`);
@@ -84,7 +85,6 @@ describe('migrations keep existing data', { skip: ADMIN_URL ? false : 'Set TEST_
   it('012 keeps earlier bans enforced', async () => {
     const { db, id, userId, one, apply } = await upTo('008_song_lists.sql');
     try {
-      await db.query('CREATE TABLE schema_migrations (name TEXT PRIMARY KEY, applied_at TIMESTAMPTZ NOT NULL DEFAULT NOW())');
       const other = (await one(`INSERT INTO instances (slug, owner_user_id) VALUES ('other', $1) RETURNING id`, [userId])).id;
       for (const inst of [id, other]) {
         await db.query(`INSERT INTO instance_config (instance_id, key, value) VALUES ($1, 'song_blacklist_enabled', 'false')`, [inst]);
@@ -98,6 +98,29 @@ describe('migrations keep existing data', { skip: ADMIN_URL ? false : 'Set TEST_
       const value = async (inst) => (await one(`SELECT value FROM instance_config WHERE instance_id = $1 AND key = 'song_blacklist_enabled'`, [inst])).value;
       assert.equal(await value(id), 'true');
       assert.equal(await value(other), 'false');
+    } finally {
+      await db.end();
+    }
+  });
+
+  it('013 keeps the look of queues whose theme was off', async () => {
+    const { db, id, userId, one, apply } = await upTo('013_queue_theme_selection.sql');
+    try {
+      const queue = async (slug) => (await one('INSERT INTO instances (slug, owner_user_id) VALUES ($1, $2) RETURNING id', [slug, userId])).id;
+      const set = (inst, key, value) => db.query('INSERT INTO instance_config (instance_id, key, value) VALUES ($1, $2, $3)', [inst, key, value]);
+      const off = await queue('off');
+      const unset = await queue('unset');
+      await set(id, 'theme_enabled', 'true');
+      await set(id, 'active_theme', 'ocean');
+      await set(off, 'theme_enabled', 'false');
+      await set(off, 'active_theme', 'sunset');
+      await set(off, 'custom_themes', '[]');
+      await set(unset, 'active_theme', 'berry');
+      await apply();
+      const config = async (inst) => Object.fromEntries((await db.query('SELECT key, value FROM instance_config WHERE instance_id = $1', [inst])).rows.map((r) => [r.key, r.value]));
+      assert.deepEqual(await config(id), { active_theme: 'ocean' });
+      assert.deepEqual(await config(off), { active_theme: 'spotiqueue', custom_themes: '[]' });
+      assert.deepEqual(await config(unset), { active_theme: 'spotiqueue' });
     } finally {
       await db.end();
     }

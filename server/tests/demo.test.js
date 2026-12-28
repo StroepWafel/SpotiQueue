@@ -65,6 +65,15 @@ describe('demo backend', () => {
     assert.equal(post(`/api/prequeue/approve/${pending.data.prequeue_id}`).status, 200);
   });
 
+  it('applies every queue theme except SpotiQueue', () => {
+    assert.deepEqual(get('/api/config/public').data.theme, { enabled: false, colors: null });
+    config({ active_theme: 'sunset' });
+    assert.equal(get('/api/config/public').data.theme.enabled, true);
+    assert.equal(get('/api/config/public').data.theme.colors.dark.primary, '#ff8c42');
+    config({ active_theme: 'spotiqueue' });
+    assert.deepEqual(get('/api/config/public').data.theme, { enabled: false, colors: null });
+  });
+
   it('simulates guest sign-in and the allowlist', () => {
     config({ require_google_auth: 'required', guest_whitelist_enabled: 'true' });
     assert.equal(post('/api/fingerprint/generate').data.requires_google_auth, true);

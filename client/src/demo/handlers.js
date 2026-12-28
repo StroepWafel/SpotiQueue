@@ -110,9 +110,9 @@ function createApi(s) {
   const publicConfig = () => {
     const raw = parseFloat(c.lyrics_delay_seconds || '0')
     const delay = Number.isFinite(raw) ? Number((clamp(Math.round(raw / 0.2), -12, 12) * 0.2).toFixed(1)) : 0
-    const theme = on('theme_enabled')
-      ? builtInThemeById(c.active_theme) || parseCustomThemes(c.custom_themes).find((t) => t.id === c.active_theme)
-      : null
+    const theme = c.active_theme === 'spotiqueue'
+      ? null
+      : builtInThemeById(c.active_theme) || parseCustomThemes(c.custom_themes).find((t) => t.id === c.active_theme)
     return {
       prequeue_enabled: on('prequeue_enabled'),
       search_ui_enabled: notOff('search_ui_enabled'),
@@ -136,7 +136,7 @@ function createApi(s) {
       song_requests_enabled: on('song_requests_enabled'),
       instance_slug: s.slug,
       instance_name: s.displayName || s.slug,
-      theme: { enabled: on('theme_enabled'), colors: theme?.colors || null },
+      theme: { enabled: !!theme, colors: theme?.colors || null },
       guest_show_queue_length_estimate: on('guest_show_queue_length_estimate'),
       guest_show_song_time_until: on('guest_show_song_time_until'),
       bigscreen_show_queue_length_estimate: on('bigscreen_show_queue_length_estimate'),

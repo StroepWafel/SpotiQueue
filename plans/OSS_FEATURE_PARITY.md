@@ -18,6 +18,7 @@ Bring every in-scope SaaS feature to parity in this OSS tree. Each stage is one 
 - Song lists are one whitelist and one blacklist on a single admin page with `whitelist`, `blacklist` and `requests` subpages.
 - Guest identity uses `guest_identities` and `guest_sessions`. A second provider is added to the current guest identity.
 - The admin can change a queue slug in the admin Identity section. The old URL returns 404.
+- Each queue has one theme, defaulting to SpotiQueue. Any other saved theme applies to the guest page, songs page and bigscreen, including the bigscreen brand colour.
 - Appearance syncs across devices for the admin only. Light and dark switch with a smooth transition.
 - Host settings live only on the Host tab of System settings.
 - The updater supports git checkouts run by systemd. Docker installs get a notice with the update command.
@@ -35,6 +36,8 @@ New migrations in `server/db/migrations/`:
 - `009_queue_themes.sql`: moves `queue_theme_preset` to `theme_enabled` and `active_theme` and drops retired config keys.
 - `010_account_security.sql`: `link` OAuth flow, reset code attempts and `email_sends`. Moves shared Spotify credentials onto the admin account.
 - `011_release_notes.sql`: `users.last_seen_release_notes_version`.
+- `012_enforce_earlier_bans.sql`: keeps the blacklist on for queues with bans from before 008.
+- `013_queue_theme_selection.sql`: drops `theme_enabled` and sets `active_theme` to `spotiqueue` where the theme was off.
 
 ## Stages
 
@@ -127,6 +130,7 @@ New migrations in `server/db/migrations/`:
 - Remove `dev:split`, `start:legacy` and the Vite proxies so every slug loads on the single dev port.
 - Password reset retries after an SMTP failure and keeps one live reset code.
 - The updater shows working manual commands, knows the Docker image's commit and reads the running version from releases.
+- Remove the Enable queue theme switch so the saved theme always applies, and use the theme's brand colour on the bigscreen.
 - Chart axis labels, System settings section routing, environment-backed secrets and the log level default.
 
 ## UI changes

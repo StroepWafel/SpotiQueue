@@ -40,10 +40,13 @@ describe('admin configuration, identity and danger zone', { skip }, () => {
     assert.equal(again.status, 304);
 
     const custom = [{ id: 'mine', name: 'Mine', colors: { dark: { primary: '#123456' } } }];
-    assert.equal((await put(q, { theme_enabled: 'true', active_theme: 'mine', custom_themes: JSON.stringify(custom) })).status, 200);
+    assert.equal((await put(q, { theme_enabled: 'true' })).body.code, 'unknown_config_key');
+    assert.equal((await put(q, { active_theme: 'mine', custom_themes: JSON.stringify(custom) })).status, 200);
     const themed = await g('/config/public');
     assert.equal(themed.body.theme.enabled, true);
     assert.equal(themed.body.theme.colors.dark.primary, '#123456');
+    assert.equal((await put(q, { active_theme: 'spotiqueue' })).status, 200);
+    assert.deepEqual((await g('/config/public')).body.theme, { enabled: false, colors: null });
   });
 
   it('changes the queue slug and drops the old URL', async () => {
