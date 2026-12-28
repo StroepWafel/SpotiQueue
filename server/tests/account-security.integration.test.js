@@ -166,6 +166,67 @@ describe('account security and System settings', { skip }, () => {
     assert.equal((await other('/api/platform/session')).body.authenticated, false);
   });
 
+  it('registers a security key and signs in with it', async () => {
+    const { generateKeyPairSync, createHash, randomBytes, sign } = require('crypto');
+    const { publicKey, privateKey } = generateKeyPairSync('ec', { namedCurve: 'P-256' });
+    const jwk = publicKey.export({ format: 'jwk' });
+    const b64 = (buf) => Buffer.from(buf).toString('base64url');
+    const sha = (data) => createHash('sha256').update(data).digest();
+    const credId = randomBytes(16);
+    const id = b64(credId);
+    const authData = (flags, count, extra = Buffer.alloc(0)) => {
+      const counter = Buffer.alloc(4);
+      counter.writeUInt32BE(count);
+      return Buffer.concat([sha('localhost'), Buffer.from([flags]), counter, extra]);
+    };
+    const clientData = (type, challenge) => Buffer.from(JSON.stringify({ type, challenge, origin: 'http://localhost:3000' }));
+    const credential = (response) => ({ id, rawId: id, type: 'public-key', clientExtensionResults: {}, response });
+
+    const reg = (await app.owner('/api/platform/webauthn/register/options', { body: {} })).body;
+    const cose = Buffer.concat([
+      Buffer.from([0xa5, 0x01, 0x02, 0x03, 0x26, 0x20, 0x01, 0x21, 0x58, 0x20]), Buffer.from(jwk.x, 'base64url'),
+      Buffer.from([0x22, 0x58, 0x20]), Buffer.from(jwk.y, 'base64url')
+    ]);
+    const attested = authData(0x45, 0, Buffer.concat([Buffer.alloc(16), Buffer.from([0, credId.length]), credId, cose]));
+    const attestation = Buffer.concat([
+      Buffer.from([0xa3, 0x63]), Buffer.from('fmt'), Buffer.from([0x64]), Buffer.from('none'),
+      Buffer.from([0x67]), Buffer.from('attStmt'), Buffer.from([0xa0, 0x68]), Buffer.from('authData'),
+      Buffer.from([0x58, attested.length]), attested
+    ]);
+    const added = await app.owner('/api/platform/webauthn/register/verify', {
+      body: {
+        name: 'Test key',
+        credential: credential({
+          clientDataJSON: b64(clientData('webauthn.create', reg.challenge)),
+          attestationObject: b64(attestation),
+          transports: ['usb']
+        })
+      }
+    });
+    assert.equal(added.status, 200, added.text);
+    assert.equal(added.body.credential.name, 'Test key');
+
+    const c = app.client();
+    assert.equal((await login(c)).body.requiresWebAuthn, true);
+    const options = (await c('/api/platform/login/webauthn/options', { body: {} })).body;
+    assert.equal(options.allowCredentials[0].id, id);
+    const data = authData(0x05, 1);
+    const client = clientData('webauthn.get', options.challenge);
+    const done = await c('/api/platform/login/webauthn/verify', {
+      body: {
+        credential: credential({
+          clientDataJSON: b64(client),
+          authenticatorData: b64(data),
+          signature: b64(sign('sha256', Buffer.concat([data, sha(client)]), privateKey))
+        })
+      }
+    });
+    assert.equal(done.status, 200, done.text);
+    assert.equal((await c('/api/platform/session')).body.authenticated, true);
+    assert.equal(Number((await app.db.queryOne('SELECT counter FROM user_webauthn_credentials')).counter), 1);
+    await app.db.query('DELETE FROM user_webauthn_credentials');
+  });
+
   it('ends an exhausted security key challenge with 429', async () => {
     await app.db.query(`INSERT INTO user_webauthn_credentials (user_id, credential_id, public_key) VALUES ($1, 'cred2', 'x')`, [userId]);
     const c = app.client();
