@@ -301,91 +301,6 @@ function throwSpotifySearchError(error, logFields) {
   throw new Error(spotify.spotifyMessage || error.message || 'Failed to search tracks');
 }
 
-const PLATFORM_APP_CACHE_ID = '__platform_spotify_app__';
-
-async function resolvePlatformDemoSpotifyCredentials() {
-  const { getPlatformSpotifyAppCredentials } = require('./platformSettings');
-  const platform = await getPlatformSpotifyAppCredentials();
-  if (platform.clientId && platform.clientSecret) {
-    return { clientId: platform.clientId, clientSecret: platform.clientSecret };
-  }
-  const err = new Error(
-    'Platform Spotify app credentials are not configured. Set them in platform admin for demo search.'
-  );
-  err.status = 503;
-  throw err;
-}
-
-async function getPlatformAppAccessToken() {
-  const now = Math.floor(Date.now() / 1000);
-  const cached = tokenCache.get(PLATFORM_APP_CACHE_ID);
-  if (cached && cached.tokenExpiresAt > now + 60) {
-    return { accessToken: cached.accessToken, clientId: cached.clientId };
-  }
-
-  const { clientId, clientSecret } = await resolvePlatformDemoSpotifyCredentials();
-  try {
-    const response = await axios.post(
-      'https://accounts.spotify.com/api/token',
-      new URLSearchParams({
-        grant_type: 'client_credentials',
-        client_id: clientId,
-        client_secret: clientSecret
-      }),
-      {
-        headers: { 'Content-Type': 'application/x-www-form-urlencoded' }
-      }
-    );
-    const accessToken = response.data.access_token;
-    const tokenExpiresAt = now + response.data.expires_in;
-    tokenCache.set(PLATFORM_APP_CACHE_ID, {
-      accessToken,
-      tokenExpiresAt,
-      clientId,
-      userToken: false
-    });
-    return { accessToken, clientId };
-  } catch (error) {
-    logger.error('spotify_platform_token_error', logger.errorFields(error));
-    const err = new Error('Could not authenticate with Spotify for demo search.');
-    err.status = 503;
-    throw err;
-  }
-}
-
-async function searchTracksWithPlatformApp(queryStr, limit = 10) {
-  const { accessToken, clientId } = await getPlatformAppAccessToken();
-  try {
-    const tracks = await spotifySearchRequest(accessToken, queryStr, limit);
-    if (clientId) recordAppApiCall(clientId);
-    return tracks;
-  } catch (error) {
-    if (error.response?.status === 429 && clientId) noteAppRateLimited(clientId, error);
-    throwSpotifySearchError(error, { instanceId: 'demo', query: queryStr, clientId });
-  }
-}
-
-async function getTrackWithPlatformApp(trackId) {
-  const { accessToken, clientId } = await getPlatformAppAccessToken();
-  try {
-    const response = await axios.get(`${SPOTIFY_API_BASE}/tracks/${trackId}`, {
-      headers: { Authorization: `Bearer ${accessToken}` }
-    });
-    if (clientId) recordAppApiCall(clientId);
-    return mapTrack(response.data);
-  } catch (error) {
-    if (error.response?.status === 429 && clientId) noteAppRateLimited(clientId, error);
-    const spotify = summarizeSpotifyError(error);
-    logger.error('spotify_demo_get_track_error', { trackId, clientId, ...spotify });
-    if (spotify.httpStatus === 404) {
-      const err = new Error('Track not found.');
-      err.status = 404;
-      throw err;
-    }
-    throw new Error(spotify.spotifyMessage || error.message || 'Failed to load track');
-  }
-}
-
 async function searchTracks(instance, queryStr, limit = 10) {
   const { refreshToken } = await getInstanceCredentials(instance);
   if (!refreshToken) {
@@ -920,8 +835,6 @@ async function fetchCurrentUserProfile(instance) {
 
 module.exports = {
   searchTracks,
-  searchTracksWithPlatformApp,
-  getTrackWithPlatformApp,
   getTrack,
   getPlaylistMeta,
   getPlaylistTracks,

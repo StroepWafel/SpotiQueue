@@ -1,5 +1,5 @@
 const { getConfig } = require('./config');
-const { getGoogleOAuthConfig, getGithubOAuthConfig } = require('./platformSettings');
+const { getGoogleOAuthConfig, getGithubOAuthConfig, getDiscordOAuthConfig } = require('./platformSettings');
 
 async function isConfigEnabled(instanceId, key) {
   return (await getConfig(instanceId, key)) === 'true';
@@ -13,6 +13,11 @@ async function isGithubOAuthConfigured() {
 async function isGoogleOAuthConfigured() {
   const g = await getGoogleOAuthConfig();
   return !!(g.clientId && g.clientSecret);
+}
+
+async function isDiscordOAuthConfigured() {
+  const d = await getDiscordOAuthConfig();
+  return !!(d.clientId && d.clientSecret);
 }
 
 async function getGuestAuthRequirements(fingerprint, instanceId) {
@@ -51,5 +56,6 @@ module.exports = {
   getGuestAuthRequirements,
   sendAuthRequiredResponse,
   isGithubOAuthConfigured,
-  isGoogleOAuthConfigured
+  isGoogleOAuthConfigured,
+  isDiscordOAuthConfigured
 };

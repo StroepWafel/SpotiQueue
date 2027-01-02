@@ -30,3 +30,9 @@ export function queueHref(page = '') {
   if (!page) return base || '/'
   return `${base}/${page}`
 }
+
+/** Current queue slug, or null in the static demo. */
+export function getInstanceSlug() {
+  if (import.meta.env.VITE_DEMO_MODE === 'true') return null
+  return resolveQueueSlugFromPath() || null
+}

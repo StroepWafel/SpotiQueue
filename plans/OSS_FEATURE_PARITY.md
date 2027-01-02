@@ -1,0 +1,112 @@
+# OSS feature parity
+
+Bring every in-scope SaaS feature to parity in this OSS tree. Each stage is one pull request in a stack based on `saas-to-oss-migration`.
+
+## Goals
+
+- Port the SaaS server behavior and UI for every in-scope feature.
+- Apply the owner's recorded decisions for OSS.
+- Leave out excluded and future features.
+
+## Locked design decisions
+
+- One admin account owns every queue. Each queue can use its own Spotify account.
+- One origin with path routing: `/account`, `/{slug}`, `/{slug}/admin`.
+- No plan gating. Every feature is unlocked.
+- Admin and System settings pages use `?p=` and their sections or subpages use `&s=`.
+- Guest undo replaces the grace period and pending queue locks.
+- Song lists are one whitelist and one blacklist on a single admin page with `whitelist`, `blacklist` and `requests` subpages.
+- Guest identity uses `guest_identities` and `guest_sessions`. A second provider is added to the current guest identity.
+- The admin can change a queue slug in the admin Identity section. The old URL returns 404.
+- Appearance syncs across devices for the admin only. Light and dark switch with a smooth transition.
+- Host settings live only on the Host tab of System settings.
+- The updater supports git checkouts run by systemd. Docker installs get a notice with the update command.
+- The GitHub Pages demo covers the guest and admin pages without a password form.
+- No product tours, no legacy admin password login, no OAuth link consent, no automatic OAuth linking by email.
+
+## Data model and migrations
+
+New migrations in `server/db/migrations/`:
+
+- `005_local_queue.sql`: `queue_items`, `queue_depth_samples`, item-linked votes and attempts. Drops the grace period tables.
+- `006_guest_identity.sql`: guest identity cookie token, verified email, Discord columns and guest OAuth modes.
+- `007_song_lists.sql`: `whitelisted_tracks`, extended `banned_tracks`, playlist sources and `guest_song_requests`.
+- `008_guest_allowlist.sql`: `guest_whitelist` and `guest_whitelist_requests`.
+- `009_queue_themes.sql`: theme config.
+
+## Stages
+
+### 1. Server foundations
+
+- `server/utils/processLifecycle.js`: fatal handlers and graceful shutdown.
+- `server/middleware/securityHeaders.js`, `server/middleware/requestLogger.js`.
+- `server/utils/maintenance.js`, `server/static/maintenance.html`, `scripts/serve-maintenance.mjs`.
+- `server/utils/statusReport.js`, `server/utils/integrationProbes.js`.
+- `server/utils/spotifyAppRateLimit.js`, `server/middleware/platformSpotifyRateLimit.js`, `server/utils/spotifyProfile.js`.
+- `server/routes/albumArt.js`.
+
+### 2. Local queue engine
+
+- `server/utils/localQueue.js`, `server/utils/voteBumpLimits.js`, `server/utils/voteCounts.js`, `server/utils/guestModeration.js`.
+- `server/routes/queue.js`, `server/routes/prequeue.js`, `server/routes/nowPlaying.js`.
+- The guest queue page and admin live queue move to the new queue payload in the same stage so the app keeps working.
+
+### 3. Guest identity and OAuth
+
+- `server/utils/guest-sessions.js`, `server/utils/guest-auth.js`, `server/utils/guestFingerprint.js`, `server/utils/fingerprintActivity.js`, `server/utils/guestUsername.js`.
+- `server/routes/fingerprint.js`, Google, GitHub and Discord guest OAuth.
+- Discord settings in `server/utils/platformSettings.js`.
+
+### 4. Song lists and guest allowlist server
+
+- `server/utils/songLists.js`, `server/utils/playlistSync.js`, `server/routes/songLists.js`, `server/routes/songListsAdmin.js`.
+- `server/utils/guestWhitelist.js`, `server/utils/guestWhitelistRequests.js`.
+- `server/routes/config.js` validation.
+
+### 5. Admin server
+
+- `server/routes/admin.js`: live queue, devices, allowlist, statistics, danger zone, pending counts.
+- Slug change in `server/routes/platform-instances.js`.
+- Spotify connect in `server/routes/auth.js` and `server/utils/spotifyOwnerOAuth.js`.
+- Queue themes in `server/utils/queueTheme.js`.
+
+### 6. Guest UI
+
+- `client/src/App.jsx`, `client/src/context/GuestQueueContext.jsx`, queue, search, now playing, songs and bigscreen components.
+
+### 7. Admin UI
+
+- `admin/src/App.jsx` with `p` and `s` routing and every admin panel.
+
+### 8. Account and System settings
+
+- `auth/src/pages/AccountSettingsPage.jsx` and panels, `server/routes/platform-auth.js`, `server/routes/account.js`.
+- Theme transition in `shared/applyAccountTheme.js`.
+
+### 9. Updater, deployment and demo
+
+- `server/utils/ossUpdate.js`, `scripts/oss-update.sh`, backup and restore scripts, smoke tests and CI.
+- `client/src/demo/` mocks.
+- `docs/ACCESS_FLOWS.md`, `docs/API.md`, `docs/OAUTH.md`.
+
+## UI changes
+
+- client: guest queue page, songs page and bigscreen.
+- admin: shell and every panel.
+- auth: System settings, security, OAuth links and updates.
+
+## Docs to update
+
+`docs/ACCESS_FLOWS.md`, `docs/API.md`, `docs/OAUTH.md`, `DEPLOYMENT.md`, `env.example`.
+
+## Checkpoints
+
+- [x] 1. Server foundations. `npm run test:unit`, `/api/health`, `/api/status`, maintenance page.
+- [ ] 2. Local queue engine. Add, undo, vote, bump and handoff.
+- [ ] 3. Guest identity and OAuth. Fingerprint generate and each provider gate.
+- [ ] 4. Song lists and allowlist server. List, request and allowlist routes.
+- [ ] 5. Admin server. Each admin route with and without a session.
+- [ ] 6. Guest UI in a browser on desktop and mobile, light and dark.
+- [ ] 7. Admin UI in a browser on desktop and mobile, light and dark.
+- [ ] 8. Account UI in a browser on desktop and mobile, light and dark.
+- [ ] 9. Updater, deployment and demo. Production build, smoke tests and demo build.

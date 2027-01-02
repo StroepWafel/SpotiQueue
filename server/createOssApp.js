@@ -6,7 +6,10 @@ const path = require('path');
 const { initDatabase } = require('./db');
 const { createSessionMiddleware } = require('./sessionMiddleware');
 const { instanceResolver, instanceExists } = require('./middleware/instanceResolver');
-const { assertHardenedSecrets, isHardenedRuntime } = require('./utils/runtime');
+const { assertHardenedSecrets, isHardenedRuntime, allowInsecureDev } = require('./utils/runtime');
+const { securityHeadersMiddleware } = require('./middleware/securityHeaders');
+const { requestLoggerMiddleware } = require('./middleware/requestLogger');
+const { maintenanceMiddleware, sendMaintenancePage, isMaintenanceMode, isApiPath } = require('./utils/maintenance');
 const { getPublicOrigin, RESERVED_SLUGS } = require('./utils/domains');
 const logger = require('./utils/logger');
 const { isSaasOnlyPagePath } = require('./ossProductSurface');
@@ -15,6 +18,7 @@ const fingerprintRouter = require('./routes/fingerprint');
 const queueRouter = require('./routes/queue');
 const { processExpiredPendingQueues } = require('./routes/queue');
 const nowPlayingRouter = require('./routes/nowPlaying');
+const albumArtRouter = require('./routes/albumArt');
 const adminRouter = require('./routes/admin');
 const configRouter = require('./routes/config');
 const authRouter = require('./routes/auth');
@@ -34,6 +38,20 @@ const { registerRootRedirectRoutes } = require('./utils/defaultQueueRedirect');
 
 assertHardenedSecrets();
 
+/** Only the public origin may make credentialed cross-origin calls. */
+function corsOrigin(origin, callback) {
+  if (!origin) return callback(null, true);
+  const allowed = [getPublicOrigin()];
+  if (!isHardenedRuntime()) {
+    for (const port of [3000, 3002, 3003]) {
+      allowed.push(`http://localhost:${port}`, `http://127.0.0.1:${port}`);
+    }
+  }
+  if (allowed.includes(origin)) return callback(null, true);
+  if (!isHardenedRuntime() && allowInsecureDev()) return callback(null, true);
+  return callback(null, false);
+}
+
 /**
  * @param {{ unifiedDev?: boolean }} [options]
  * @returns {Promise<import('express').Express>}
@@ -47,7 +65,9 @@ async function createOssApp(options = {}) {
 
   const sessionMiddleware = createSessionMiddleware();
 
-  app.use(cors({ origin: getPublicOrigin(), credentials: true }));
+  app.use(securityHeadersMiddleware({ dev: unifiedDev }));
+  app.use(requestLoggerMiddleware);
+  app.use(cors({ origin: corsOrigin, credentials: true }));
   app.post(
     '/api/platform/releases/github-webhook',
     express.raw({ type: 'application/json' }),
@@ -56,6 +76,8 @@ async function createOssApp(options = {}) {
   app.use(express.json());
   app.use(cookieParser());
   app.use(sessionMiddleware);
+  app.use(maintenanceMiddleware);
+  app.get('/maintenance.html', (req, res) => sendMaintenancePage(res, { status: 200 }));
 
   app.use('/api', statusRouter);
   app.use('/api/platform', platformAuthRouter);
@@ -69,6 +91,7 @@ async function createOssApp(options = {}) {
   instanceApi.use('/fingerprint', fingerprintRouter);
   instanceApi.use('/queue', queueRouter);
   instanceApi.use('/now-playing', nowPlayingRouter);
+  instanceApi.use('/album-art', albumArtRouter);
   instanceApi.use('/admin', adminRouter);
   instanceApi.use('/config', configRouter);
   instanceApi.use('/auth', authRouter);
@@ -93,7 +116,13 @@ async function createOssApp(options = {}) {
   });
 
   app.get('/api/health', (req, res) => {
-    res.json({ ok: true, hardened: isHardenedRuntime(), origin: getPublicOrigin() });
+    res.json({
+      ok: true,
+      maintenance: isMaintenanceMode(),
+      mode: process.env.NODE_ENV === 'production' ? 'production' : 'development',
+      hardened: isHardenedRuntime(),
+      origin: getPublicOrigin()
+    });
   });
 
   if (unifiedDev || process.env.NODE_ENV === 'production') {
@@ -120,6 +149,10 @@ async function createOssApp(options = {}) {
 }
 
 function attachOssErrorHandler(app) {
+  app.use((req, res, next) => {
+    if (isApiPath(req.path)) return res.status(404).json({ error: 'Not found' });
+    next();
+  });
   app.use((err, req, res, next) => {
     logger.error('express_unhandled_error', { ...logger.requestFields(req), ...logger.errorFields(err) });
     if (!res.headersSent) res.status(500).json({ error: 'Internal server error' });
@@ -163,11 +196,14 @@ function attachOssProductionSpa(app) {
 }
 
 function startOssBackgroundJobs() {
-  setInterval(() => {
-    processExpiredPendingQueues().catch((err) => {
-      logger.error('process_expired_pending_queues', logger.errorFields(err));
-    });
-  }, 1000);
+  const timers = [
+    setInterval(() => {
+      processExpiredPendingQueues().catch((err) => {
+        logger.error('process_expired_pending_queues', logger.errorFields(err));
+      });
+    }, 1000)
+  ];
+  return () => timers.forEach(clearInterval);
 }
 
 function isReservedOrPlatformPath(segment) {
@@ -219,6 +255,7 @@ function isClientViteAssetPath(pathname) {
 
 module.exports = {
   createOssApp,
+  corsOrigin,
   attachOssProductionSpa,
   sendQueuePage,
   attachOssErrorHandler,

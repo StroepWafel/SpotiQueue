@@ -1,4 +1,5 @@
 const express = require('express');
+const { spotifyPollLimiter } = require('../middleware/platformSpotifyRateLimit');
 const { getNowPlaying, getQueue } = require('../utils/spotify');
 const { getLyrics } = require('../utils/lyrics');
 
@@ -27,7 +28,7 @@ function ensureLyricsFetch(track, cacheKey) {
     });
 }
 
-router.get('/', async (req, res) => {
+router.get('/', spotifyPollLimiter, async (req, res) => {
   try {
     const instance = req.instance;
     const nowPlaying = await getNowPlaying(instance);

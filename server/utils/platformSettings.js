@@ -5,6 +5,7 @@ const SECRET_KEYS = new Set([
   'smtp_pass',
   'google_client_secret',
   'github_client_secret',
+  'discord_client_secret',
   'spotify_client_secret'
 ]);
 
@@ -18,6 +19,8 @@ const ENV_FALLBACK = {
   google_client_secret: 'GOOGLE_CLIENT_SECRET',
   github_client_id: 'GITHUB_CLIENT_ID',
   github_client_secret: 'GITHUB_CLIENT_SECRET',
+  discord_client_id: 'DISCORD_CLIENT_ID',
+  discord_client_secret: 'DISCORD_CLIENT_SECRET',
   spotify_account_redirect_uri: 'SPOTIFY_ACCOUNT_REDIRECT_URI',
   spotify_require_byo: 'SPOTIFY_REQUIRE_BYO',
   spotify_client_id: 'SPOTIFY_CLIENT_ID',
@@ -38,6 +41,8 @@ const DEFAULTS = {
   google_client_secret: '',
   github_client_id: '',
   github_client_secret: '',
+  discord_client_id: '',
+  discord_client_secret: '',
   spotify_account_redirect_uri: '',
   spotify_require_byo: 'true',
   spotify_client_id: '',
@@ -136,6 +141,13 @@ async function getGithubOAuthConfig() {
   };
 }
 
+async function getDiscordOAuthConfig() {
+  return {
+    clientId: (await getResolvedPlatformSetting('discord_client_id')) || '',
+    clientSecret: (await getResolvedPlatformSetting('discord_client_secret')) || ''
+  };
+}
+
 async function getAccountSettingsPayload() {
   const out = {};
   for (const key of ALLOWLIST) {
@@ -226,6 +238,7 @@ module.exports = {
   getSmtpConfig,
   getGoogleOAuthConfig,
   getGithubOAuthConfig,
+  getDiscordOAuthConfig,
   getAccountSettingsPayload,
   applyAccountSettingsPatch,
   applyRuntimeHostSettings,
