@@ -5,7 +5,7 @@ import Field from '@/components/Field'
 import SettingsForm from '@/components/SettingsForm'
 import RedirectUriField from '@/components/SpotifyRedirectUriField'
 
-const KEYS = ['google_client_id', 'google_client_secret', 'github_client_id', 'github_client_secret']
+const KEYS = ['google', 'github', 'discord'].flatMap((p) => [`${p}_client_id`, `${p}_client_secret`, `${p}_redirect_uri`])
 
 function Provider({ form, provider, title, hint }) {
   const secretKey = `${provider}_client_secret`
@@ -17,6 +17,13 @@ function Provider({ form, provider, title, hint }) {
           redirectUri={form.runtime?.oauthRedirectUris?.[provider]}
           label={`${title} Redirect URI`}
           hint={hint}
+        />
+        <Field
+          className="lg:col-span-2"
+          label="Redirect URI override"
+          hint="Leave blank to use the default callback for this install."
+          placeholder="Default callback"
+          {...form.field(`${provider}_redirect_uri`)}
         />
         <Field label="Client ID" {...form.field(`${provider}_client_id`)} />
         <div>
@@ -37,7 +44,7 @@ export default function OAuthPanel({ readOnly }) {
   return (
     <Panel
       title="OAuth apps"
-      description="Google and GitHub apps used for guest sign-in. They also let you sign in to this account when the provider email matches yours. Each provider uses one redirect URI for every queue and for this account."
+      description="Google, GitHub and Discord apps used for guest sign-in. Google and GitHub also let you sign in to this account. Each provider uses one redirect URI for every queue."
     >
       <SettingsForm form={form} readOnly={readOnly}>
         <Provider
@@ -51,6 +58,12 @@ export default function OAuthPanel({ readOnly }) {
           provider="github"
           title="GitHub"
           hint="Set this exact address as the authorization callback URL of your GitHub OAuth app."
+        />
+        <Provider
+          form={form}
+          provider="discord"
+          title="Discord"
+          hint="Add this exact address to the redirects of your Discord application. Discord is for guest sign-in only."
         />
       </SettingsForm>
     </Panel>

@@ -30,8 +30,8 @@ New migrations in `server/db/migrations/`:
 
 - `005_local_queue.sql`: `queue_items`, `queue_depth_samples`, item-linked votes and attempts. Drops the grace period tables.
 - `006_guest_identity.sql`: guest identity cookie token, verified email, Discord columns and guest OAuth modes.
-- `007_song_lists.sql`: `whitelisted_tracks`, extended `banned_tracks`, playlist sources and `guest_song_requests`.
-- `008_guest_allowlist.sql`: `guest_whitelist` and `guest_whitelist_requests`.
+- `007_guest_allowlist.sql`: `guest_whitelist` and `guest_whitelist_requests`. Moves existing `guest_allowlist` rows.
+- `008_song_lists.sql`: `whitelisted_tracks`, extended `banned_tracks`, playlist sources and `guest_song_requests`.
 - `009_queue_themes.sql`: theme config.
 
 ## Stages
@@ -53,32 +53,35 @@ New migrations in `server/db/migrations/`:
 - The guest queue page and admin live queue move to the new queue payload in the same stage so the app keeps working.
 - `server/tests/helpers/pgApp.js` runs integration tests against PostgreSQL when `TEST_DATABASE_URL` is set.
 
-### 3. Guest identity and OAuth
+### 3. Guest identity, OAuth, allowlist and devices
 
-- `server/utils/guest-sessions.js`, `server/utils/guest-auth.js`, `server/utils/guestFingerprint.js`, `server/utils/fingerprintActivity.js`, `server/utils/guestUsername.js`.
-- `server/routes/fingerprint.js`, Google, GitHub and Discord guest OAuth.
-- Discord settings in `server/utils/platformSettings.js`.
+- `server/utils/guest-sessions.js`, `server/utils/guest-auth.js`, `server/utils/guestFingerprint.js`, `server/utils/guestUsername.js`, `shared/guestAuthModes.cjs`.
+- `server/routes/fingerprint.js`, `server/routes/guest-oauth.js`, `server/routes/discord-auth.js`, `server/utils/discordProfileRefresh.js`.
+- Discord settings and redirect URI overrides in `server/utils/platformSettings.js` and `auth/src/pages/account/OAuthPanel.jsx`.
+- `server/utils/guestWhitelist.js`, `server/utils/guestWhitelistRequests.js`, `server/routes/guest-allowlist.js` serving `/{slug}/api/admin/guest-whitelist/*`.
+- Device routes and `GET /admin/pending-counts` in `server/routes/admin.js`.
+- `admin/src/components/GuestAuthModeSelect.jsx`, `GuestAllowlist.jsx`, `DeviceManagement.jsx`.
 
-### 4. Song lists and guest allowlist server
+### 4. Song lists
 
-- `server/utils/songLists.js`, `server/utils/playlistSync.js`, `server/routes/songLists.js`, `server/routes/songListsAdmin.js`.
-- `server/utils/guestWhitelist.js`, `server/utils/guestWhitelistRequests.js`.
-- `server/routes/config.js` validation.
+- `server/utils/songLists.js`, `server/utils/playlistSync.js` and the song list routes.
+- Admin song rules page with whitelist, blacklist and requests subpages.
+- Guest songs page in client.
 
-### 5. Admin server
+### 5. Admin server and configuration
 
-- `server/routes/admin.js`: live queue, devices, allowlist, statistics, danger zone, pending counts.
+- `server/routes/config.js` validation and the admin Configuration panel.
 - Slug change in `server/routes/platform-instances.js`.
 - Spotify connect in `server/routes/auth.js` and `server/utils/spotifyOwnerOAuth.js`.
-- Queue themes in `server/utils/queueTheme.js`.
+- Queue themes, statistics, danger zone and QR code.
 
 ### 6. Guest UI
 
-- `client/src/App.jsx`, `client/src/context/GuestQueueContext.jsx`, queue, search, now playing, songs and bigscreen components.
+- Bigscreen, lyrics, immersive aura and the remaining guest page states.
 
-### 7. Admin UI
+### 7. Admin shell
 
-- `admin/src/App.jsx` with `p` and `s` routing and every admin panel.
+- `admin/src/App.jsx` with `p` and `s` routing.
 
 ### 8. Account and System settings
 
@@ -105,10 +108,10 @@ New migrations in `server/db/migrations/`:
 
 - [x] 1. Server foundations. `npm run test:unit`, `/api/health`, `/api/status`, maintenance page.
 - [x] 2. Local queue engine. Add, undo, vote, bump and handoff.
-- [ ] 3. Guest identity and OAuth. Fingerprint generate and each provider gate.
-- [ ] 4. Song lists and allowlist server. List, request and allowlist routes.
-- [ ] 5. Admin server. Each admin route with and without a session.
+- [x] 3. Guest identity, OAuth, allowlist and devices. Fingerprint generate, each provider gate, access requests and device actions.
+- [ ] 4. Song lists. Whitelist, blacklist, playlist sources and requests.
+- [ ] 5. Admin server and configuration. Each admin route with and without a session.
 - [ ] 6. Guest UI in a browser on desktop and mobile, light and dark.
-- [ ] 7. Admin UI in a browser on desktop and mobile, light and dark.
+- [ ] 7. Admin shell with `p` and `s` routing in a browser on desktop and mobile, light and dark.
 - [ ] 8. Account UI in a browser on desktop and mobile, light and dark.
 - [ ] 9. Updater, deployment and demo. Production build, smoke tests and demo build.

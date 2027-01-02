@@ -7,9 +7,11 @@ const STATE_TTL_MINUTES = 15;
 const PROVIDERS = ['google', 'github', 'discord'];
 
 /** The single callback each provider uses for every queue and for account sign-in. */
-function getOAuthRedirectUri(provider) {
+async function getOAuthRedirectUri(provider) {
   if (!PROVIDERS.includes(provider)) throw new Error(`Unknown OAuth provider: ${provider}`);
-  return `${getApiOrigin()}/api/oauth/${provider}/callback`;
+  const { getResolvedPlatformSetting } = require('./platformSettings');
+  const override = String((await getResolvedPlatformSetting(`${provider}_redirect_uri`)) || '').trim();
+  return override || `${getApiOrigin()}/api/oauth/${provider}/callback`;
 }
 
 function binderCookie(provider) {
@@ -23,7 +25,7 @@ function cookieOptions(res) {
 async function createOAuthState(res, { provider, flow, instanceId = null, instanceSlug, returnTo, fingerprintId, remember }) {
   const state = crypto.randomBytes(24).toString('hex');
   const binder = crypto.randomBytes(32).toString('hex');
-  const redirectUri = getOAuthRedirectUri(provider);
+  const redirectUri = await getOAuthRedirectUri(provider);
   const target = flow === 'guest' ? safeInstanceReturnTo(returnTo, instanceSlug).split(/[?#]/)[0] : null;
 
   await query(`DELETE FROM oauth_states WHERE created_at < NOW() - ($1::int * INTERVAL '1 minute')`, [STATE_TTL_MINUTES]);

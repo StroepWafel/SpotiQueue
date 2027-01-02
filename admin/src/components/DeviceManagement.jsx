@@ -1,32 +1,62 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useCallback } from 'react'
 import { createPortal } from 'react-dom'
-import { X } from 'lucide-react'
-import PageHeader from './PageHeader'
 import axios from '@/lib/api'
-import { useDialog } from './DialogProvider'
 import { Card, CardContent } from './ui/card'
 import { Button } from './ui/button'
+import ConfirmDialog from './ConfirmDialog'
+import RowActionsMenu, { RowActionsMenuItem } from './RowActionsMenu'
+import CopyTrackIdButton from './CopyTrackIdButton'
+import { formatDisplayDateTimeFromUnixSeconds } from '@shared/formatDate'
 
-function DeviceManagement() {
-  const dialog = useDialog()
+function DeviceManagement({ active = true }) {
   const [devices, setDevices] = useState([])
   const [loading, setLoading] = useState(true)
   const [filter, setFilter] = useState('all')
   const [sortBy, setSortBy] = useState('last_queue_attempt')
+  const [sortDir, setSortDir] = useState('desc')
   const [selectedDevice, setSelectedDevice] = useState(null)
   const [queueHistory, setQueueHistory] = useState([])
   const [historyLoading, setHistoryLoading] = useState(false)
   const [showHistoryModal, setShowHistoryModal] = useState(false)
+  const [whitelistEnabled, setWhitelistEnabled] = useState(false)
+  const [allowlistedIds, setAllowlistedIds] = useState(new Set())
+  const [allowlistBusyId, setAllowlistBusyId] = useState(null)
+  const [allowlistError, setAllowlistError] = useState(null)
+  const [deviceActionError, setDeviceActionError] = useState(null)
+  const [confirmBlock, setConfirmBlock] = useState(null)
+  const [confirmResetAll, setConfirmResetAll] = useState(false)
+  const [confirmBusy, setConfirmBusy] = useState(false)
+
+  const loadAllowlistMeta = useCallback(async () => {
+    try {
+      const res = await axios.get('/api/admin/guest-whitelist')
+      setWhitelistEnabled(!!res.data.enabled)
+      const ids = new Set(
+        (Array.isArray(res.data.entries) ? res.data.entries : [])
+          .map((entry) => entry.fingerprint_id)
+          .filter(Boolean)
+      )
+      setAllowlistedIds(ids)
+      setAllowlistError(null)
+    } catch (e) {
+      setAllowlistError(e.response?.data?.error || 'Failed to load whitelist')
+    }
+  }, [])
 
   useEffect(() => {
+    if (!active) return undefined
     loadDevices()
-    const interval = setInterval(loadDevices, 5000)
+    loadAllowlistMeta()
+    const interval = setInterval(() => {
+      loadDevices()
+      loadAllowlistMeta()
+    }, 5000)
     return () => clearInterval(interval)
-  }, [filter, sortBy])
+  }, [filter, sortBy, sortDir, active, loadAllowlistMeta])
 
   const loadDevices = async () => {
     try {
-      const params = { sort: sortBy }
+      const params = { sort: sortBy, order: sortDir }
       if (filter !== 'all') params.status = filter
       const res = await axios.get('/api/admin/devices', { params })
       setDevices(res.data.devices)
@@ -34,37 +64,119 @@ function DeviceManagement() {
     finally { setLoading(false) }
   }
 
+  const toggleSort = (column) => {
+    if (sortBy === column) {
+      setSortDir((dir) => (dir === 'desc' ? 'asc' : 'desc'))
+    } else {
+      setSortBy(column)
+      setSortDir('desc')
+    }
+  }
+
+  const sortHeader = (column, label, className = '') => {
+    const active = sortBy === column
+    return (
+      <th className={`whitespace-nowrap py-2 pr-3 text-left font-medium ${className}`.trim()} aria-sort={active ? (sortDir === 'asc' ? 'ascending' : 'descending') : 'none'}>
+        <button
+          type="button"
+          onClick={() => toggleSort(column)}
+          className={`inline-flex items-center gap-1 rounded-sm text-left transition-colors hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${active ? 'text-primary' : 'text-foreground'}`}
+        >
+          <span>{label}</span>
+          <span className="inline-block w-3 text-xs tabular-nums" aria-hidden="true">
+            {active ? (sortDir === 'asc' ? '↑' : '↓') : ''}
+          </span>
+        </button>
+      </th>
+    )
+  }
+
   const resetCooldown = async (id) => {
+    setDeviceActionError(null)
     try {
       await axios.post(`/api/admin/devices/${id}/reset-cooldown`)
       loadDevices()
-    } catch (e) { dialog.alert('Could not reset the cooldown', 'Try again in a moment.') }
+    } catch (e) {
+      setDeviceActionError(e.response?.data?.error || 'Failed to reset cooldown.')
+    }
   }
 
-  const blockDevice = async (id) => {
-    if (!(await dialog.confirm({ title: 'Block this device?', body: 'This device will not be able to queue songs until you unblock it.', confirmLabel: 'Block device', danger: true }))) return
+  const blockDevice = async (id, skipConfirm = false) => {
+    if (!skipConfirm) {
+      setDeviceActionError(null)
+      setConfirmBlock(id)
+      return
+    }
+    setDeviceActionError(null)
+    setConfirmBusy(true)
     try {
       await axios.post(`/api/admin/devices/${id}/block`)
+      setConfirmBlock(null)
       loadDevices()
-    } catch (e) { dialog.alert('Could not block this device', 'Try again in a moment.') }
+    } catch (e) {
+      setDeviceActionError(e.response?.data?.error || 'Failed to block device.')
+    } finally {
+      setConfirmBusy(false)
+    }
   }
 
   const unblockDevice = async (id) => {
+    setDeviceActionError(null)
     try {
       await axios.post(`/api/admin/devices/${id}/unblock`)
       loadDevices()
-    } catch (e) { dialog.alert('Could not unblock this device', 'Try again in a moment.') }
+    } catch (e) {
+      setDeviceActionError(e.response?.data?.error || 'Failed to unblock device.')
+    }
   }
 
-  const resetAllCooldowns = async () => {
-    if (!(await dialog.confirm({ title: 'Reset all cooldowns?', body: 'Every device can queue again right away.', confirmLabel: 'Reset cooldowns', danger: false }))) return
+  const allowlistDevice = async (id) => {
+    setAllowlistBusyId(id)
+    setAllowlistError(null)
+    try {
+      await axios.post(`/api/admin/devices/${id}/allowlist`)
+      await loadAllowlistMeta()
+    } catch (e) {
+      setAllowlistError(e.response?.data?.error || 'Failed to allow device')
+    } finally {
+      setAllowlistBusyId(null)
+    }
+  }
+
+  const removeAllowlistDevice = async (id) => {
+    setAllowlistBusyId(id)
+    setAllowlistError(null)
+    try {
+      await axios.delete(`/api/admin/devices/${id}/allowlist`)
+      await loadAllowlistMeta()
+    } catch (e) {
+      setAllowlistError(e.response?.data?.error || 'Failed to remove device from whitelist')
+    } finally {
+      setAllowlistBusyId(null)
+    }
+  }
+
+  const resetAllCooldowns = async (skipConfirm = false) => {
+    if (!skipConfirm) {
+      setDeviceActionError(null)
+      setConfirmResetAll(true)
+      return
+    }
+    setDeviceActionError(null)
+    setConfirmBusy(true)
     try {
       await axios.post('/api/admin/devices/reset-all-cooldowns')
+      setConfirmResetAll(false)
       loadDevices()
-    } catch (e) { dialog.alert('Could not reset cooldowns', 'Try again in a moment.') }
+    } catch (e) {
+      setDeviceActionError(e.response?.data?.error || 'Failed to reset cooldowns.')
+    } finally {
+      setConfirmBusy(false)
+    }
   }
 
-  const formatTime = (ts) => ts ? new Date(ts * 1000).toLocaleString() : 'Never'
+  const formatTime = (ts) =>
+    ts ? formatDisplayDateTimeFromUnixSeconds(ts, { fallback: 'Never' }) : 'Never'
   const formatDuration = (s) => s ? `${Math.floor(s / 60)}m ${s % 60}s` : '0s'
 
   const viewQueueHistory = async (id) => {
@@ -72,10 +184,10 @@ function DeviceManagement() {
     setShowHistoryModal(true)
     try {
       const res = await axios.get(`/api/admin/devices/${id}`, { params: { limit: 100 } })
-      setSelectedDevice({ ...res.data.device, display_id: res.data.device.id.substring(0, 8) + '...' })
+      setSelectedDevice({ ...res.data.device, display_id: res.data.device.id })
       setQueueHistory(res.data.attempts || [])
     } catch (e) {
-      dialog.alert('Could not load queue history', 'Try again in a moment.')
+      setDeviceActionError(e.response?.data?.error || 'Failed to load queue history.')
       setShowHistoryModal(false)
     }
     finally { setHistoryLoading(false) }
@@ -88,52 +200,98 @@ function DeviceManagement() {
     return () => window.removeEventListener('keydown', onKey)
   }, [showHistoryModal])
 
-  if (loading) return <Card><CardContent className="py-12 text-center text-muted-foreground">Loading devices...</CardContent></Card>
-
-  const status = (d) => (
-    <div className="flex flex-wrap gap-1">
-      <span className={`inline-block rounded px-2 py-0.5 text-xs font-medium ${d.status === 'blocked' ? 'bg-destructive/15 text-red-700 dark:text-red-300' : 'bg-primary/15 text-primary'}`}>
-        {d.status === 'blocked' ? 'Blocked' : 'Active'}
-      </span>
-      {d.is_cooling_down && <span className="inline-block rounded bg-muted px-2 py-0.5 text-xs">Cooling down</span>}
-    </div>
-  )
-
-  const actions = (d) => (
-    <div className="flex flex-wrap gap-1.5">
-      <Button variant="outline" size="sm" onClick={() => viewQueueHistory(d.id)}>History</Button>
-      {d.status === 'blocked' ? (
-        <Button size="sm" variant="outline" onClick={() => unblockDevice(d.id)}>Unblock</Button>
-      ) : (
+  const deviceActionsMenu = (d) => (
+    <RowActionsMenu
+      label={`Actions for device ${d.display_id}`}
+      busy={allowlistBusyId === d.id}
+    >
+      {({ close }) => (
         <>
-          <Button variant="outline" size="sm" onClick={() => resetCooldown(d.id)} disabled={!d.is_cooling_down}>Reset cooldown</Button>
-          <Button variant="outline" size="sm" className="text-red-600 hover:bg-destructive/10 hover:text-red-700 dark:text-red-400 dark:hover:text-red-300" onClick={() => blockDevice(d.id)}>Block</Button>
+          <RowActionsMenuItem close={close} onClick={() => viewQueueHistory(d.id)}>
+            History
+          </RowActionsMenuItem>
+          {whitelistEnabled && !allowlistedIds.has(d.id) && (
+            <RowActionsMenuItem
+              close={close}
+              disabled={allowlistBusyId === d.id}
+              onClick={() => allowlistDevice(d.id)}
+            >
+              {allowlistBusyId === d.id ? 'Allowing…' : 'Allow'}
+            </RowActionsMenuItem>
+          )}
+          {whitelistEnabled && allowlistedIds.has(d.id) && (
+            <RowActionsMenuItem
+              close={close}
+              disabled={allowlistBusyId === d.id}
+              onClick={() => removeAllowlistDevice(d.id)}
+            >
+              {allowlistBusyId === d.id ? 'Removing…' : 'Unwhitelist'}
+            </RowActionsMenuItem>
+          )}
+          {d.status === 'blocked' ? (
+            <RowActionsMenuItem close={close} onClick={() => unblockDevice(d.id)}>
+              Unblock
+            </RowActionsMenuItem>
+          ) : (
+            <>
+              <RowActionsMenuItem
+                close={close}
+                disabled={!d.is_cooling_down}
+                onClick={() => resetCooldown(d.id)}
+              >
+                Reset cooldown
+              </RowActionsMenuItem>
+              <RowActionsMenuItem
+                close={close}
+                destructive
+                onClick={(e) => blockDevice(d.id, e.shiftKey)}
+              >
+                Block
+              </RowActionsMenuItem>
+            </>
+          )}
         </>
       )}
-    </div>
+    </RowActionsMenu>
   )
+
+  if (loading) {
+    return (
+      <div className="w-full">
+        <Card><CardContent className="py-12 text-center text-muted-foreground">Loading devices...</CardContent></Card>
+      </div>
+    )
+  }
 
   return (
     <div className="w-full space-y-4">
-      <PageHeader title="Devices" description="See who has used this queue and manage cooldowns and blocks." />
-      <div className="flex flex-col flex-wrap gap-3 sm:flex-row sm:items-center">
-        <div className="flex min-w-0 flex-col gap-1 sm:flex-row sm:items-center sm:gap-2">
-          <label htmlFor="device-filter" className="shrink-0 text-sm font-medium">Filter</label>
-          <select id="device-filter" value={filter} onChange={(e) => setFilter(e.target.value)} className="admin-select sm:w-auto">
-            <option value="all">All devices</option>
+      {allowlistError && (
+        <p className="text-sm text-destructive" role="alert">
+          {allowlistError}
+        </p>
+      )}
+      {deviceActionError && (
+        <p className="text-sm text-destructive" role="alert">
+          {deviceActionError}
+        </p>
+      )}
+      <div className="flex flex-col sm:flex-row sm:items-end flex-wrap gap-4">
+        <div className="flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-2 min-w-0">
+          <label htmlFor="device-filter" className="text-sm font-medium sm:font-normal shrink-0">Filter</label>
+          <select id="device-filter" value={filter} onChange={(e) => setFilter(e.target.value)} className="min-h-[44px] w-full rounded-md border bg-background px-3 py-2 text-base sm:h-9 sm:min-h-0 sm:w-auto sm:py-0 sm:text-sm">
+            <option value="all">All Devices</option>
             <option value="active">Active</option>
             <option value="blocked">Blocked</option>
           </select>
         </div>
-        <div className="flex min-w-0 flex-col gap-1 sm:flex-row sm:items-center sm:gap-2">
-          <label htmlFor="device-sort" className="shrink-0 text-sm font-medium">Sort by</label>
-          <select id="device-sort" value={sortBy} onChange={(e) => setSortBy(e.target.value)} className="admin-select sm:w-auto">
-            <option value="last_queue_attempt">Last activity</option>
-            <option value="first_seen">First seen</option>
-            <option value="cooldown_expires">Cooldown expiry</option>
-          </select>
-        </div>
-        <Button variant="outline" onClick={resetAllCooldowns}>Reset all cooldowns</Button>
+        <Button
+          variant="outline"
+          onClick={(e) => resetAllCooldowns(e.shiftKey)}
+          className="min-h-[44px] w-full px-3 leading-none shadow-none sm:h-9 sm:min-h-0 sm:w-auto"
+          aria-label="Reset all cooldowns (hold Shift to skip confirm)"
+        >
+          Reset All Cooldowns
+        </Button>
       </div>
 
       {devices.length === 0 ? (
@@ -142,18 +300,26 @@ function DeviceManagement() {
         </Card>
       ) : (
         <>
+          {/* Mobile: stacked cards (main has overflow-x-hidden, so tables cannot scroll) */}
           <div className="space-y-3 md:hidden">
             {devices.map((d) => (
               <Card key={d.id}>
-                <CardContent className="space-y-3 p-4">
+                <CardContent className="space-y-3 pt-4">
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
                       <p className="font-mono text-xs text-muted-foreground" title={d.id}>{d.display_id}</p>
                       <p className="mt-0.5 truncate font-medium">{d.username || 'No username'}</p>
                     </div>
-                    <div className="shrink-0">{status(d)}</div>
+                    <div className="flex shrink-0 flex-wrap justify-end gap-1">
+                      <span className={`inline-block rounded px-2 py-0.5 text-xs font-medium ${d.status === 'blocked' ? 'bg-destructive/20 text-destructive' : 'bg-primary/20 text-primary'}`}>
+                        {d.status === 'blocked' ? 'BLOCKED' : 'ACTIVE'}
+                      </span>
+                      {d.is_cooling_down && (
+                        <span className="inline-block rounded bg-muted px-2 py-0.5 text-xs">COOLING DOWN</span>
+                      )}
+                    </div>
                   </div>
-                  <dl className="grid gap-2 text-sm">
+                  <dl className="grid grid-cols-1 gap-2 text-sm">
                     <div className="flex justify-between gap-3">
                       <dt className="text-muted-foreground">First seen</dt>
                       <dd className="text-right tabular-nums">{formatTime(d.first_seen)}</dd>
@@ -164,39 +330,62 @@ function DeviceManagement() {
                     </div>
                     <div className="flex justify-between gap-3">
                       <dt className="text-muted-foreground">Cooldown</dt>
-                      <dd className="text-right tabular-nums">{d.is_cooling_down ? formatDuration(d.cooldown_remaining) : 'None'}</dd>
+                      <dd className="text-right">{d.is_cooling_down ? formatDuration(d.cooldown_remaining) : 'None'}</dd>
                     </div>
                   </dl>
-                  {actions(d)}
+                  <div className="flex justify-end">{deviceActionsMenu(d)}</div>
                 </CardContent>
               </Card>
             ))}
           </div>
+
+          {/* Desktop table */}
           <Card className="hidden md:block">
-            <CardContent className="p-4 lg:p-6">
+            <CardContent className="pt-6">
               <div className="overflow-x-auto">
-                <table className="admin-table">
+                <table className="w-full min-w-[44rem] table-fixed text-sm">
+                  <colgroup>
+                    <col className="w-[10rem]" />
+                    <col className="w-[8rem]" />
+                    <col className="w-[10rem]" />
+                    <col className="w-[9.5rem]" />
+                    <col className="w-[9.5rem]" />
+                    <col className="w-[6.5rem]" />
+                    <col className="w-[4.5rem]" />
+                  </colgroup>
                   <thead>
-                    <tr>
-                      <th>Device ID</th>
-                      <th>Username</th>
-                      <th>Status</th>
-                      <th>First seen</th>
-                      <th>Last activity</th>
-                      <th>Cooldown</th>
-                      <th>Actions</th>
+                    <tr className="border-b">
+                      {sortHeader('id', 'Device ID')}
+                      {sortHeader('username', 'Username')}
+                      {sortHeader('status', 'Status')}
+                      {sortHeader('first_seen', 'First Seen')}
+                      {sortHeader('last_queue_attempt', 'Last Activity')}
+                      {sortHeader('cooldown_expires', 'Cooldown')}
+                      <th className="whitespace-nowrap py-2 text-right font-medium">Actions</th>
                     </tr>
                   </thead>
                   <tbody>
                     {devices.map((d) => (
-                      <tr key={d.id}>
-                        <td className="font-mono text-xs" title={d.id}>{d.display_id}</td>
-                        <td>{d.username || '-'}</td>
-                        <td>{status(d)}</td>
-                        <td className="tabular-nums">{formatTime(d.first_seen)}</td>
-                        <td className="tabular-nums">{formatTime(d.last_queue_attempt)}</td>
-                        <td className="tabular-nums">{d.is_cooling_down ? formatDuration(d.cooldown_remaining) : 'None'}</td>
-                        <td>{actions(d)}</td>
+                      <tr key={d.id} className="border-b">
+                        <td className="whitespace-nowrap py-2 pr-3 font-mono text-xs" title={d.id}>{d.display_id}</td>
+                        <td className="truncate py-2 pr-3">{d.username || '-'}</td>
+                        <td className="whitespace-nowrap py-2 pr-3">
+                          <span className={`inline-block rounded px-2 py-0.5 text-xs font-medium ${d.status === 'blocked' ? 'bg-destructive/20 text-destructive' : 'bg-primary/20 text-primary'}`}>
+                            {d.status === 'blocked' ? 'BLOCKED' : 'ACTIVE'}
+                          </span>
+                          <span
+                            className={`ml-1 inline-block rounded bg-muted px-2 py-0.5 text-xs ${d.is_cooling_down ? '' : 'invisible'}`}
+                            aria-hidden={!d.is_cooling_down}
+                          >
+                            COOLING DOWN
+                          </span>
+                        </td>
+                        <td className="whitespace-nowrap py-2 pr-3 tabular-nums">{formatTime(d.first_seen)}</td>
+                        <td className="whitespace-nowrap py-2 pr-3 tabular-nums">{formatTime(d.last_queue_attempt)}</td>
+                        <td className="whitespace-nowrap py-2 pr-3 tabular-nums">
+                          {d.is_cooling_down ? formatDuration(d.cooldown_remaining) : 'None'}
+                        </td>
+                        <td className="py-2 text-right">{deviceActionsMenu(d)}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -208,51 +397,107 @@ function DeviceManagement() {
       )}
 
       {showHistoryModal && createPortal(
-        <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/50 p-4" role="dialog" aria-modal="true" aria-labelledby="history-title" onClick={() => setShowHistoryModal(false)}>
-          <div className="dialog-enter flex max-h-[80dvh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl border bg-background shadow-xl dark:bg-card dark:shadow-none" onClick={(e) => e.stopPropagation()}>
-            <div className="flex items-center justify-between border-b p-4">
-              <h2 id="history-title" className="font-display text-lg font-semibold">Queue history</h2>
-              <Button variant="ghost" size="sm" autoFocus aria-label="Close queue history" onClick={() => setShowHistoryModal(false)}><X className="h-4 w-4" aria-hidden /></Button>
+        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 p-0 sm:items-center sm:p-4" onClick={() => setShowHistoryModal(false)}>
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="device-history-title"
+            className="flex max-h-[90dvh] w-full max-w-4xl flex-col overflow-hidden rounded-t-xl border bg-card shadow-lg sm:rounded-xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between gap-3 border-b p-4">
+              <h2 id="device-history-title" className="font-semibold">Queue History</h2>
+              <Button aria-label="Close queue history" variant="ghost" size="sm" onClick={() => setShowHistoryModal(false)}>×</Button>
             </div>
-            {selectedDevice && !historyLoading && (
-              <dl className="grid gap-x-6 gap-y-1 border-b p-4 text-sm sm:grid-cols-2">
-                <div className="flex gap-2"><dt className="text-muted-foreground">Device ID</dt><dd className="font-mono text-xs leading-5">{selectedDevice.display_id}</dd></div>
-                {selectedDevice.username && <div className="flex gap-2"><dt className="text-muted-foreground">Username</dt><dd>{selectedDevice.username}</dd></div>}
-                <div className="flex gap-2"><dt className="text-muted-foreground">Status</dt><dd className="capitalize">{selectedDevice.status}</dd></div>
-                <div className="flex gap-2"><dt className="text-muted-foreground">First seen</dt><dd className="tabular-nums">{formatTime(selectedDevice.first_seen)}</dd></div>
-              </dl>
+            {selectedDevice && (
+              <div className="space-y-1 border-b p-4 text-sm">
+                <div>
+                  <strong>Device ID:</strong>{' '}
+                  <span className="break-all font-mono text-xs">{selectedDevice.display_id || selectedDevice.id}</span>
+                </div>
+                {selectedDevice.username && <div><strong>Username:</strong> {selectedDevice.username}</div>}
+                <div><strong>Status:</strong> {selectedDevice.status}</div>
+                <div><strong>First Seen:</strong> {formatTime(selectedDevice.first_seen)}</div>
+              </div>
             )}
-            <div className="min-h-0 flex-1 overflow-auto p-4">
+            <div className="overflow-auto p-4">
               {historyLoading ? <div className="text-center text-muted-foreground">Loading...</div> :
-                queueHistory.length === 0 ? <div className="text-center text-muted-foreground">No queue history</div> :
-                <table className="admin-table">
-                  <thead>
-                    <tr>
-                      <th>Time</th>
-                      <th>Track</th>
-                      <th>Artist</th>
-                      <th>Status</th>
-                      <th>Error</th>
-                    </tr>
-                  </thead>
-                  <tbody>
+                queueHistory.length === 0 ? <div className="text-center text-muted-foreground">No queue history</div> : (
+                <>
+                  <div className="space-y-3 md:hidden">
                     {queueHistory.map((a) => (
-                      <tr key={a.id}>
-                        <td className="tabular-nums">{formatTime(a.timestamp)}</td>
-                        <td>{a.track_name || '-'}</td>
-                        <td>{a.artist_name || '-'}</td>
-                        <td><span className="font-medium">{a.status}</span></td>
-                        <td className="text-muted-foreground">{a.error_message || '-'}</td>
-                      </tr>
+                      <div key={a.id} className="rounded-lg border border-border p-3 text-sm">
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="flex min-w-0 flex-1 items-center gap-2">
+                            <p className="min-w-0 flex-1 font-medium leading-snug">{a.track_name || '-'}</p>
+                            <CopyTrackIdButton trackId={a.track_id} compact />
+                          </div>
+                          <span className="shrink-0 text-xs font-medium uppercase text-muted-foreground">{a.status}</span>
+                        </div>
+                        <p className="mt-1 text-muted-foreground">{a.artist_name || '-'}</p>
+                        <p className="mt-2 text-xs tabular-nums text-muted-foreground">{formatTime(a.timestamp)}</p>
+                        {a.error_message && (
+                          <p className="mt-1 text-xs text-destructive">{a.error_message}</p>
+                        )}
+                      </div>
                     ))}
-                  </tbody>
-                </table>
-              }
+                  </div>
+                  <table className="hidden w-full min-w-[40rem] text-sm md:table">
+                    <thead>
+                      <tr className="border-b">
+                        <th className="whitespace-nowrap py-2 pr-3 text-left font-medium">Time</th>
+                        <th className="whitespace-nowrap py-2 pr-3 text-left font-medium">Track</th>
+                        <th className="whitespace-nowrap py-2 pr-3 text-left font-medium">Artist</th>
+                        <th className="whitespace-nowrap py-2 pr-3 text-left font-medium">Status</th>
+                        <th className="whitespace-nowrap py-2 text-left font-medium">Error</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {queueHistory.map((a) => (
+                        <tr key={a.id} className="border-b">
+                          <td className="whitespace-nowrap py-2 pr-3">{formatTime(a.timestamp)}</td>
+                          <td className="py-2 pr-3">
+                            <div className="flex items-center gap-2 min-w-0">
+                              <span className="min-w-0 truncate">{a.track_name || '-'}</span>
+                              <CopyTrackIdButton trackId={a.track_id} compact />
+                            </div>
+                          </td>
+                          <td className="py-2 pr-3">{a.artist_name || '-'}</td>
+                          <td className="whitespace-nowrap py-2 pr-3"><span className="font-medium">{a.status}</span></td>
+                          <td className="py-2 text-muted-foreground">{a.error_message || '-'}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </>
+              )}
             </div>
           </div>
         </div>,
         document.body
       )}
+
+      <ConfirmDialog
+      open={!!confirmBlock}
+      title="Block this device?"
+      body="This device will no longer be able to queue songs. You can unblock it later from this page."
+      confirmLabel="Block"
+      danger
+      busy={confirmBusy}
+      onConfirm={() => blockDevice(confirmBlock, true)}
+      onClose={() => !confirmBusy && setConfirmBlock(null)}
+    />
+
+    <ConfirmDialog
+      open={confirmResetAll}
+      title="Reset cooldowns for all devices?"
+      body="This will clear the cooldown timer for every device immediately."
+      confirmLabel="Reset all"
+      danger
+      busy={confirmBusy}
+      onConfirm={() => resetAllCooldowns(true)}
+      onClose={() => !confirmBusy && setConfirmResetAll(false)}
+    />
     </div>
   )
 }

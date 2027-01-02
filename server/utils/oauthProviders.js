@@ -1,16 +1,17 @@
 const axios = require('axios');
-const { getGoogleOAuthConfig, getGithubOAuthConfig } = require('./platformSettings');
+const { getGoogleOAuthConfig, getGithubOAuthConfig, getDiscordOAuthConfig } = require('./platformSettings');
 const { createOAuthState } = require('./oauthState');
 
-const LABELS = { google: 'Google', github: 'GitHub' };
+const LABELS = { google: 'Google', github: 'GitHub', discord: 'Discord' };
+const CONFIG = { google: getGoogleOAuthConfig, github: getGithubOAuthConfig, discord: getDiscordOAuthConfig };
 
 async function getProviderConfig(provider) {
-  return provider === 'google' ? getGoogleOAuthConfig() : getGithubOAuthConfig();
+  return CONFIG[provider]();
 }
 
-/** Start a Google or GitHub flow and return the provider authorize URL. */
+/** Start a Google, GitHub or Discord flow and return the provider authorize URL. */
 async function startOAuth(res, opts) {
-  const { provider, flow } = opts;
+  const { provider } = opts;
   const config = await getProviderConfig(provider);
   if (!config.clientId || !config.clientSecret) {
     const err = new Error(`${LABELS[provider]} OAuth not configured`);
@@ -29,10 +30,20 @@ async function startOAuth(res, opts) {
     });
     return `https://accounts.google.com/o/oauth2/v2/auth?${params}`;
   }
+  if (provider === 'discord') {
+    const params = new URLSearchParams({
+      client_id: config.clientId,
+      redirect_uri: redirectUri,
+      response_type: 'code',
+      scope: 'identify',
+      state
+    });
+    return `https://discord.com/api/oauth2/authorize?${params}`;
+  }
   const params = new URLSearchParams({
     client_id: config.clientId,
     redirect_uri: redirectUri,
-    scope: flow === 'account' ? 'read:user user:email' : 'read:user',
+    scope: 'read:user user:email',
     state
   });
   return `https://github.com/login/oauth/authorize?${params}`;
@@ -60,6 +71,27 @@ async function fetchOAuthProfile(provider, code, redirectUri) {
       timeout: 10000
     });
     return userRes.data?.id ? { profile: userRes.data } : null;
+  }
+
+  if (provider === 'discord') {
+    const tokenRes = await axios.post(
+      'https://discord.com/api/oauth2/token',
+      new URLSearchParams({
+        client_id: config.clientId,
+        client_secret: config.clientSecret,
+        code,
+        redirect_uri: redirectUri,
+        grant_type: 'authorization_code'
+      }),
+      { headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, timeout: 10000 }
+    );
+    const accessToken = tokenRes.data?.access_token;
+    if (!accessToken) return null;
+    const userRes = await axios.get('https://discord.com/api/users/@me', {
+      headers: { Authorization: `Bearer ${accessToken}` },
+      timeout: 10000
+    });
+    return userRes.data?.id ? { profile: userRes.data, refreshToken: tokenRes.data.refresh_token || null } : null;
   }
 
   const tokenRes = await axios.post(

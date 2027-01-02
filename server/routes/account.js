@@ -66,7 +66,11 @@ router.get('/settings/platform', routeHandler('platform_settings_load_failed', '
     settings: await getAccountSettingsPayload(),
     runtime: {
       publicOrigin: getPublicOrigin(),
-      oauthRedirectUris: { google: getOAuthRedirectUri('google'), github: getOAuthRedirectUri('github') },
+      oauthRedirectUris: {
+        google: await getOAuthRedirectUri('google'),
+        github: await getOAuthRedirectUri('github'),
+        discord: await getOAuthRedirectUri('discord')
+      },
       port: process.env.PORT || '5000',
       nodeEnv: process.env.NODE_ENV || 'development',
       sessionSecretConfigured: !!process.env.SESSION_SECRET,

@@ -24,7 +24,7 @@ Passwords need at least 8 characters. Queues, Updates and Settings navigation on
 
 Google and GitHub sign-in buttons appear only when those apps are configured. They sign in an existing account with a matching verified email and never create a new one.
 
-Each provider has one fixed callback, `{origin}/api/oauth/google/callback` and `{origin}/api/oauth/github/callback`. Server-side state records whether the flow is account sign-in or guest sign-in for a queue, and returns the visitor to that queue or to the dashboard.
+Each provider has one fixed callback, `{origin}/api/oauth/google/callback`, `{origin}/api/oauth/github/callback` and `{origin}/api/oauth/discord/callback`. Server-side state records whether the flow is account sign-in or guest sign-in for a queue, and returns the visitor to that queue or to the dashboard.
 
 Spotify connections for every queue return to `/api/platform/account/spotify/callback` on `PUBLIC_ORIGIN`. Spotify only accepts HTTPS or loopback HTTP, so a plain HTTP origin uses `127.0.0.1` as the callback host. When the browser is on a non-loopback address, Connect Spotify opens the queue admin's **Spotify** tab, where the owner can paste the loopback address Spotify redirected to.
 
@@ -37,13 +37,18 @@ Platform session APIs live under `{origin}/api/platform/*` (see [API.md](./API.m
 | Queue a song | `{origin}/{slug}` |
 | Bigscreen / party display | `{origin}/{slug}/display` or `{origin}/{slug}/bigscreen` |
 | Song lists (when enabled) | `{origin}/{slug}/songs` |
-| OAuth link consent | `{origin}/{slug}/oauth/link-consent` |
 
 Instance APIs: `{origin}/{slug}/api/*`.
 
 An unknown `{slug}` on any of these pages or on `{origin}/{slug}/admin` shows a **Queue not found** page. The production server returns HTTP 404 for it. A disabled queue shows **Queue unavailable**.
 
 Guests are identified by an `HttpOnly` `fingerprint_id` cookie. It is marked `Secure` only on HTTPS connections, so it also works over plain HTTP on a local network.
+
+The guest page checks access in this order:
+
+1. **Sign in to continue** when the queue requires Google, GitHub or Discord, or one of several providers. Signing in creates or extends a guest identity and starts a guest session for that queue.
+2. **Invite only** when the allowlist is on and the guest is not on it. The guest can send an access request.
+3. **What should we call you?** when a display name is required and missing.
 
 When Spotify is not set up, not connected or rejecting its credentials, the guest page explains that the queue is not ready. The host also sees a link to fix it.
 

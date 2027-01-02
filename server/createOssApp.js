@@ -25,6 +25,7 @@ const configRouter = require('./routes/config');
 const authRouter = require('./routes/auth');
 const githubAuthRouter = require('./routes/github-auth');
 const googleAuthRouter = require('./routes/google-auth');
+const discordAuthRouter = require('./routes/discord-auth');
 const oauthCallbacksRouter = require('./routes/oauth-callbacks');
 const prequeueRouter = require('./routes/prequeue');
 const platformAuthRouter = require('./routes/platform-auth');
@@ -32,7 +33,6 @@ const platformInstancesRouter = require('./routes/platform-instances');
 const accountRouter = require('./routes/account');
 const statusRouter = require('./routes/status');
 const songListsRouter = require('./routes/song-lists');
-const oauthLinkConsentRouter = require('./routes/oauth-link-consent');
 const ossReleasesRouter = require('./routes/oss-releases');
 const { registerRootRedirectRoutes } = require('./utils/defaultQueueRedirect');
 
@@ -102,9 +102,9 @@ async function createOssApp(options = {}) {
   instanceApi.use('/auth', authRouter);
   instanceApi.use('/github', githubAuthRouter);
   instanceApi.use('/google', googleAuthRouter);
+  instanceApi.use('/discord', discordAuthRouter);
   instanceApi.use('/prequeue', prequeueRouter);
   instanceApi.use('/song-lists', songListsRouter);
-  instanceApi.use('/oauth-link-consent', oauthLinkConsentRouter);
   app.use('/:instanceSlug/api', instanceApi);
 
   app.use('/api/v1', (req, res) => {
@@ -192,7 +192,6 @@ function attachOssProductionSpa(app) {
   app.get('/:instanceSlug/display', clientPage);
   app.get('/:instanceSlug/bigscreen', clientPage);
   app.get('/:instanceSlug/songs', clientPage);
-  app.get('/:instanceSlug/oauth/link-consent', clientPage);
   app.get('/:instanceSlug', (req, res, next) => {
     if (req.path.startsWith('/api')) return next();
     return clientPage(req, res, next);
@@ -239,9 +238,7 @@ function isClientPagePath(pathname) {
   return (
     sub === '/display' ||
     sub === '/bigscreen' ||
-    sub === '/songs' ||
-    sub === '/oauth/link-consent' ||
-    sub.startsWith('/oauth/link-consent/')
+    sub === '/songs'
   );
 }
 

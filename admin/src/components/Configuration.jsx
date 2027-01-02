@@ -10,6 +10,8 @@ import { Button } from './ui/button'
 import { Input } from './ui/input'
 import { Switch } from './ui/switch'
 import { NumberInput } from './ui/number-input'
+import GuestAuthModeSelect from './GuestAuthModeSelect'
+import { canonicalGuestAuthMode } from '@/lib/guestAuthModes'
 import {
   VOTE_BUMP_FIRST_THRESHOLD_MIN,
   VOTE_BUMP_FIRST_THRESHOLD_MAX,
@@ -28,6 +30,7 @@ const isDemoMode = import.meta.env.VITE_DEMO_MODE === 'true'
 
 const toggle = (key, label, help, defaultOn = false) => ({ key, label, help, type: 'toggle', fallback: defaultOn ? 'true' : 'false' })
 const number = (key, label, help, fallback, min) => ({ key, label, help, type: 'number', fallback, min })
+const mode = (key, label) => ({ key, label, type: 'mode', fallback: 'off' })
 const text = (key, label, help, placeholder) => ({ key, label, help, type: 'text', fallback: '', placeholder })
 
 const SECTIONS = [
@@ -45,12 +48,13 @@ const SECTIONS = [
   {
     id: 'config-guests',
     title: 'Guests',
-    description: 'Display name, sign-in and invite-only access.',
+    description: 'Display name, OAuth sign-in, and invite-only access. For each provider, Off skips it, Required means every guest must link it, and One of adds it to a group where the guest links at least one member after all Required providers are done.',
     items: [
-      toggle('require_username', 'Require username on first visit', 'Prompt guests to enter a username before queueing.'),
-      toggle('require_github_auth', 'Require GitHub sign-in', 'Guests must sign in with GitHub to queue or vote. Add a GitHub app in account settings under OAuth apps.'),
-      toggle('require_google_auth', 'Require Google sign-in', 'Guests must sign in with Google to queue or vote. Add a Google app in account settings under OAuth apps.'),
-      toggle('guest_whitelist_enabled', 'Invite-only (guest allowlist)', 'Only fingerprints or accounts on the allowlist tab can queue.')
+      toggle('require_username', 'Require display name', 'Ask for a name after sign-in rules are satisfied.'),
+      mode('require_google_auth', 'Google'),
+      mode('require_github_auth', 'GitHub'),
+      mode('require_discord_auth', 'Discord'),
+      toggle('guest_whitelist_enabled', 'Invite-only allowlist', 'Only guests on the Whitelist tab can queue or vote.')
     ]
   },
   {
@@ -115,6 +119,7 @@ const ITEMS = SECTIONS.flatMap((section) => section.items)
 
 function valueOf(source, item) {
   const value = source[item.key]
+  if (item.type === 'mode') return canonicalGuestAuthMode(value)
   if (item.type === 'toggle') {
     if (item.fallback === 'true') return value === 'false' ? 'false' : 'true'
     return value === 'true' ? 'true' : 'false'
@@ -142,6 +147,7 @@ function ConfigItem({ item, value, dirty, onChange, onBlur, onSave, saving, disa
           {item.type === 'toggle' && (
             <Switch id={id} disabled={disabled} aria-describedby={item.help ? `${id}-help` : undefined} checked={value === 'true'} onCheckedChange={(on) => onChange(on ? 'true' : 'false')} />
           )}
+          {item.type === 'mode' && <GuestAuthModeSelect id={id} label={item.label} value={value} onChange={onChange} />}
           {item.type === 'number' && (
             <NumberInput id={id} aria-describedby={item.help ? `${id}-help` : undefined} value={value} min={item.min} max={item.max} step={item.step} disabled={disabled} onBlur={onBlur} onChange={(e) => onChange(e.target.value)} className={item.step ? 'w-28' : 'w-24'} />
           )}
@@ -283,7 +289,7 @@ function Configuration() {
     setSaving(true)
     try {
       await axios.put(`/api/config/${item.key}`, { value })
-      setSaved((prev) => ({ ...prev, [item.key]: value }))
+      setSaved((prev) => ({ ...prev, [item.key]: value, ...(item.key === 'guest_whitelist_enabled' && value === 'true' ? { require_username: 'true' } : {}) }))
       flash('Configuration updated.')
     } catch (e) {
       dialog.alert('Could not save this setting', e.response?.data?.error || 'Try again in a moment.')
@@ -341,15 +347,22 @@ function Configuration() {
 
   const renderItem = (item) => {
     const growth = item.key === 'vote_bump_growth'
+    const forcedName = item.key === 'require_username' && draft.guest_whitelist_enabled === 'true'
+    let value = item.type === 'toggle' ? valueOf(draft, item) : (draft[item.key] ?? item.fallback)
+    if (forcedName) value = 'true'
     return (
       <ConfigItem
         key={item.key}
-        item={item}
-        value={item.type === 'toggle' ? valueOf(draft, item) : (draft[item.key] ?? item.fallback)}
+        item={forcedName ? { ...item, help: 'Always on while invite-only allowlist is enabled.' } : item}
+        value={value}
         dirty={dirtyKeys.has(item.key)}
         saving={saving}
-        disabled={!!item.needs && draft[item.needs] !== 'true'}
-        onChange={(value) => setDraft((prev) => ({ ...prev, [item.key]: growth ? normalizeGrowthInput(value) : value }))}
+        disabled={forcedName || (!!item.needs && draft[item.needs] !== 'true')}
+        onChange={(next) => setDraft((prev) => ({
+          ...prev,
+          [item.key]: growth ? normalizeGrowthInput(next) : next,
+          ...(item.key === 'guest_whitelist_enabled' && next === 'true' ? { require_username: 'true' } : {})
+        }))}
         onBlur={growth ? () => setDraft((prev) => ({ ...prev, vote_bump_growth: formatGrowthValue(prev.vote_bump_growth) })) : undefined}
         onSave={() => saveOne(item)}
       />

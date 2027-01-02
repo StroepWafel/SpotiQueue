@@ -29,5 +29,6 @@ function callback(provider) {
 
 router.get('/google/callback', callback('google'));
 router.get('/github/callback', callback('github'));
+router.get('/discord/callback', callback('discord'));
 
 module.exports = router;

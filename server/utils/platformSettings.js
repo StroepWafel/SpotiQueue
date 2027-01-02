@@ -17,10 +17,13 @@ const ENV_FALLBACK = {
   smtp_from: 'SMTP_FROM',
   google_client_id: 'GOOGLE_CLIENT_ID',
   google_client_secret: 'GOOGLE_CLIENT_SECRET',
+  google_redirect_uri: 'GOOGLE_REDIRECT_URI',
   github_client_id: 'GITHUB_CLIENT_ID',
   github_client_secret: 'GITHUB_CLIENT_SECRET',
+  github_redirect_uri: 'GITHUB_REDIRECT_URI',
   discord_client_id: 'DISCORD_CLIENT_ID',
   discord_client_secret: 'DISCORD_CLIENT_SECRET',
+  discord_redirect_uri: 'DISCORD_REDIRECT_URI',
   spotify_account_redirect_uri: 'SPOTIFY_ACCOUNT_REDIRECT_URI',
   spotify_require_byo: 'SPOTIFY_REQUIRE_BYO',
   spotify_client_id: 'SPOTIFY_CLIENT_ID',
@@ -39,10 +42,13 @@ const DEFAULTS = {
   smtp_from: '',
   google_client_id: '',
   google_client_secret: '',
+  google_redirect_uri: '',
   github_client_id: '',
   github_client_secret: '',
+  github_redirect_uri: '',
   discord_client_id: '',
   discord_client_secret: '',
+  discord_redirect_uri: '',
   spotify_account_redirect_uri: '',
   spotify_require_byo: 'true',
   spotify_client_id: '',
@@ -163,7 +169,7 @@ async function getAccountSettingsPayload() {
 }
 
 const LOG_LEVELS = new Set(['debug', 'info', 'warn', 'error']);
-const URL_KEYS = new Set(['spotify_account_redirect_uri']);
+const URL_KEYS = new Set(['spotify_account_redirect_uri', 'google_redirect_uri', 'github_redirect_uri', 'discord_redirect_uri']);
 
 function validateSetting(key, value) {
   const fail = (message) => {
@@ -196,6 +202,7 @@ function validateSetting(key, value) {
       fail('Redirect URI must be an http or https URL');
     }
     if (url.protocol !== 'https:' && url.protocol !== 'http:') fail('Redirect URI must be an http or https URL');
+    if (key !== 'spotify_account_redirect_uri') return v;
     const { isSpotifyLoopbackHost } = require('./domains');
     if (url.protocol === 'http:' && !isSpotifyLoopbackHost(url.hostname) && url.hostname !== 'localhost') {
       fail('Spotify only accepts HTTPS redirect URIs, or HTTP on 127.0.0.1');
