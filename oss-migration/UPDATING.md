@@ -44,7 +44,6 @@ Updates started from the Updates page log to `.deploy/update.log`. The last resu
 
 | Option | Environment default | Behavior |
 |--------|---------------------|----------|
-| Show update button | `OSS_UI_UPDATE_ENABLED` (on) | Allows updates from the Updates page. |
 | Track main branch | `OSS_TRACK_MAIN_ENABLED` (off) | Installs the newest commit on `main` instead of the latest release. |
 | Auto-update | `OSS_AUTO_UPDATE_ENABLED` (off) | Checks every hour and installs new updates. A failed update is not retried until a newer one appears. |
 

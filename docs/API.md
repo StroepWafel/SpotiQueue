@@ -46,7 +46,7 @@ Prefix legend:
 | GET | `/api/platform/releases/status` | Running version, GitHub releases, unread notes and updater state. `refresh=1` bypasses the cache |
 | GET | `/api/platform/releases/updater` | Updater state and the last update run |
 | POST | `/api/platform/releases/acknowledge` | Mark release notes up to `tag` as read |
-| PATCH | `/api/platform/releases/settings` | `uiUpdateEnabled`, `autoUpdateEnabled`, `trackMainEnabled` and `webhookSecret` |
+| PATCH | `/api/platform/releases/settings` | `autoUpdateEnabled`, `trackMainEnabled` and `webhookSecret` |
 | POST | `/api/platform/releases/trigger-update` | Install the latest release, or `main` when tracking it. After `npm run fake-update:on`, run a test update that leaves the current version installed |
 | POST | `/api/platform/releases/github-webhook` | GitHub push webhook for `main` (raw body, signed with the webhook secret) |
 

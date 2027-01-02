@@ -19,7 +19,6 @@ const FAKE_UPDATE_REF = 'test';
 const FAKE_UPDATE_PHASE_MS = 1500;
 
 const TOGGLE_KEYS = {
-  uiUpdateEnabled: 'oss_ui_update_enabled',
   autoUpdateEnabled: 'oss_auto_update_enabled',
   trackMainEnabled: 'oss_track_main_enabled',
   fakeUpdateEnabled: 'oss_fake_update_enabled',
@@ -27,7 +26,6 @@ const TOGGLE_KEYS = {
 };
 
 const TOGGLES = {
-  uiUpdateEnabled: { env: 'OSS_UI_UPDATE_ENABLED', fallback: true },
   autoUpdateEnabled: { env: 'OSS_AUTO_UPDATE_ENABLED', fallback: false },
   trackMainEnabled: { env: 'OSS_TRACK_MAIN_ENABLED', fallback: false }
 };

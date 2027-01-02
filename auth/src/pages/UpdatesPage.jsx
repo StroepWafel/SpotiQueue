@@ -14,7 +14,6 @@ import { ReleaseNotesList } from '@/components/ReleaseNotes'
 import ProductHeader, { PAGE_SHELL } from '@/components/ProductHeader'
 
 const OPTIONS = [
-  { key: 'uiUpdateEnabled', label: 'Show update button', help: 'Allow installing updates from this page.', needsUpdater: true },
   { key: 'trackMainEnabled', label: 'Track main branch', help: 'Install the newest commit on main instead of the latest release.' },
   { key: 'autoUpdateEnabled', label: 'Auto-update', help: 'Check every hour and install new updates automatically.', needsUpdater: true }
 ]
@@ -148,7 +147,7 @@ export default function UpdatesPage() {
   const target = status?.updateTarget
   const testUpdate = target?.kind === 'test'
   const targetLabel = testUpdate ? 'test update' : target?.kind === 'branch' ? 'main' : target?.ref
-  const canUpdate = !!settings.uiUpdateEnabled && (!!updater.supported || testUpdate)
+  const canUpdate = !!updater.supported || testUpdate
 
   return (
     <div className="product-shell flex min-h-dvh flex-col">

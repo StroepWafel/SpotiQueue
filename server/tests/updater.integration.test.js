@@ -61,7 +61,7 @@ describe('release notes and updater', { skip }, () => {
     assert.deepEqual(body.releasesSinceAcknowledged.map((r) => r.tag), ['v1.2.0', 'v1.1.0']);
     assert.equal(body.updateAvailable, true);
     assert.equal(body.updateTarget.ref, 'v1.2.0');
-    assert.equal(body.settings.uiUpdateEnabled, true);
+    assert.equal(body.settings.uiUpdateEnabled, undefined);
 
     assert.equal((await api('/acknowledge', { body: { tag: 'v1.2.0' } })).status, 200);
     assert.equal((await api('/status')).body.hasUnacknowledged, false);
@@ -107,9 +107,21 @@ describe('release notes and updater', { skip }, () => {
     await settle();
   });
 
-  it('respects the update button setting', async () => {
-    await settings({ uiUpdateEnabled: false });
-    assert.equal((await api('/trigger-update', { body: {} })).status, 403);
+  it('ignores the removed update-button setting and still installs from the page', async () => {
+    process.env.OSS_UI_UPDATE_ENABLED = 'false';
+    try {
+      await app.db.query(
+        `INSERT INTO platform_settings (key, value, updated_at) VALUES ('oss_ui_update_enabled', 'false', NOW())
+         ON CONFLICT (key) DO UPDATE SET value = 'false', updated_at = NOW()`
+      );
+      assert.equal((await settings({ uiUpdateEnabled: false })).status, 400);
+      assert.equal((await updater.getOssUpdateSettings()).uiUpdateEnabled, undefined);
+      const res = await api('/trigger-update', { body: {} });
+      assert.equal(res.status, 200, res.text);
+      assert.equal((await settle()).status, 'succeeded');
+    } finally {
+      delete process.env.OSS_UI_UPDATE_ENABLED;
+    }
   });
 
   it('gives Docker installs the update command', async () => {
@@ -135,11 +147,9 @@ describe('release notes and updater', { skip }, () => {
       if (body.updater.kind !== 'git') return;
       assert.equal(body.updater.command, 'git fetch origin --tags && git checkout --detach refs/tags/v1.2.0 && npm run install:all && npm run build');
       assert.match(updater.manualUpdateCommand('main'), /git pull --ff-only origin main/);
-      for (const key of ['uiUpdateEnabled', 'autoUpdateEnabled']) {
-        const res = await settings({ [key]: true });
-        assert.equal(res.status, 409);
-        assert.equal(res.body.code, 'update_unsupported');
-      }
+      const res = await settings({ autoUpdateEnabled: true });
+      assert.equal(res.status, 409);
+      assert.equal(res.body.code, 'update_unsupported');
       assert.equal((await settings({ trackMainEnabled: true })).status, 200);
     } finally {
       if (saved !== undefined) process.env.INVOCATION_ID = saved;
@@ -280,10 +290,13 @@ describe('release notes and updater', { skip }, () => {
     assert.equal(fs.existsSync(path.join(dir, 'update-state.json')), false);
   });
 
-  it('still respects the update button while pretending', async () => {
+  it('installs a test update without an update-button setting', async () => {
     await updater.setFakeUpdateEnabled(true);
-    await settings({ uiUpdateEnabled: false });
-    assert.equal((await api('/trigger-update', { body: {} })).status, 403);
+    const res = await api('/trigger-update', { body: {} });
+    assert.equal(res.status, 200, res.text);
+    assert.equal(res.body.fake, true);
+    for (let i = 0; i < 80 && state().status === 'running'; i += 1) await new Promise((r) => setTimeout(r, 20));
+    assert.equal(state().status, 'succeeded');
   });
 
   it('turns the test update on and off from the checkout commands', async () => {

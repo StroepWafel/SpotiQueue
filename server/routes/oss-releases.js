@@ -81,7 +81,7 @@ router.patch('/settings', requireWritablePlatformSession, routeHandler('oss_upda
   if (body.fakeUpdateEnabled !== undefined) {
     return res.status(400).json({ error: 'The test update can only be turned on or off from the checkout.' });
   }
-  for (const key of ['uiUpdateEnabled', 'autoUpdateEnabled', 'trackMainEnabled']) {
+  for (const key of ['autoUpdateEnabled', 'trackMainEnabled']) {
     if (body[key] === undefined) continue;
     if (typeof body[key] !== 'boolean') return res.status(400).json({ error: `${key} must be true or false` });
     patch[key] = body[key];
@@ -92,7 +92,7 @@ router.patch('/settings', requireWritablePlatformSession, routeHandler('oss_upda
     }
     patch.webhookSecret = body.webhookSecret;
   }
-  if ((patch.uiUpdateEnabled || patch.autoUpdateEnabled) && !detectInstall().supported) {
+  if (patch.autoUpdateEnabled && !detectInstall().supported) {
     return res.status(409).json({ error: 'This install cannot update itself.', code: 'update_unsupported' });
   }
   const changed = await applyOssUpdateSettings(patch);
@@ -102,9 +102,6 @@ router.patch('/settings', requireWritablePlatformSession, routeHandler('oss_upda
 
 router.post('/trigger-update', requireWritablePlatformSession, routeHandler('oss_update_trigger_failed', 'Could not start the update', async (req, res) => {
   const settings = await getOssUpdateSettings();
-  if (!settings.uiUpdateEnabled) {
-    return res.status(403).json({ error: 'Updates from the dashboard are turned off.' });
-  }
   if (settings.fakeUpdateEnabled) {
     res.json({ success: true, ...(await startFakeUpdate('ui')) });
     return;
