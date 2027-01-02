@@ -1,6 +1,6 @@
 {
   "name": "spotify-queue-app",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Self-hosted Spotify queue management for events",
   "main": "server/index.oss.js",
   "scripts": {
