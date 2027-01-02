@@ -387,7 +387,9 @@ function DeviceManagement({ active = true }) {
                         <td className="whitespace-nowrap py-2 pr-3 align-middle tabular-nums">
                           {d.is_cooling_down ? formatDuration(d.cooldown_remaining) : 'None'}
                         </td>
-                        <td className="py-2 align-middle text-right">{deviceActionsMenu(d)}</td>
+                        <td className="py-2 align-middle">
+                          <div className="flex h-9 items-center justify-end">{deviceActionsMenu(d)}</div>
+                        </td>
                       </tr>
                     ))}
                   </tbody>
@@ -462,7 +464,9 @@ function DeviceManagement({ active = true }) {
                           <td className="max-w-[12rem] truncate py-2 pr-3 align-middle">{a.track_name || '-'}</td>
                           <td className="py-2 pr-3 align-middle">{a.artist_name || '-'}</td>
                           <td className="py-2 pr-3 align-middle">
-                            <CopyTrackIdButton trackId={a.track_id} compact />
+                            <div className="flex h-9 items-center">
+                              <CopyTrackIdButton trackId={a.track_id} compact />
+                            </div>
                           </td>
                           <td className="whitespace-nowrap py-2 pr-3 align-middle"><span className="font-medium">{a.status}</span></td>
                           <td className="py-2 align-middle text-muted-foreground">{a.error_message || '-'}</td>

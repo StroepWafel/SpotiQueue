@@ -97,7 +97,7 @@ export default function RowActionsMenu({
       : null
 
   return (
-    <div className="inline-block text-left">
+    <div className="inline-flex items-center text-left">
       <Button
         ref={buttonRef}
         type="button"

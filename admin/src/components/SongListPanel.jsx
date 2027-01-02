@@ -644,7 +644,7 @@ export default function SongListPanel({ mode, active = true, layoutResetKey = ''
                   </thead>
                   <tbody className="block sm:table-row-group">
                     {entries.map((entry) => (
-                      <tr key={entry.track_id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 border-b py-3 align-middle sm:table-row sm:py-0">
+                      <tr key={entry.track_id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1.5 border-b py-3 align-middle sm:table-row sm:py-0">
                         <td className="col-start-1 row-start-1 min-w-0 align-middle sm:py-2">
                           <div className="flex items-center gap-2.5">
                             {entry.album_art && (
@@ -655,10 +655,6 @@ export default function SongListPanel({ mode, active = true, layoutResetKey = ''
                                 {entry.track_name || entry.track_id}
                               </div>
                               <div className="truncate text-xs text-muted-foreground">{entry.artist_name || '-'}</div>
-                              <div className="mt-1 sm:hidden">
-                                <SongSourceMarks entry={entry} list={list} />
-                              </div>
-                              <div className="mt-0.5 text-xs text-muted-foreground sm:hidden">{formatTime(entry.last_added)}</div>
                             </div>
                           </div>
                         </td>
@@ -666,7 +662,7 @@ export default function SongListPanel({ mode, active = true, layoutResetKey = ''
                           <SongSourceMarks entry={entry} list={list} />
                         </td>
                         <td className="hidden align-middle text-xs text-muted-foreground whitespace-nowrap sm:table-cell sm:py-2">{formatTime(entry.last_added)}</td>
-                        <td className="col-start-2 row-start-1 align-middle sm:py-2">
+                        <td className="col-start-2 row-start-1 self-center align-middle sm:py-2">
                           <div className="flex items-center justify-end gap-1.5 sm:justify-start">
                             <CopyTrackIdButton trackId={entry.track_id} compact />
                             <Button
@@ -678,6 +674,12 @@ export default function SongListPanel({ mode, active = true, layoutResetKey = ''
                             >
                               Remove
                             </Button>
+                          </div>
+                        </td>
+                        <td className="col-span-2 row-start-2 min-w-0 sm:hidden">
+                          <div className={cn('flex min-w-0 flex-col gap-1', entry.album_art && 'pl-[3.125rem]')}>
+                            <SongSourceMarks entry={entry} list={list} />
+                            <div className="whitespace-nowrap text-xs tabular-nums text-muted-foreground">{formatTime(entry.last_added)}</div>
                           </div>
                         </td>
                       </tr>
