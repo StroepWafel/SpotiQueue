@@ -31,7 +31,6 @@ const checks = [];
 async function run() {
   checks.push(['GET /api/status', await get('/api/status')]);
   checks.push([`GET /api/health`, await get('/api/health')]);
-  checks.push([`GET /${slug}/api/guest/host-access`, await get(`/${slug}/api/guest/host-access`)]);
   checks.push([`GET /${slug}/api/config/public`, await get(`/${slug}/api/config/public`)]);
 
   let failed = 0;

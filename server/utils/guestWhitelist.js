@@ -36,7 +36,20 @@ async function assertGuestAllowlist(instanceId, fingerprint) {
   };
 }
 
+async function denyIfGuestNotAllowlisted(res, req, instanceId, fingerprint) {
+  const result = await assertGuestAllowlist(instanceId, fingerprint);
+  if (result.ok) return false;
+  res.status(403).json({ error: result.error, guest_whitelist_blocked: true });
+  return true;
+}
+
+async function isRequireUsernameEffective(instanceId) {
+  return (await getConfig(instanceId, 'require_username')) === 'true';
+}
+
 module.exports = {
+  denyIfGuestNotAllowlisted,
+  isRequireUsernameEffective,
   isGuestWhitelistEnabled,
   isFingerprintAllowlisted,
   assertGuestAllowlist

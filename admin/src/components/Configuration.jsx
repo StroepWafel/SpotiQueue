@@ -10,6 +10,19 @@ import { Button } from './ui/button'
 import { Input } from './ui/input'
 import { Switch } from './ui/switch'
 import { NumberInput } from './ui/number-input'
+import {
+  VOTE_BUMP_FIRST_THRESHOLD_MIN,
+  VOTE_BUMP_FIRST_THRESHOLD_MAX,
+  VOTE_BUMP_GROWTH_MIN,
+  VOTE_BUMP_GROWTH_MAX,
+  VOTE_BUMP_MAX_STEPS_MIN,
+  VOTE_BUMP_MAX_STEPS_MAX,
+  VoteBumpPreview,
+  buildVoteBumpPreviewFromDraft,
+  formatGrowthValue,
+  normalizeGrowthInput,
+  normalizeVoteBumpDraft
+} from './VoteBumpPreview'
 
 const isDemoMode = import.meta.env.VITE_DEMO_MODE === 'true'
 
@@ -43,13 +56,13 @@ const SECTIONS = [
   {
     id: 'config-limits',
     title: 'Limits',
-    description: 'Cooldowns, the cancel window and rate-limit messages.',
+    description: 'Cooldowns, undo and rate-limit messages.',
     items: [
       toggle('fingerprinting_enabled', 'Enable fingerprinting and cooldown', 'Track each device so cooldowns apply.'),
       number('cooldown_duration', 'Cooldown duration (seconds)', 'Time between queue attempts.', '300', 0),
       number('songs_before_cooldown', 'Songs before cooldown', 'Songs a guest can queue before cooldown starts.', '1', 1),
-      toggle('queue_grace_period_enabled', 'Enable queue grace period', 'Guests can cancel a request during the grace period and keep their queue slot.', true),
-      number('queue_grace_period_seconds', 'Queue grace period (seconds)', 'Wait time before a song is added to Spotify.', '5', 0),
+      toggle('queue_undo_enabled', 'Undo requests', 'Guests can undo their own recent queue requests.'),
+      number('queue_undo_max_songs', 'Max songs back', 'How many of a guest\'s own recent requests can be undone.', '1', 1),
       toggle('rate_limit_redirect_to_admin', 'Show "Go to Admin" when rate limited', 'Rate-limited guests see a button linking to the admin panel URL.'),
       toggle('rate_limit_custom_message_enabled', 'Show custom rate-limit message', 'Use your own text instead of the default rate-limit error.'),
       text('rate_limit_custom_message', 'Custom rate-limit message', 'Shown to rate-limited guests when the custom message is on.', 'Too many requests. Please ask an admin for help.')
@@ -60,8 +73,12 @@ const SECTIONS = [
     title: 'Voting',
     description: 'Let guests vote on tracks in the queue.',
     items: [
-      toggle('voting_enabled', 'Enable song voting', 'Off by default.'),
-      toggle('voting_downvote_enabled', 'Enable downvotes', 'When disabled, only upvotes are shown.', true)
+      toggle('voting_enabled', 'Enable song voting', 'Guests can upvote or downvote songs in the SpotiQueue list.'),
+      { ...toggle('voting_downvote_enabled', 'Allow downvotes', 'When off, only upvotes are shown.', true), needs: 'voting_enabled' },
+      { ...toggle('vote_bump_enabled', 'Enable vote bump', 'Songs with enough net upvotes move up the SpotiQueue automatically. Reorder waits until net votes reach the first threshold, so two guests voting once may not move a row yet.'), needs: 'voting_enabled' },
+      { ...number('vote_bump_first_threshold', 'First threshold', 'Net votes needed for the first bump.', '3', VOTE_BUMP_FIRST_THRESHOLD_MIN), max: VOTE_BUMP_FIRST_THRESHOLD_MAX, needs: 'voting_enabled', group: 'bump' },
+      { ...number('vote_bump_growth', 'Growth', 'Multiplier for each further bump step.', '3.3', VOTE_BUMP_GROWTH_MIN), max: VOTE_BUMP_GROWTH_MAX, step: '0.1', needs: 'voting_enabled', group: 'bump' },
+      { ...number('vote_bump_max_steps', 'Max steps', 'Cap on how many places votes can move a song.', '3', VOTE_BUMP_MAX_STEPS_MIN), max: VOTE_BUMP_MAX_STEPS_MAX, needs: 'voting_enabled', group: 'bump' }
     ]
   },
   {
@@ -82,6 +99,10 @@ const SECTIONS = [
     description: 'Display mode and the public addresses for this queue.',
     items: [
       toggle('aura_enabled', 'Enable album aura', 'Show a glow from the album art on display mode.'),
+      toggle('guest_show_queue_length_estimate', 'Guest queue length estimate', 'Show total SpotiQueue wait time on the guest page.'),
+      toggle('guest_show_song_time_until', 'Guest time until each song', 'Count down until each SpotiQueue row is up on the guest page.'),
+      toggle('bigscreen_show_queue_length_estimate', 'Bigscreen queue length estimate', 'Show total SpotiQueue wait time on the big screen.'),
+      toggle('bigscreen_show_song_time_until', 'Bigscreen time until each song', 'Count down until each SpotiQueue row is up on the big screen.'),
       text('queue_url', 'Queue URL', "Used in QR codes. Leave empty to use this queue's address on your public origin.", 'https://queue.example.com'),
       text('admin_panel_url', 'Admin panel redirect URL', "Full URL for 'Go to Admin Panel' after Spotify sign-in.", 'https://admin.url.com')
     ]
@@ -101,7 +122,7 @@ function valueOf(source, item) {
   return value == null || value === '' ? item.fallback : String(value)
 }
 
-function ConfigItem({ item, value, dirty, onChange, onSave, saving }) {
+function ConfigItem({ item, value, dirty, onChange, onBlur, onSave, saving, disabled }) {
   const id = `setting-${item.key}`
   const saveButton = dirty ? (
     <Button type="button" size="sm" variant="outline" disabled={saving} onClick={onSave} aria-label={`Save ${item.label}`}>
@@ -119,10 +140,10 @@ function ConfigItem({ item, value, dirty, onChange, onSave, saving }) {
         <div className="ml-auto flex shrink-0 items-center justify-end gap-2">
           {saveButton}
           {item.type === 'toggle' && (
-            <Switch id={id} aria-describedby={item.help ? `${id}-help` : undefined} checked={value === 'true'} onCheckedChange={(on) => onChange(on ? 'true' : 'false')} />
+            <Switch id={id} disabled={disabled} aria-describedby={item.help ? `${id}-help` : undefined} checked={value === 'true'} onCheckedChange={(on) => onChange(on ? 'true' : 'false')} />
           )}
           {item.type === 'number' && (
-            <NumberInput id={id} aria-describedby={item.help ? `${id}-help` : undefined} value={value} min={item.min} onChange={(e) => onChange(e.target.value)} className="w-24" />
+            <NumberInput id={id} aria-describedby={item.help ? `${id}-help` : undefined} value={value} min={item.min} max={item.max} step={item.step} disabled={disabled} onBlur={onBlur} onChange={(e) => onChange(e.target.value)} className={item.step ? 'w-28' : 'w-24'} />
           )}
         </div>
       </div>
@@ -232,8 +253,9 @@ function Configuration() {
     setLoadError(false)
     try {
       const res = await axios.get('/api/config')
-      setSaved(res.data.config)
-      setDraft(res.data.config)
+      const next = normalizeVoteBumpDraft(res.data.config)
+      setSaved(next)
+      setDraft(next)
     } catch (e) {
       console.error(e)
       setLoadError(true)
@@ -278,12 +300,12 @@ function Configuration() {
       )
       for (const item of changed) updates[item.key] = valueOf(draft, item)
       const res = await axios.put('/api/config', updates)
-      const next = res.data.config || draft
+      const next = normalizeVoteBumpDraft(res.data.config || draft)
       setSaved(next)
       setDraft(next)
       flash('Configuration updated.')
-    } catch {
-      flash('Failed to save configuration', 'error')
+    } catch (e) {
+      flash(e.response?.data?.error || 'Failed to save configuration', 'error')
     } finally {
       setSaving(false)
     }
@@ -314,6 +336,23 @@ function Configuration() {
           <Button variant="outline" onClick={loadConfig}>Try again</Button>
         </CardContent>
       </Card>
+    )
+  }
+
+  const renderItem = (item) => {
+    const growth = item.key === 'vote_bump_growth'
+    return (
+      <ConfigItem
+        key={item.key}
+        item={item}
+        value={item.type === 'toggle' ? valueOf(draft, item) : (draft[item.key] ?? item.fallback)}
+        dirty={dirtyKeys.has(item.key)}
+        saving={saving}
+        disabled={!!item.needs && draft[item.needs] !== 'true'}
+        onChange={(value) => setDraft((prev) => ({ ...prev, [item.key]: growth ? normalizeGrowthInput(value) : value }))}
+        onBlur={growth ? () => setDraft((prev) => ({ ...prev, vote_bump_growth: formatGrowthValue(prev.vote_bump_growth) })) : undefined}
+        onSave={() => saveOne(item)}
+      />
     )
   }
 
@@ -362,17 +401,19 @@ function Configuration() {
               open={!closed[section.id]}
               onToggle={() => setClosed((prev) => ({ ...prev, [section.id]: !prev[section.id] }))}
             >
-              {section.items.map((item) => (
-                <ConfigItem
-                  key={item.key}
-                  item={item}
-                  value={item.type === 'toggle' ? valueOf(draft, item) : (draft[item.key] ?? item.fallback)}
-                  dirty={dirtyKeys.has(item.key)}
-                  saving={saving}
-                  onChange={(value) => setDraft((prev) => ({ ...prev, [item.key]: value }))}
-                  onSave={() => saveOne(item)}
-                />
-              ))}
+              {section.items.filter((item) => !item.group).map(renderItem)}
+              {section.id === 'config-voting' && (
+                <div className="border-b py-3 last:border-0">
+                  <div className="overflow-hidden rounded-xl border border-border/60 bg-muted/5">
+                    <div className="min-w-0 divide-y divide-border/50 px-3 sm:px-4 [&>div]:border-b-0 [&>div]:py-2.5 [&>div:first-child]:pt-3 [&>div:last-child]:pb-3">
+                      {section.items.filter((item) => item.group === 'bump').map(renderItem)}
+                    </div>
+                    <div className="border-t border-border/60 bg-muted/10 px-3 py-3 sm:px-4">
+                      <VoteBumpPreview rows={buildVoteBumpPreviewFromDraft(draft)} embedded />
+                    </div>
+                  </div>
+                </div>
+              )}
               {section.id === 'config-security' && (
                 <p className="py-3 text-sm text-muted-foreground">
                   {isDemoMode ? (

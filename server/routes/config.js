@@ -5,7 +5,17 @@ const { getInstanceAdminUrl, buildInstanceQueueUrl } = require('../utils/domains
 const { resolveQueueThemeVars, listQueueThemePresets } = require('../../shared/queueTheme.cjs');
 const { getPublicDonationFields, DONATION_CONFIG_KEYS } = require('../../shared/donation.cjs');
 
+const { validateVoteBumpConfigKey } = require('../utils/voteBumpLimits');
+const { getVoteBumpSettings, buildVoteBumpPreview } = require('../utils/localQueue');
+
 const router = express.Router({ mergeParams: true });
+
+function rejectInvalidVoteBump(res, key, value) {
+  const check = validateVoteBumpConfigKey(key, String(value));
+  if (!check || check.ok) return false;
+  res.status(400).json({ error: check.error, code: check.code, feature: null });
+  return true;
+}
 
 const SENSITIVE_KEYS = new Set(['admin_password', 'admin_password_hash', 'admin_totp_secret']);
 
@@ -33,8 +43,16 @@ router.get('/public', async (req, res) => {
       rate_limit_custom_message_enabled: (await getConfig(instanceId, 'rate_limit_custom_message_enabled')) === 'true',
       rate_limit_custom_message: (await getConfig(instanceId, 'rate_limit_custom_message')) || '',
       queue_url: queueUrl,
-      queue_grace_period_enabled: (await getConfig(instanceId, 'queue_grace_period_enabled')) !== 'false',
-      queue_grace_period_seconds: parseInt((await getConfig(instanceId, 'queue_grace_period_seconds')) || '5', 10),
+      instance_slug: slug,
+      queueing_enabled: (await getConfig(instanceId, 'queueing_enabled')) !== 'false',
+      lyrics_delay_seconds: parseFloat((await getConfig(instanceId, 'lyrics_delay_seconds')) || '0') || 0,
+      guest_whitelist_enabled: (await getConfig(instanceId, 'guest_whitelist_enabled')) === 'true',
+      song_whitelist_enabled: (await getConfig(instanceId, 'song_whitelist_enabled')) === 'true',
+      song_blacklist_enabled: (await getConfig(instanceId, 'song_blacklist_enabled')) !== 'false',
+      guest_show_queue_length_estimate: (await getConfig(instanceId, 'guest_show_queue_length_estimate')) === 'true',
+      guest_show_song_time_until: (await getConfig(instanceId, 'guest_show_song_time_until')) === 'true',
+      bigscreen_show_queue_length_estimate: (await getConfig(instanceId, 'bigscreen_show_queue_length_estimate')) === 'true',
+      bigscreen_show_song_time_until: (await getConfig(instanceId, 'bigscreen_show_song_time_until')) === 'true',
       song_lists_visible: (await getConfig(instanceId, 'song_lists_visible')) === 'true',
       song_whitelist_visible: (await getConfig(instanceId, 'song_whitelist_visible')) === 'true',
       song_blacklist_visible: (await getConfig(instanceId, 'song_blacklist_visible')) === 'true',
@@ -60,7 +78,8 @@ router.get('/', requireAdminSession, async (req, res) => {
   try {
     const raw = await getAllConfig(req.instanceId);
     const config = sanitizeConfigForClient(raw);
-    res.json({ config });
+    const bump = await getVoteBumpSettings(req.instanceId);
+    res.json({ config, vote_bump_preview: buildVoteBumpPreview(bump) });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -92,6 +111,7 @@ router.put('/:key', requireAdminSession, async (req, res) => {
     if (SENSITIVE_KEYS.has(key)) {
       return res.status(400).json({ error: 'Invalid config key' });
     }
+    if (rejectInvalidVoteBump(res, key, value)) return;
     await setConfig(req.instanceId, key, String(value));
     res.json({ success: true, key, value });
   } catch (err) {
@@ -106,6 +126,9 @@ router.put('/', requireAdminSession, async (req, res) => {
       return res.status(400).json({ error: 'Config object required' });
     }
     const instanceId = req.instanceId;
+    for (const [key, value] of Object.entries(updates)) {
+      if (rejectInvalidVoteBump(res, key, value)) return;
+    }
     for (const [key, value] of Object.entries(updates)) {
       if (key === 'admin_password_configured') continue;
       if (SENSITIVE_KEYS.has(key)) continue;

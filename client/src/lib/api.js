@@ -36,3 +36,13 @@ export function getInstanceSlug() {
   if (import.meta.env.VITE_DEMO_MODE === 'true') return null
   return resolveQueueSlugFromPath() || null
 }
+
+export const isDemoMode = import.meta.env.VITE_DEMO_MODE === 'true'
+
+export function getDashboardUrl() {
+  return '/account/dashboard'
+}
+
+export function getAccountUrl() {
+  return '/account/settings'
+}

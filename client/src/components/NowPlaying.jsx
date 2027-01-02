@@ -1,47 +1,54 @@
 import { useState, useEffect, useRef } from 'react'
 import { Music, Pause } from 'lucide-react'
+import { getExtrapolatedProgressMs } from '@/lib/playbackPrediction'
 
 function formatDuration(ms) {
   if (!ms || !Number.isFinite(ms)) return '0:00'
   return `${Math.floor(ms / 60000)}:${String(Math.floor((ms % 60000) / 1000)).padStart(2, '0')}`
 }
 
-function NowPlaying({ track }) {
+function NowPlaying({ track, fetchedAt = null, playbackAnchor = null }) {
   const [progress, setProgress] = useState(0)
-  const lastReceivedRef = useRef(null)
+  const [elapsedMs, setElapsedMs] = useState(0)
   const trackRef = useRef(null)
+  const anchorRef = useRef(null)
 
   useEffect(() => {
     trackRef.current = track
-    lastReceivedRef.current = Date.now()
-    if (track?.duration_ms) {
-      setProgress(((track.progress_ms ?? 0) / track.duration_ms) * 100)
-    } else {
+    anchorRef.current =
+      playbackAnchor ??
+      (track?._predicted
+        ? { clientReceivedAt: fetchedAt ?? Date.now(), baseProgressMs: 0 }
+        : null)
+
+    if (!track?.duration_ms) {
       setProgress(0)
+      setElapsedMs(0)
+      return
     }
-  }, [track])
+
+    const currentMs = getExtrapolatedProgressMs(track, anchorRef.current)
+    setProgress((currentMs / track.duration_ms) * 100)
+    setElapsedMs(currentMs)
+  }, [track, fetchedAt, playbackAnchor])
 
   useEffect(() => {
     if (!track?.is_playing) return
     const timer = setInterval(() => {
       const t = trackRef.current
-      const since = lastReceivedRef.current
-      if (!t?.duration_ms || !since) return
-      const currentMs = (t.progress_ms ?? 0) + (Date.now() - since)
-      setProgress(Math.min((currentMs / t.duration_ms) * 100, 100))
+      if (!t?.duration_ms) return
+      const currentMs = getExtrapolatedProgressMs(t, anchorRef.current)
+      setProgress((currentMs / t.duration_ms) * 100)
+      setElapsedMs(currentMs)
     }, 500)
     return () => clearInterval(timer)
-  }, [track?.id, track?.is_playing])
-
-  const elapsedMs = track && lastReceivedRef.current
-    ? Math.min((track.progress_ms ?? 0) + (Date.now() - lastReceivedRef.current), track.duration_ms ?? 0)
-    : 0
+  }, [track?.id, track?.is_playing, playbackAnchor])
 
   if (!track) {
     return (
       <div className="mb-8 border-b border-border pb-8">
         <div className="flex flex-col items-center justify-center py-10 text-muted-foreground gap-3">
-          <Music className="h-8 w-8 opacity-30" aria-hidden />
+          <Music className="h-8 w-8 opacity-30" />
           <p className="text-sm font-medium">Nothing playing</p>
         </div>
       </div>
@@ -83,7 +90,7 @@ function NowPlaying({ track }) {
           <div className="space-y-1">
             <div className="w-full h-1.5 bg-muted rounded-full overflow-hidden">
               <div
-                className="h-full rounded-full transition-[width] duration-500"
+                className="h-full rounded-full transition-all duration-500"
                 style={{
                   width: `${Math.min(Math.max(progress, 0), 100)}%`,
                   backgroundColor: track.is_playing ? 'hsl(var(--primary))' : 'hsl(var(--muted-foreground) / 0.4)'

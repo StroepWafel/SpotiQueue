@@ -2,74 +2,111 @@ import { useState, useEffect } from 'react'
 import axios from '@/lib/api'
 import { Card, CardContent } from './ui/card'
 import { Button } from './ui/button'
-import PageHeader from './PageHeader'
-import { Loader2, Check, X, Music } from 'lucide-react'
+import { Loader2, Check, X, Music, Ban, ShieldOff, Clock } from 'lucide-react'
+import CopyTrackIdButton from './CopyTrackIdButton'
 
-function PrequeueManagement() {
+function PrequeueManagement({ active = true }) {
   const [pending, setPending] = useState([])
   const [loading, setLoading] = useState(true)
   const [actionInProgress, setActionInProgress] = useState(null)
+  const [cooldownInProgress, setCooldownInProgress] = useState(null)
+  const [error, setError] = useState('')
 
   useEffect(() => {
+    if (!active) return undefined
     fetchPending()
     const interval = setInterval(fetchPending, 3000)
     return () => clearInterval(interval)
-  }, [])
+  }, [active])
 
   const fetchPending = async () => {
     try {
       const response = await axios.get('/api/prequeue/pending')
       setPending(response.data.pending)
-    } catch {
-      // Auth or network error
+      setError('')
+    } catch (err) {
+      setError(err.response?.data?.error || 'Could not load prequeue requests.')
     } finally {
       setLoading(false)
     }
   }
 
-  const approve = async (prequeueId) => {
+  const runAction = async (prequeueId, request) => {
     setActionInProgress(prequeueId)
+    setError('')
     try {
-      await axios.post(`/api/prequeue/approve/${prequeueId}`, { approved_by: 'admin' })
+      await request()
       setPending((p) => p.filter((x) => x.id !== prequeueId))
-    } catch {
-      // Error - will refetch on next poll
+    } catch (err) {
+      setError(err.response?.data?.error || 'Action failed. Try again.')
     } finally {
       setActionInProgress(null)
     }
   }
 
-  const decline = async (prequeueId) => {
-    setActionInProgress(prequeueId)
+  const approve = (prequeueId) =>
+    runAction(prequeueId, () =>
+      axios.post(`/api/prequeue/approve/${prequeueId}`, { approved_by: 'admin' })
+    )
+
+  const decline = (prequeueId) =>
+    runAction(prequeueId, () =>
+      axios.post(`/api/prequeue/decline/${prequeueId}`, { approved_by: 'admin' })
+    )
+
+  const banTrack = (prequeueId) => {
+    return runAction(prequeueId, () => axios.post(`/api/prequeue/${prequeueId}/ban-track`))
+  }
+
+  const blockDevice = (prequeueId) => {
+    return runAction(prequeueId, () => axios.post(`/api/prequeue/${prequeueId}/block-device`))
+  }
+
+  const forceCooldown = async (prequeueId) => {
+    setCooldownInProgress(prequeueId)
+    setError('')
     try {
-      await axios.post(`/api/prequeue/decline/${prequeueId}`, { approved_by: 'admin' })
-      setPending((p) => p.filter((x) => x.id !== prequeueId))
-    } catch {
-      // Error
+      await axios.post(`/api/prequeue/${prequeueId}/force-cooldown`)
+    } catch (err) {
+      setError(err.response?.data?.error || 'Action failed. Try again.')
     } finally {
-      setActionInProgress(null)
+      setCooldownInProgress(null)
     }
   }
 
   if (loading) {
     return (
-      <Card>
-        <CardContent className="py-12 text-center">
-          <Loader2 className="h-5 w-5 mx-auto animate-spin text-muted-foreground" />
-        </CardContent>
-      </Card>
+      <div className="w-full">
+        <Card>
+          <CardContent className="py-12 text-center">
+            <Loader2 className="h-5 w-5 mx-auto animate-spin text-muted-foreground" />
+          </CardContent>
+        </Card>
+      </div>
     )
   }
 
   return (
-    <div className="space-y-4">
-      <PageHeader title="Prequeue" description="Approve or decline song requests before they reach Spotify.">
+    <div className="w-full space-y-4">
+      <div className="flex items-center justify-between">
+        <div>
+          <h2 className="text-lg font-semibold">Prequeue Requests</h2>
+          <p className="mt-0.5 text-sm text-muted-foreground">
+            Approve requests before they hit Spotify
+          </p>
+        </div>
         {pending.length > 0 && (
           <span className="rounded-full bg-primary/10 px-2 py-0.5 text-sm text-primary">
             {pending.length} pending
           </span>
         )}
-      </PageHeader>
+      </div>
+
+      {error && (
+        <div className="rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive" role="alert">
+          {error}
+        </div>
+      )}
 
       {pending.length === 0 ? (
         <Card>
@@ -82,11 +119,11 @@ function PrequeueManagement() {
           {pending.map((request) => (
             <Card key={request.id}>
               <CardContent className="p-4">
-                <div className="flex items-center gap-3">
+                <div className="flex flex-wrap items-center gap-3 sm:flex-nowrap">
                   {request.album_art ? (
                     <img
                       src={request.album_art}
-                      alt=""
+                      alt={request.track_name}
                       className="w-12 h-12 rounded object-cover flex-shrink-0"
                     />
                   ) : (
@@ -95,17 +132,54 @@ function PrequeueManagement() {
                     </div>
                   )}
                   <div className="flex-1 min-w-0">
-                    <p className="font-medium truncate">{request.track_name}</p>
+                    <div className="flex items-center gap-2 min-w-0">
+                      <p className="font-medium truncate flex-1">{request.track_name}</p>
+                      <CopyTrackIdButton trackId={request.track_id} compact />
+                    </div>
                     <p className="text-sm text-muted-foreground truncate">{request.artist_name}</p>
+                    {request.guest_label ? (
+                      <p className="text-xs text-muted-foreground truncate">Requested by {request.guest_label}</p>
+                    ) : null}
                     {request.approved_by && (
-                      <p className="text-xs text-muted-foreground">Reviewed by {request.approved_by}</p>
+                      <p className="text-xs text-muted-foreground">Reviewed by: {request.approved_by}</p>
                     )}
                   </div>
-                  <div className="flex gap-1.5 flex-shrink-0">
+                  <div className="flex w-full justify-end gap-1.5 flex-shrink-0 sm:w-auto">
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      title="Ban track" aria-label="Ban track"
+                      onClick={() => banTrack(request.id)}
+                      disabled={actionInProgress === request.id}
+                    >
+                      <Ban className="h-3.5 w-3.5" />
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      title="Block device" aria-label="Block device"
+                      onClick={() => blockDevice(request.id)}
+                      disabled={actionInProgress === request.id || !request.fingerprint_id}
+                    >
+                      <ShieldOff className="h-3.5 w-3.5" />
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      title="Force cooldown" aria-label="Force cooldown"
+                      onClick={() => forceCooldown(request.id)}
+                      disabled={cooldownInProgress === request.id || !request.fingerprint_id}
+                    >
+                      {cooldownInProgress === request.id ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      ) : (
+                        <Clock className="h-3.5 w-3.5" />
+                      )}
+                    </Button>
                     <Button
                       size="sm"
                       onClick={() => approve(request.id)}
-                      aria-label={`Approve ${request.track_name}`}
+                      title="Approve" aria-label={`Approve ${request.track_name}`}
                       disabled={actionInProgress === request.id}
                     >
                       {actionInProgress === request.id ? (
@@ -118,7 +192,7 @@ function PrequeueManagement() {
                       size="sm"
                       variant="destructive"
                       onClick={() => decline(request.id)}
-                      aria-label={`Decline ${request.track_name}`}
+                      title="Decline" aria-label={`Decline ${request.track_name}`}
                       disabled={actionInProgress === request.id}
                     >
                       {actionInProgress === request.id ? (

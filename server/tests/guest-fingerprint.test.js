@@ -18,7 +18,8 @@ const OTHER = 'b'.repeat(32);
 const config = { voting_enabled: 'true', prequeue_enabled: 'true', song_requests_enabled: 'true', fingerprinting_enabled: 'true' };
 const fingerprints = new Map();
 let votes = [];
-const pending = { id: 'p1', instance_id: instance.id, fingerprint_id: OTHER, status: 'pending', execute_at: 4102444800 };
+const ITEM = '11111111-1111-4111-8111-111111111111';
+const item = { id: ITEM, instance_id: instance.id, fingerprint_id: 'c'.repeat(32), track_id: 't1', status: 'pending' };
 
 function device(id) {
   return {
@@ -42,13 +43,13 @@ async function fakeQuery(text, params = []) {
     return rows(fingerprints.has(params[1]) ? [fingerprints.get(params[1])] : []);
   }
   if (/FROM fingerprints WHERE instance_id = \$1 ORDER/.test(sql)) return rows([...fingerprints.values()]);
-  if (/FROM pending_queues WHERE instance_id = \$1 AND id/.test(sql)) return rows([pending]);
-  if (/FROM queue_attempts WHERE instance_id = \$1 AND track_id/.test(sql)) return rows([{ ok: 1 }]);
+  if (/FROM queue_items\s+WHERE instance_id = \$1 AND track_id/.test(sql)) return rows([item]);
+  if (/FROM queue_items\s+WHERE instance_id = \$1 AND fingerprint_id/.test(sql)) return rows(params[1] === OTHER ? [item] : []);
   if (/INSERT INTO votes/.test(sql)) {
-    votes.push({ track_id: params[1], fingerprint_id: params[2], direction: params[3] });
+    votes.push({ track_id: params[1], queue_item_id: params[2], fingerprint_id: params[3], direction: params[4] });
     return rows([]);
   }
-  if (/SELECT track_id, direction FROM votes/.test(sql)) return rows(votes.filter((v) => v.fingerprint_id === params[1]));
+  if (/SELECT queue_item_id, direction FROM votes/.test(sql)) return rows(votes.filter((v) => v.fingerprint_id === params[1]));
   return rows([]);
 }
 
@@ -128,15 +129,13 @@ test('validate uses the cookie and returns only validity', async (t) => {
 
 test('guest routes ignore body and query fingerprint ids', async (t) => {
   const call = await start(t);
-  const posts = ['/queue/add', '/queue/vote', '/queue/cancel/p1', '/queue/confirm/p1', '/prequeue/submit', '/song-lists/guest/request'];
+  const posts = ['/queue/search', '/queue/add', '/queue/vote', '/queue/undo', '/prequeue/submit', '/song-lists/guest/request'];
   for (const url of posts) {
     const res = await call(url, { method: 'POST', body: { fingerprint_id: OTHER, track_id: 't1' } });
     assert.equal(res.status, 400, url);
     assert.match(res.data.error, /fingerprint/i, url);
   }
-  assert.equal((await call(`/queue/pending/p1?fingerprint_id=${OTHER}`)).status, 400);
-  assert.equal((await call(`/queue/pending/p1?fingerprint_id=${OTHER}`, { cookie: MINE })).status, 403);
-  assert.equal((await call('/queue/cancel/p1', { method: 'POST', cookie: MINE, body: { fingerprint_id: OTHER } })).status, 403);
+  assert.equal((await call('/queue/undo', { method: 'POST', cookie: MINE, body: { fingerprint_id: OTHER, queue_item_id: ITEM } })).status, 404);
 });
 
 test('votes belong to the cookie device', async (t) => {
@@ -144,7 +143,7 @@ test('votes belong to the cookie device', async (t) => {
   const res = await call('/queue/vote', { method: 'POST', cookie: MINE, body: { track_id: 't1', fingerprint_id: OTHER, direction: 1 } });
   assert.equal(res.status, 200);
   assert.equal(votes[0].fingerprint_id, MINE);
-  assert.deepEqual((await call('/queue/votes', { cookie: MINE })).data.userVotes, { t1: 1 });
+  assert.deepEqual((await call('/queue/votes', { cookie: MINE })).data.userVotes, { [ITEM]: 1 });
   assert.deepEqual((await call(`/queue/votes?fingerprint_id=${MINE}`, { cookie: OTHER })).data.userVotes, {});
 });
 
@@ -172,7 +171,7 @@ test('local guest login is removed', async (t) => {
   assert.equal(DEFAULT_INSTANCE_CONFIG.some((c) => c.key === 'guest_local_auth_enabled'), false);
   config.guest_local_auth_enabled = 'true';
   t.after(() => delete config.guest_local_auth_enabled);
-  assert.equal((await getGuestAuthRequirements({ id: MINE }, instance.id)).authRequired, false);
+  assert.equal((await getGuestAuthRequirements(instance.id, { id: MINE })).authRequired, false);
   assert.equal((await call('/config/public')).data.guest_local_auth_enabled, undefined);
   const entry = await call('/admin/guest-allowlist', { method: 'POST', body: { kind: 'guest_username', value: 'sam' } });
   assert.equal(entry.status, 400);

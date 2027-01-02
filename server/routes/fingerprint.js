@@ -48,7 +48,7 @@ router.post('/generate', fingerprintGenerateLimiter, async (req, res) => {
       'SELECT * FROM fingerprints WHERE instance_id = $1 AND id = $2',
       [instanceId, fingerprintId]
     );
-    const authReq = await getGuestAuthRequirements(fingerprint, instanceId);
+    const authReq = await getGuestAuthRequirements(instanceId, fingerprint);
 
     res.json({
       ready: true,

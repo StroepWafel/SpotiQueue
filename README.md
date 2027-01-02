@@ -20,7 +20,8 @@ Artificial Intelligence (AI) assisted in commenting and cleaning the code and in
 - **Spotify search and URL input**: Search for tracks or paste a Spotify track URL
 - **Live Now Playing**: Auto-updating display with progress and synced lyrics
 - **Display mode** (`/{slug}/display`): Full-screen party view with now playing, lyrics, up next and a QR code
-- **Song voting**: Optional up and down voting on queued tracks
+- **Local queue**: Songs wait in SpotiQueue and go to Spotify shortly before they play, so guests can undo and hosts can reorder or remove them
+- **Song voting**: Optional up and down voting on queued tracks, with vote bump to move popular songs up
 - **Prequeue**: Optional approval before tracks reach Spotify
 - **Song lists**: Allow and block lists, with playlist and album import
 - **Guest sign-in**: Optional GitHub or Google sign-in, and an invite-only allowlist
@@ -159,7 +160,7 @@ Queue settings live in `/{slug}/admin`:
 
 1. Open `/{slug}` or scan the QR code.
 2. Sign in if the host requires it.
-3. Search for a song or paste a Spotify track URL and queue it.
+3. Search for a song or paste a Spotify track URL and queue it. Use **Undo** to take back a recent song.
 4. Wait for the cooldown before queueing another song.
 
 ### For hosts

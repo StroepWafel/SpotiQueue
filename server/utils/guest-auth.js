@@ -20,7 +20,7 @@ async function isDiscordOAuthConfigured() {
   return !!(d.clientId && d.clientSecret);
 }
 
-async function getGuestAuthRequirements(fingerprint, instanceId) {
+async function getGuestAuthRequirements(instanceId, fingerprint) {
   const requireGithubAuth = await isConfigEnabled(instanceId, 'require_github_auth');
   const requireGoogleAuth = await isConfigEnabled(instanceId, 'require_google_auth');
   const hasGithubAuth = !!fingerprint?.github_id;
@@ -35,6 +35,7 @@ async function getGuestAuthRequirements(fingerprint, instanceId) {
     needsGithubAuth,
     needsGoogleAuth,
     authRequired: needsGithubAuth || needsGoogleAuth,
+    instanceRequiresAuth: requireGithubAuth || requireGoogleAuth,
     githubOAuthConfigured: await isGithubOAuthConfigured(),
     googleOAuthConfigured: await isGoogleOAuthConfigured()
   };
