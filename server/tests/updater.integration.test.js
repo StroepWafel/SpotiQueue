@@ -36,15 +36,20 @@ describe('release notes and updater', { skip }, () => {
     process.env.SPOTIQUEUE_DEPLOY_DIR = dir;
     process.env.OSS_RELEASE_MOCK_JSON = JSON.stringify(RELEASES);
     process.env.OSS_APP_VERSION = '1.0.0';
+    process.env.OSS_FAKE_UPDATE_DELAY_MS = '40';
     app = await startPgApp();
     updater = require('../utils/ossUpdate');
+    updater.setFakeUpdateRestart(() => {});
   });
   after(async () => {
+    updater?.setFakeUpdateRestart();
     await app?.stop();
     fs.rmSync(dir, { recursive: true, force: true });
+    fs.rmSync(path.join(__dirname, '../..', '.maintenance'), { force: true });
   });
   beforeEach(async () => {
     fs.rmSync(path.join(dir, 'update-state.json'), { force: true });
+    fs.rmSync(path.join(__dirname, '../..', '.maintenance'), { force: true });
     process.env.OSS_UPDATE_SCRIPT = 'echo "ref=$OSS_UPDATE_REF trigger=$OSS_UPDATE_TRIGGER"';
     await app.db.query(`DELETE FROM platform_settings WHERE key LIKE 'oss_%'`);
   });
@@ -211,5 +216,70 @@ describe('release notes and updater', { skip }, () => {
   it('requires a session', async () => {
     assert.equal((await app.client()('/api/platform/releases/status')).status, 401);
     assert.equal((await app.client()('/api/platform/releases/updater')).status, 401);
+  });
+
+  it('keeps the fake update setting off by default', async () => {
+    const { body } = await api('/status');
+    assert.equal(body.settings.fakeUpdateEnabled, false);
+    assert.notEqual(body.updateTarget?.kind, 'test');
+  });
+
+  it('pretends an update is available and installs it without changing git or the database', async () => {
+    const { execFileSync } = require('child_process');
+    const root = path.join(__dirname, '../..');
+    const head = () => execFileSync('git', ['-C', root, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
+    const branch = () => execFileSync('git', ['-C', root, 'rev-parse', '--abbrev-ref', 'HEAD'], { encoding: 'utf8' }).trim();
+    const beforeHead = head();
+    const beforeBranch = branch();
+    const beforeUsers = (await app.db.queryOne('SELECT count(*)::int AS n FROM users')).n;
+    const beforeMigrations = (await app.db.query('SELECT name FROM schema_migrations ORDER BY name')).rows.map((r) => r.name);
+
+    assert.equal((await settings({ fakeUpdateEnabled: true })).status, 200);
+    const status = (await api('/status')).body;
+    assert.equal(status.settings.fakeUpdateEnabled, true);
+    assert.equal(status.updateAvailable, true);
+    assert.equal(status.updateTarget.kind, 'test');
+    assert.equal(status.updateTarget.ref, 'test');
+
+    const started = await api('/trigger-update', { body: {} });
+    assert.equal(started.status, 200, started.text);
+    assert.equal(started.body.ref, 'test');
+    assert.equal(started.body.fake, true);
+
+    let sawMaintenance = false;
+    for (let i = 0; i < 80; i += 1) {
+      if (fs.existsSync(path.join(root, '.maintenance'))) sawMaintenance = true;
+      if (state().status !== 'running') break;
+      await new Promise((r) => setTimeout(r, 20));
+    }
+    const done = state();
+    assert.equal(done.status, 'succeeded');
+    assert.equal(done.ref, 'test');
+    assert.equal(done.fake, true);
+    assert.equal(sawMaintenance, true);
+    assert.equal(fs.existsSync(path.join(root, '.maintenance')), false);
+    assert.match(fs.readFileSync(path.join(dir, 'update.log'), 'utf8'), /test update/i);
+
+    assert.equal(head(), beforeHead);
+    assert.equal(branch(), beforeBranch);
+    assert.equal((await app.db.queryOne('SELECT count(*)::int AS n FROM users')).n, beforeUsers);
+    assert.deepEqual((await app.db.query('SELECT name FROM schema_migrations ORDER BY name')).rows.map((r) => r.name), beforeMigrations);
+
+    const after = (await api('/status')).body;
+    assert.equal(after.runningVersion, status.runningVersion);
+    assert.equal(after.updateAvailable, true);
+    assert.equal(after.updater.lastRun.fake, true);
+  });
+
+  it('does not auto-update or follow a webhook while the fake update setting is on', async () => {
+    await settings({ fakeUpdateEnabled: true, autoUpdateEnabled: true, trackMainEnabled: true, webhookSecret: 'hook' });
+    assert.equal(await updater.checkForAutoUpdate(), false);
+    assert.equal((await webhook({ ref: 'refs/heads/main' })).body.reason, 'fake_update');
+    assert.equal(fs.existsSync(path.join(dir, 'update-state.json')), false);
+  });
+
+  it('still respects the update button while pretending', async () => {
+    await settings({ fakeUpdateEnabled: true, uiUpdateEnabled: false });
+    assert.equal((await api('/trigger-update', { body: {} })).status, 403);
   });
 });

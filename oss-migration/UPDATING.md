@@ -47,6 +47,7 @@ Updates started from the Updates page log to `.deploy/update.log`. The last resu
 | Show update button | `OSS_UI_UPDATE_ENABLED` (on) | Allows updates from the Updates page. |
 | Track main branch | `OSS_TRACK_MAIN_ENABLED` (off) | Installs the newest commit on `main` instead of the latest release. |
 | Auto-update | `OSS_AUTO_UPDATE_ENABLED` (off) | Checks every hour and installs new updates. A failed update is not retried until a newer one appears. |
+| Pretend an update is available | `OSS_FAKE_UPDATE_ENABLED` (off) | Developer setting. Shows a test update on the Updates page. Installing it runs through progress, maintenance and a restart, then leaves the current version, branch and database in place. Auto-update and the GitHub webhook do not install a real update while this is on. |
 
 A choice saved on the Updates page takes precedence over the environment default. Installs that cannot update themselves only offer Track main branch.
 
@@ -83,6 +84,8 @@ To follow `main`, use `git checkout main && git pull --ff-only origin main` inst
 Set `OSS_UPDATE_SCRIPT` to run your own command from the Updates page. It receives `OSS_UPDATE_REF` and `OSS_UPDATE_TRIGGER`, and its output goes to `.deploy/update.log`.
 
 ## Development
+
+Turn on **Pretend an update is available** on the Updates page to test the update button, progress and restart without installing a release.
 
 Set mock releases to try the Updates page without calling GitHub:
 

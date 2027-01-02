@@ -205,6 +205,7 @@ function startOssBackgroundJobs() {
     }, 2000),
     require('./utils/playlistSync').startPlaylistAutoSync()
   ];
+  require('./utils/ossUpdate').clearStaleFakeMaintenance();
   const stopAutoUpdate = require('./utils/ossUpdate').startAutoUpdateCheck();
   return () => {
     timers.forEach(clearInterval);

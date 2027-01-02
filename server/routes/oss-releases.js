@@ -3,7 +3,7 @@ const { requirePlatformSession, requireWritablePlatformSession } = require('../m
 const { query, queryOne } = require('../db/pool');
 const { fetchGithubReleases, releasesNewerThan, pickLatestRelease, resolveRepo, resolveRunningVersion } = require('../utils/githubReleases');
 const { getRunningCommit, compareVersions } = require('../utils/ossVersion');
-const { getOssUpdateSettings, applyOssUpdateSettings, startUpdate, getWebhookSecret, verifyWebhookSignature,
+const { getOssUpdateSettings, applyOssUpdateSettings, startUpdate, startFakeUpdate, getWebhookSecret, verifyWebhookSignature,
   getUpdaterStatus, resolveUpdateTarget, detectInstall } = require('../utils/ossUpdate');
 const { routeHandler, readString } = require('../utils/routeHandler');
 const logger = require('../utils/logger');
@@ -78,7 +78,7 @@ router.post('/acknowledge', requireWritablePlatformSession, routeHandler('oss_re
 router.patch('/settings', requireWritablePlatformSession, routeHandler('oss_update_settings_save_failed', 'Could not save update settings', async (req, res) => {
   const body = req.body || {};
   const patch = {};
-  for (const key of ['uiUpdateEnabled', 'autoUpdateEnabled', 'trackMainEnabled']) {
+  for (const key of ['uiUpdateEnabled', 'autoUpdateEnabled', 'trackMainEnabled', 'fakeUpdateEnabled']) {
     if (body[key] === undefined) continue;
     if (typeof body[key] !== 'boolean') return res.status(400).json({ error: `${key} must be true or false` });
     patch[key] = body[key];
@@ -101,6 +101,10 @@ router.post('/trigger-update', requireWritablePlatformSession, routeHandler('oss
   const settings = await getOssUpdateSettings();
   if (!settings.uiUpdateEnabled) {
     return res.status(403).json({ error: 'Updates from the dashboard are turned off.' });
+  }
+  if (settings.fakeUpdateEnabled) {
+    res.json({ success: true, ...(await startFakeUpdate('ui')) });
+    return;
   }
   let target;
   try {
@@ -133,6 +137,7 @@ async function handleGithubWebhook(req, res) {
     const ref = payload?.ref || '';
     if (ref !== 'refs/heads/main') return res.json({ ok: true, ignored: true, ref });
     const settings = await getOssUpdateSettings();
+    if (settings.fakeUpdateEnabled) return res.json({ ok: true, ignored: true, reason: 'fake_update' });
     if (!settings.trackMainEnabled) return res.json({ ok: true, ignored: true, reason: 'track_main_disabled' });
     if (!settings.autoUpdateEnabled) return res.json({ ok: true, ignored: true, reason: 'auto_update_disabled' });
     try {

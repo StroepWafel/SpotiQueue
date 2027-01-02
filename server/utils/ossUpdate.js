@@ -15,17 +15,22 @@ const TAG_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
 const DOCKER_UPDATE_COMMAND = 'git pull && docker compose up -d --build';
 const AUTO_UPDATE_INTERVAL_MS = 60 * 60 * 1000;
 
+const FAKE_UPDATE_REF = 'test';
+const FAKE_UPDATE_PHASE_MS = 1500;
+
 const TOGGLE_KEYS = {
   uiUpdateEnabled: 'oss_ui_update_enabled',
   autoUpdateEnabled: 'oss_auto_update_enabled',
   trackMainEnabled: 'oss_track_main_enabled',
+  fakeUpdateEnabled: 'oss_fake_update_enabled',
   webhookSecret: 'oss_update_webhook_secret'
 };
 
 const TOGGLES = {
   uiUpdateEnabled: { env: 'OSS_UI_UPDATE_ENABLED', fallback: true },
   autoUpdateEnabled: { env: 'OSS_AUTO_UPDATE_ENABLED', fallback: false },
-  trackMainEnabled: { env: 'OSS_TRACK_MAIN_ENABLED', fallback: false }
+  trackMainEnabled: { env: 'OSS_TRACK_MAIN_ENABLED', fallback: false },
+  fakeUpdateEnabled: { env: 'OSS_FAKE_UPDATE_ENABLED', fallback: false }
 };
 
 function fail(status, message, code) {
@@ -177,8 +182,14 @@ function getUpdaterStatus(target) {
   };
 }
 
+/** Pretend a newer version exists so the Updates page can be tested. */
+function fakeUpdateTarget() {
+  return { ref: FAKE_UPDATE_REF, kind: 'test', commit: null, known: true, available: true };
+}
+
 /** The ref an update would install, and whether it is newer than this install. */
 async function resolveUpdateTarget(settings, { refresh = false, releases } = {}) {
+  if (settings.fakeUpdateEnabled) return fakeUpdateTarget();
   if (settings.trackMainEnabled) {
     const sha = await fetchMainCommit({ refresh });
     const current = getRunningCommit();
@@ -232,6 +243,98 @@ function startCustomScript(script, trigger, ref) {
 
 let starting = false;
 
+function maintenanceFlagPath() {
+  return path.join(ROOT, '.maintenance');
+}
+
+/** Drop a leftover test-update maintenance flag after a restart. */
+function clearStaleFakeMaintenance() {
+  try {
+    if (fs.readFileSync(maintenanceFlagPath(), 'utf8').trim() === 'test update') {
+      fs.rmSync(maintenanceFlagPath(), { force: true });
+    }
+  } catch {
+    /* no leftover flag */
+  }
+}
+
+async function defaultFakeUpdateRestart() {
+  const install = detectInstall();
+  if (install.kind === 'systemd' && install.supported && install.unit) {
+    const args = ['restart', install.unit];
+    try {
+      if (process.getuid?.() === 0) await run('systemctl', args);
+      else await run('sudo', ['-n', 'systemctl', ...args]);
+      return;
+    } catch (err) {
+      logger.warn('oss_fake_update_systemctl_restart_failed', { ...logger.errorFields(err), stderr: err.stderr });
+    }
+  }
+  process.kill(process.pid, 'SIGTERM');
+}
+
+let restartAfterFakeUpdate = defaultFakeUpdateRestart;
+
+/** Tests replace the restart so the process stays up. */
+function setFakeUpdateRestart(fn) {
+  restartAfterFakeUpdate = typeof fn === 'function' ? fn : defaultFakeUpdateRestart;
+}
+
+function fakeUpdateDelayMs() {
+  const n = parseInt(process.env.OSS_FAKE_UPDATE_DELAY_MS || '', 10);
+  return Number.isFinite(n) && n >= 0 ? n : FAKE_UPDATE_PHASE_MS;
+}
+
+function appendUpdateLog(line) {
+  fs.mkdirSync(DEPLOY_DIR, { recursive: true });
+  fs.appendFileSync(path.join(DEPLOY_DIR, 'update.log'), `${line}\n`);
+}
+
+/**
+ * Walk through progress, maintenance and a restart without checking out a tag,
+ * switching branches, installing packages or changing the database.
+ */
+async function startFakeUpdate(trigger) {
+  if (starting || isUpdateRunning()) throw fail(409, 'An update is already running.', 'update_running');
+  starting = true;
+  try {
+    fs.mkdirSync(DEPLOY_DIR, { recursive: true });
+    fs.writeFileSync(path.join(DEPLOY_DIR, 'update.log'), '');
+    const startedAt = new Date().toISOString();
+    const state = { status: 'running', trigger, ref: FAKE_UPDATE_REF, startedAt, fake: true };
+    writeUpdateState(state);
+    appendUpdateLog('==> test update');
+    appendUpdateLog('This is a test update. The checkout, branch and database stay as they are.');
+    const delay = fakeUpdateDelayMs();
+    setTimeout(() => {
+      appendUpdateLog('==> enable maintenance');
+      try {
+        fs.writeFileSync(maintenanceFlagPath(), 'test update\n');
+      } catch (err) {
+        logger.warn('oss_fake_update_maintenance_failed', logger.errorFields(err));
+      }
+      setTimeout(() => {
+        try {
+          fs.rmSync(maintenanceFlagPath(), { force: true });
+        } catch (err) {
+          logger.warn('oss_fake_update_maintenance_clear_failed', logger.errorFields(err));
+        }
+        appendUpdateLog('==> restart');
+        writeUpdateState({ ...state, status: 'succeeded', finishedAt: new Date().toISOString() });
+        try {
+          restartAfterFakeUpdate();
+        } catch (err) {
+          logger.error('oss_fake_update_restart_failed', logger.errorFields(err));
+        }
+      }, delay).unref?.();
+    }, delay).unref?.();
+    logger.info('oss_fake_update_started', { trigger });
+    return { started: true, ref: FAKE_UPDATE_REF, fake: true };
+  } finally {
+    starting = false;
+  }
+}
+
 /** Start installing `ref`, a release tag or `main`. */
 async function startUpdate(trigger, ref) {
   const install = detectInstall();
@@ -241,6 +344,7 @@ async function startUpdate(trigger, ref) {
       : 'Automatic updates need a git checkout run by systemd.', 'update_unsupported');
   }
   if (!TAG_RE.test(ref || '')) throw fail(400, 'Invalid update target');
+  if (ref === FAKE_UPDATE_REF) throw fail(400, 'Invalid update target');
   if (starting || isUpdateRunning()) throw fail(409, 'An update is already running.', 'update_running');
   starting = true;
   try {
@@ -272,8 +376,8 @@ async function startUpdate(trigger, ref) {
 /** Install a newer release or main commit when auto-update is on. */
 async function checkForAutoUpdate() {
   const settings = await getOssUpdateSettings();
-  if (!settings.autoUpdateEnabled || !detectInstall().supported || isUpdateRunning()) return false;
-  const target = await resolveUpdateTarget(settings, { refresh: true });
+  if (!settings.autoUpdateEnabled || settings.fakeUpdateEnabled || !detectInstall().supported || isUpdateRunning()) return false;
+  const target = await resolveUpdateTarget({ ...settings, fakeUpdateEnabled: false }, { refresh: true });
   if (!target?.available) return false;
   const last = readUpdateState();
   const attempt = target.commit || target.ref;
@@ -305,9 +409,14 @@ module.exports = {
   unitRunsCheckout,
   getUpdaterStatus,
   resolveUpdateTarget,
+  fakeUpdateTarget,
   resolveToggle,
   startUpdate,
+  startFakeUpdate,
+  setFakeUpdateRestart,
+  clearStaleFakeMaintenance,
   checkForAutoUpdate,
   startAutoUpdateCheck,
+  FAKE_UPDATE_REF,
   TOGGLE_KEYS
 };
