@@ -976,9 +976,9 @@ export default function Display() {
               return (
                 <div
                   key={track.queue_item_id ?? `${track.id}-${i}`}
-                  className="flex items-start gap-2 rounded-2xl p-2 transition-colors hover:bg-white/[0.05] sm:gap-3 sm:p-2.5"
+                  className="flex items-center gap-2 rounded-2xl p-2 transition-colors hover:bg-white/[0.05] sm:gap-3 sm:p-2.5"
                 >
-                  <span className="w-5 shrink-0 pt-1 text-right text-sm tabular-nums text-white/30">{track.position ?? i + 1}</span>
+                  <span className="w-5 shrink-0 text-right text-sm tabular-nums text-white/30">{track.position ?? i + 1}</span>
                   <AlbumArt src={track.album_art} alt={track.album} size="sm" />
                   <div className="min-w-0 flex-1">
                     <p className="line-clamp-2 break-words text-sm font-medium leading-snug [overflow-wrap:anywhere]">

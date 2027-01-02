@@ -74,7 +74,7 @@ function QueueDragRow({
       style={dragStyle}
     >
       <CardContent className="p-4">
-        <div className="flex flex-wrap items-center gap-3 sm:flex-nowrap">
+        <div className="flex items-center gap-3">
           <button
             type="button"
             aria-label="Drag to reorder"

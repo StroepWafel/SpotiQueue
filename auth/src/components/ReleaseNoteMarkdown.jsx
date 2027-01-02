@@ -2,7 +2,7 @@ import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { Link } from 'react-router-dom'
 
-const linkClass = 'text-primary underline underline-offset-2 hover:text-primary/80'
+const linkClass = 'break-all text-primary underline underline-offset-2 hover:text-primary/80'
 
 function MarkdownLink({ href, children }) {
   if (!href) return <span>{children}</span>

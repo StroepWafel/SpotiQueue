@@ -389,10 +389,7 @@ function LiveQueue({ active = true }) {
               </p>
               {playing ? (
                 <>
-                  <div className="flex items-center gap-2 min-w-0">
-                    <p className="truncate font-medium flex-1">{playing.name}</p>
-                    <CopyTrackIdButton trackId={playing.id} compact />
-                  </div>
+                  <p className="truncate font-medium">{playing.name}</p>
                   <p className="truncate text-sm text-muted-foreground">{playing.artists}</p>
                 </>
               ) : (
@@ -400,9 +397,12 @@ function LiveQueue({ active = true }) {
               )}
             </div>
             {playing && (
-              <span className="shrink-0 rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground">
-                {playing.source === 'spotiqueue' ? 'SpotiQueue' : 'Spotify'}
-              </span>
+              <div className="flex shrink-0 items-center gap-1.5">
+                <CopyTrackIdButton trackId={playing.id} compact />
+                <span className="rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground">
+                  {playing.source === 'spotiqueue' ? 'SpotiQueue' : 'Spotify'}
+                </span>
+              </div>
             )}
           </div>
           {playing && (
@@ -473,7 +473,7 @@ function LiveQueue({ active = true }) {
                 return (
                   <Card key={track.queue_item_id || `spotify-${index}`}>
                     <CardContent className="p-4">
-                      <div className="flex flex-wrap items-center gap-3 sm:flex-nowrap">
+                      <div className="flex items-center gap-3">
                         <span className="w-6 shrink-0" aria-hidden />
                         <span className="w-5 shrink-0 text-center text-xs tabular-nums text-muted-foreground">
                           {track.position ?? index + 1}

@@ -275,7 +275,7 @@ function DeviceManagement({ active = true }) {
           {deviceActionError}
         </p>
       )}
-      <div className="flex flex-col sm:flex-row sm:items-end flex-wrap gap-4">
+      <div className="flex flex-col sm:flex-row sm:items-center flex-wrap gap-4">
         <div className="flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-2 min-w-0">
           <label htmlFor="device-filter" className="text-sm font-medium sm:font-normal shrink-0">Filter</label>
           <select id="device-filter" value={filter} onChange={(e) => setFilter(e.target.value)} className="min-h-[44px] w-full rounded-md border bg-background px-3 py-2 text-base sm:h-9 sm:min-h-0 sm:w-auto sm:py-0 sm:text-sm">
@@ -305,18 +305,21 @@ function DeviceManagement({ active = true }) {
             {devices.map((d) => (
               <Card key={d.id}>
                 <CardContent className="space-y-3 pt-4">
-                  <div className="flex items-start justify-between gap-3">
+                  <div className="flex items-center justify-between gap-3">
                     <div className="min-w-0">
-                      <p className="font-mono text-xs text-muted-foreground" title={d.id}>{d.display_id}</p>
+                      <p className="truncate font-mono text-xs text-muted-foreground" title={d.id}>{d.display_id}</p>
                       <p className="mt-0.5 truncate font-medium">{d.username || 'No username'}</p>
                     </div>
-                    <div className="flex shrink-0 flex-wrap justify-end gap-1">
-                      <span className={`inline-block rounded px-2 py-0.5 text-xs font-medium ${d.status === 'blocked' ? 'bg-destructive/20 text-destructive' : 'bg-primary/20 text-primary'}`}>
-                        {d.status === 'blocked' ? 'BLOCKED' : 'ACTIVE'}
-                      </span>
-                      {d.is_cooling_down && (
-                        <span className="inline-block rounded bg-muted px-2 py-0.5 text-xs">COOLING DOWN</span>
-                      )}
+                    <div className="flex shrink-0 items-center justify-end gap-1.5">
+                      <div className="flex flex-wrap justify-end gap-1">
+                        <span className={`inline-block rounded px-2 py-0.5 text-xs font-medium ${d.status === 'blocked' ? 'bg-destructive/20 text-destructive' : 'bg-primary/20 text-primary'}`}>
+                          {d.status === 'blocked' ? 'BLOCKED' : 'ACTIVE'}
+                        </span>
+                        {d.is_cooling_down && (
+                          <span className="inline-block rounded bg-muted px-2 py-0.5 text-xs">COOLING DOWN</span>
+                        )}
+                      </div>
+                      {deviceActionsMenu(d)}
                     </div>
                   </div>
                   <dl className="grid grid-cols-1 gap-2 text-sm">
@@ -333,7 +336,6 @@ function DeviceManagement({ active = true }) {
                       <dd className="text-right">{d.is_cooling_down ? formatDuration(d.cooldown_remaining) : 'None'}</dd>
                     </div>
                   </dl>
-                  <div className="flex justify-end">{deviceActionsMenu(d)}</div>
                 </CardContent>
               </Card>
             ))}
@@ -367,9 +369,9 @@ function DeviceManagement({ active = true }) {
                   <tbody>
                     {devices.map((d) => (
                       <tr key={d.id} className="border-b">
-                        <td className="whitespace-nowrap py-2 pr-3 font-mono text-xs" title={d.id}>{d.display_id}</td>
-                        <td className="truncate py-2 pr-3">{d.username || '-'}</td>
-                        <td className="whitespace-nowrap py-2 pr-3">
+                        <td className="whitespace-nowrap py-2 pr-3 align-middle font-mono text-xs" title={d.id}>{d.display_id}</td>
+                        <td className="truncate py-2 pr-3 align-middle">{d.username || '-'}</td>
+                        <td className="whitespace-nowrap py-2 pr-3 align-middle">
                           <span className={`inline-block rounded px-2 py-0.5 text-xs font-medium ${d.status === 'blocked' ? 'bg-destructive/20 text-destructive' : 'bg-primary/20 text-primary'}`}>
                             {d.status === 'blocked' ? 'BLOCKED' : 'ACTIVE'}
                           </span>
@@ -380,12 +382,12 @@ function DeviceManagement({ active = true }) {
                             COOLING DOWN
                           </span>
                         </td>
-                        <td className="whitespace-nowrap py-2 pr-3 tabular-nums">{formatTime(d.first_seen)}</td>
-                        <td className="whitespace-nowrap py-2 pr-3 tabular-nums">{formatTime(d.last_queue_attempt)}</td>
-                        <td className="whitespace-nowrap py-2 pr-3 tabular-nums">
+                        <td className="whitespace-nowrap py-2 pr-3 align-middle tabular-nums">{formatTime(d.first_seen)}</td>
+                        <td className="whitespace-nowrap py-2 pr-3 align-middle tabular-nums">{formatTime(d.last_queue_attempt)}</td>
+                        <td className="whitespace-nowrap py-2 pr-3 align-middle tabular-nums">
                           {d.is_cooling_down ? formatDuration(d.cooldown_remaining) : 'None'}
                         </td>
-                        <td className="py-2 text-right">{deviceActionsMenu(d)}</td>
+                        <td className="py-2 align-middle text-right">{deviceActionsMenu(d)}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -427,12 +429,12 @@ function DeviceManagement({ active = true }) {
                   <div className="space-y-3 md:hidden">
                     {queueHistory.map((a) => (
                       <div key={a.id} className="rounded-lg border border-border p-3 text-sm">
-                        <div className="flex items-start justify-between gap-2">
-                          <div className="flex min-w-0 flex-1 items-center gap-2">
-                            <p className="min-w-0 flex-1 font-medium leading-snug">{a.track_name || '-'}</p>
+                        <div className="flex items-center justify-between gap-2">
+                          <p className="min-w-0 flex-1 font-medium leading-snug">{a.track_name || '-'}</p>
+                          <div className="flex shrink-0 items-center gap-1.5">
                             <CopyTrackIdButton trackId={a.track_id} compact />
+                            <span className="text-xs font-medium uppercase text-muted-foreground">{a.status}</span>
                           </div>
-                          <span className="shrink-0 text-xs font-medium uppercase text-muted-foreground">{a.status}</span>
                         </div>
                         <p className="mt-1 text-muted-foreground">{a.artist_name || '-'}</p>
                         <p className="mt-2 text-xs tabular-nums text-muted-foreground">{formatTime(a.timestamp)}</p>
@@ -448,6 +450,7 @@ function DeviceManagement({ active = true }) {
                         <th className="whitespace-nowrap py-2 pr-3 text-left font-medium">Time</th>
                         <th className="whitespace-nowrap py-2 pr-3 text-left font-medium">Track</th>
                         <th className="whitespace-nowrap py-2 pr-3 text-left font-medium">Artist</th>
+                        <th className="whitespace-nowrap py-2 pr-3 text-left font-medium">ID</th>
                         <th className="whitespace-nowrap py-2 pr-3 text-left font-medium">Status</th>
                         <th className="whitespace-nowrap py-2 text-left font-medium">Error</th>
                       </tr>
@@ -455,16 +458,14 @@ function DeviceManagement({ active = true }) {
                     <tbody>
                       {queueHistory.map((a) => (
                         <tr key={a.id} className="border-b">
-                          <td className="whitespace-nowrap py-2 pr-3">{formatTime(a.timestamp)}</td>
-                          <td className="py-2 pr-3">
-                            <div className="flex items-center gap-2 min-w-0">
-                              <span className="min-w-0 truncate">{a.track_name || '-'}</span>
-                              <CopyTrackIdButton trackId={a.track_id} compact />
-                            </div>
+                          <td className="whitespace-nowrap py-2 pr-3 align-middle">{formatTime(a.timestamp)}</td>
+                          <td className="max-w-[12rem] truncate py-2 pr-3 align-middle">{a.track_name || '-'}</td>
+                          <td className="py-2 pr-3 align-middle">{a.artist_name || '-'}</td>
+                          <td className="py-2 pr-3 align-middle">
+                            <CopyTrackIdButton trackId={a.track_id} compact />
                           </td>
-                          <td className="py-2 pr-3">{a.artist_name || '-'}</td>
-                          <td className="whitespace-nowrap py-2 pr-3"><span className="font-medium">{a.status}</span></td>
-                          <td className="py-2 text-muted-foreground">{a.error_message || '-'}</td>
+                          <td className="whitespace-nowrap py-2 pr-3 align-middle"><span className="font-medium">{a.status}</span></td>
+                          <td className="py-2 align-middle text-muted-foreground">{a.error_message || '-'}</td>
                         </tr>
                       ))}
                     </tbody>

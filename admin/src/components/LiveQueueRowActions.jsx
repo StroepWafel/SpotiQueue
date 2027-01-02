@@ -11,16 +11,16 @@ export default function LiveQueueRowActions({
 }) {
   return (
     <div
-      className={cn('ml-auto flex w-full shrink-0 items-center justify-end gap-1 sm:w-auto', className)}
+      className={cn('ml-auto flex shrink-0 items-center justify-end gap-1', className)}
       onPointerDown={onPointerDownStop}
     >
       <span
-        className="w-9 shrink-0 text-right text-[11px] tabular-nums text-muted-foreground"
+        className="hidden w-9 shrink-0 text-right text-[11px] tabular-nums text-muted-foreground sm:inline-block"
         aria-hidden={!durationLabel}
       >
         {durationLabel || '\u00a0'}
       </span>
-      <div className="flex w-[3.75rem] shrink-0 justify-end">
+      <div className="flex h-9 w-[3.75rem] shrink-0 items-center justify-end">
         <CopyTrackIdButton trackId={trackId} compact />
       </div>
       {menu ?? <span className="inline-block h-9 w-9 min-w-9 shrink-0" aria-hidden />}

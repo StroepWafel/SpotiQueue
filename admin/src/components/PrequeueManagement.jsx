@@ -132,10 +132,7 @@ function PrequeueManagement({ active = true }) {
                     </div>
                   )}
                   <div className="flex-1 min-w-0">
-                    <div className="flex items-center gap-2 min-w-0">
-                      <p className="font-medium truncate flex-1">{request.track_name}</p>
-                      <CopyTrackIdButton trackId={request.track_id} compact />
-                    </div>
+                    <p className="font-medium truncate">{request.track_name}</p>
                     <p className="text-sm text-muted-foreground truncate">{request.artist_name}</p>
                     {request.guest_label ? (
                       <p className="text-xs text-muted-foreground truncate">Requested by {request.guest_label}</p>
@@ -144,10 +141,12 @@ function PrequeueManagement({ active = true }) {
                       <p className="text-xs text-muted-foreground">Reviewed by: {request.approved_by}</p>
                     )}
                   </div>
-                  <div className="flex w-full justify-end gap-1.5 flex-shrink-0 sm:w-auto">
+                  <div className="flex w-full items-center justify-end gap-1.5 flex-shrink-0 sm:w-auto">
+                    <CopyTrackIdButton trackId={request.track_id} compact />
                     <Button
                       size="sm"
                       variant="outline"
+                      className="h-9 w-9 shrink-0 px-0 sm:h-9"
                       title="Ban track" aria-label="Ban track"
                       onClick={() => banTrack(request.id)}
                       disabled={actionInProgress === request.id}
@@ -157,6 +156,7 @@ function PrequeueManagement({ active = true }) {
                     <Button
                       size="sm"
                       variant="outline"
+                      className="h-9 w-9 shrink-0 px-0 sm:h-9"
                       title="Block device" aria-label="Block device"
                       onClick={() => blockDevice(request.id)}
                       disabled={actionInProgress === request.id || !request.fingerprint_id}
@@ -166,6 +166,7 @@ function PrequeueManagement({ active = true }) {
                     <Button
                       size="sm"
                       variant="outline"
+                      className="h-9 w-9 shrink-0 px-0 sm:h-9"
                       title="Force cooldown" aria-label="Force cooldown"
                       onClick={() => forceCooldown(request.id)}
                       disabled={cooldownInProgress === request.id || !request.fingerprint_id}
@@ -178,6 +179,7 @@ function PrequeueManagement({ active = true }) {
                     </Button>
                     <Button
                       size="sm"
+                      className="h-9 w-9 shrink-0 px-0 sm:h-9"
                       onClick={() => approve(request.id)}
                       title="Approve" aria-label={`Approve ${request.track_name}`}
                       disabled={actionInProgress === request.id}
@@ -191,6 +193,7 @@ function PrequeueManagement({ active = true }) {
                     <Button
                       size="sm"
                       variant="destructive"
+                      className="h-9 w-9 shrink-0 px-0 sm:h-9"
                       onClick={() => decline(request.id)}
                       title="Decline" aria-label={`Decline ${request.track_name}`}
                       disabled={actionInProgress === request.id}

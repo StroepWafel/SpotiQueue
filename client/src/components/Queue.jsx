@@ -149,7 +149,7 @@ function Queue({ fingerprintReady, instanceSlug, queueTimeEstimates = {} }) {
 
   return (
     <div className="mt-8">
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+      <div className="mb-3 flex flex-wrap items-start justify-between gap-3">
         <div>
           <h2 className="font-display text-lg font-semibold">Up Next</h2>
           {showQueueLength && totalQueueWaitMs > 0 && (

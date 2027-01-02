@@ -209,7 +209,7 @@ export default function GuestAllowlist({ active = true }) {
               <Button
                 type="submit"
                 disabled={deviceBusy || !deviceInput.trim()}
-                className="min-h-[44px] shrink-0 sm:min-h-0"
+                className="min-h-[44px] shrink-0 sm:h-9 sm:min-h-0"
               >
                 {deviceBusy ? 'Adding…' : 'Add device'}
               </Button>
@@ -239,7 +239,7 @@ export default function GuestAllowlist({ active = true }) {
               <Button
                 type="submit"
                 disabled={emailBusy || !emailInput.trim()}
-                className="min-h-[44px] shrink-0 sm:min-h-0"
+                className="min-h-[44px] shrink-0 sm:h-9 sm:min-h-0"
               >
                 {emailBusy ? 'Adding…' : 'Add email'}
               </Button>
@@ -256,7 +256,7 @@ export default function GuestAllowlist({ active = true }) {
               </h3>
               <ul className="space-y-3">
                 {pendingRequests.map((req) => (
-                  <li key={req.id} className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
+                  <li key={req.id} className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
                     <div className="min-w-0">
                       <p className="font-medium">{req.label}</p>
                       <p className="text-xs text-muted-foreground font-mono" title={req.fingerprint_id}>
@@ -266,9 +266,10 @@ export default function GuestAllowlist({ active = true }) {
                         <p className="mt-1 text-sm text-muted-foreground">{req.message}</p>
                       )}
                     </div>
-                    <div className="flex shrink-0 gap-2">
+                    <div className="flex shrink-0 items-center justify-end gap-2">
                       <Button
                         size="sm"
+                        className="h-9 sm:h-9"
                         disabled={requestBusyId === req.id}
                         onClick={() => resolveRequest(req.id, 'approve')}
                       >
@@ -277,6 +278,7 @@ export default function GuestAllowlist({ active = true }) {
                       <Button
                         variant="outline"
                         size="sm"
+                        className="h-9 sm:h-9"
                         disabled={requestBusyId === req.id}
                         onClick={() => resolveRequest(req.id, 'deny')}
                       >
@@ -303,20 +305,24 @@ export default function GuestAllowlist({ active = true }) {
                 <li key={entry.id} className="flex flex-col gap-2 px-3 py-3 sm:flex-row sm:items-center sm:justify-between">
                   <div className="min-w-0">
                     <p className="truncate font-medium">{entry.label}</p>
-                    <p className="text-xs text-muted-foreground">
+                    <p className="flex min-w-0 flex-wrap items-baseline gap-x-1 text-xs text-muted-foreground">
                       {entry.allowed_email && (
-                        <span className="font-mono">{entry.allowed_email}</span>
+                        <span className="truncate font-mono">{entry.allowed_email}</span>
                       )}
                       {!entry.allowed_email && entry.display_id && (
-                        <span className="font-mono" title={entry.fingerprint_id}>
+                        <span className="truncate font-mono" title={entry.fingerprint_id}>
                           {entry.display_id}
                         </span>
                       )}
                       {!entry.allowed_email && !entry.display_id && entry.provider_account && entry.label !== entry.provider_account && (
-                        <span className="font-mono">{entry.provider_account}{entry.created_at ? ' · ' : ''}</span>
+                        <span className="truncate font-mono">{entry.provider_account}</span>
                       )}
-                      {(entry.allowed_email || entry.display_id) && entry.created_at ? ' · ' : ''}
-                      {entry.created_at ? `Added ${formatAddedAt(entry.created_at)}` : ''}
+                      {entry.created_at ? (
+                        <span className="whitespace-nowrap">
+                          {(entry.allowed_email || entry.display_id || (entry.provider_account && entry.label !== entry.provider_account)) ? '· ' : ''}
+                          Added {formatAddedAt(entry.created_at)}
+                        </span>
+                      ) : null}
                     </p>
                     {entry.note && (
                       <p className="mt-1 text-xs text-muted-foreground">{entry.note}</p>
@@ -325,7 +331,7 @@ export default function GuestAllowlist({ active = true }) {
                     <Button
                       variant="outline"
                       size="sm"
-                      className="min-h-10 shrink-0 sm:min-h-0"
+                      className="h-9 shrink-0 self-end sm:h-9 sm:self-auto"
                       disabled={busyId === entry.id}
                       onClick={(e) => (e.shiftKey ? removeEntry(entry.id) : setRemoveTarget(entry))}
                       aria-label={`Remove ${entry.label} (hold Shift to skip confirm)`}
