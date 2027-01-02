@@ -82,7 +82,7 @@ New migrations in `server/db/migrations/`:
 ### 5b. Spotify connect and statistics
 
 - Spotify connect in `server/routes/auth.js` and `server/utils/spotifyOwnerOAuth.js`.
-- Statistics in `server/routes/admin.js` and `admin/src/components/Stats.jsx`.
+- Statistics in `server/utils/instanceStats.js` and `admin/src/components/Stats.jsx` with `?p=stats&s=` sections.
 
 ### 6. Guest UI
 
@@ -120,7 +120,7 @@ New migrations in `server/db/migrations/`:
 - [x] 3. Guest identity, OAuth, allowlist and devices. Fingerprint generate, each provider gate, access requests and device actions.
 - [x] 4. Song lists. Whitelist, blacklist, playlist sources and requests.
 - [x] 5. Configuration, identity, themes, QR code and danger zone. Config validation, slug change, theme save and confirmed resets.
-- [ ] 5b. Spotify connect and statistics. Connect flow and each statistics range.
+- [x] 5b. Spotify connect and statistics. Connect flow and each statistics range.
 - [ ] 6. Guest UI in a browser on desktop and mobile, light and dark.
 - [ ] 7. Admin shell with `p` and `s` routing in a browser on desktop and mobile, light and dark.
 - [ ] 8. Account UI in a browser on desktop and mobile, light and dark.

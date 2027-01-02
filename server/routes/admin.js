@@ -9,6 +9,7 @@ const { getResolvedPlatformSetting, applyAccountSettingsPatch } = require('../ut
 const { resolveSpotifyAppCredentials } = require('../utils/spotifyAppCredentials');
 const { isGithubOAuthConfigured, isGoogleOAuthConfigured } = require('../utils/guest-auth');
 const { isSmtpConfigured } = require('../utils/email');
+const { buildInstanceStats } = require('../utils/instanceStats');
 const logger = require('../utils/logger');
 
 const router = express.Router({ mergeParams: true });
@@ -299,52 +300,9 @@ router.get('/client-url', routeHandler('instance_client_url_failed', 'Failed to 
   res.json({ url });
 }));
 
-router.get('/stats', async (req, res) => {
-  try {
-    const instanceId = req.instanceId;
-    const now = Math.floor(Date.now() / 1000);
-
-    const totalDevices = await queryOne(
-      'SELECT COUNT(*)::int AS count FROM fingerprints WHERE instance_id = $1',
-      [instanceId]
-    );
-    const activeDevices = await queryOne(
-      `SELECT COUNT(*)::int AS count FROM fingerprints WHERE instance_id = $1 AND status = 'active'`,
-      [instanceId]
-    );
-    const blockedDevices = await queryOne(
-      `SELECT COUNT(*)::int AS count FROM fingerprints WHERE instance_id = $1 AND status = 'blocked'`,
-      [instanceId]
-    );
-    const coolingDown = await queryOne(
-      'SELECT COUNT(*)::int AS count FROM fingerprints WHERE instance_id = $1 AND cooldown_expires > $2',
-      [instanceId, now]
-    );
-    const totalAttempts = await queryOne(
-      'SELECT COUNT(*)::int AS count FROM queue_attempts WHERE instance_id = $1',
-      [instanceId]
-    );
-    const successfulAttempts = await queryOne(
-      `SELECT COUNT(*)::int AS count FROM queue_attempts WHERE instance_id = $1 AND status = 'success'`,
-      [instanceId]
-    );
-
-    res.json({
-      devices: {
-        total: totalDevices?.count ?? 0,
-        active: activeDevices?.count ?? 0,
-        blocked: blockedDevices?.count ?? 0,
-        cooling_down: coolingDown?.count ?? 0
-      },
-      queue_attempts: {
-        total: totalAttempts?.count ?? 0,
-        successful: successfulAttempts?.count ?? 0
-      }
-    });
-  } catch (err) {
-    res.status(500).json({ error: err.message });
-  }
-});
+router.get('/stats', routeHandler('instance_stats_failed', 'Failed to load statistics', async (req, res) => {
+  res.json(await buildInstanceStats(req.instanceId, req.query.range));
+}));
 
 function confirmsSlug(req) {
   return readString(req.body?.confirmSlug, 128).toLowerCase().trim() === req.instance.slug;

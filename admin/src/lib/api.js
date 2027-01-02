@@ -78,7 +78,7 @@ axios.interceptors.response.use(
       full.includes('/api/admin/') ||
       (full.includes('/api/config') && !full.includes('/public')) ||
       full.includes('/api/prequeue/') ||
-      full.includes('/api/auth/disconnect')
+      full.includes('/api/auth/')
     ) {
       authHandlers.onUnauthorized?.()
     }

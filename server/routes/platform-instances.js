@@ -166,6 +166,10 @@ router.get('/:slug/spotify/status', routeHandler('instance_route_failed', 'Could
   });
 }));
 
+const { credentialsMoved } = require('./auth');
+router.put('/:slug/spotify/credentials', credentialsMoved);
+router.delete('/:slug/spotify/credentials', credentialsMoved);
+
 router.get('/:slug/spotify/authorize', routeHandler('instance_route_failed', 'Could not update this queue', async (req, res) => {
   const instance = await loadOwnedInstance(req, res);
   if (!instance) return;
@@ -173,12 +177,7 @@ router.get('/:slug/spotify/authorize', routeHandler('instance_route_failed', 'Co
   if (!(await userHasSpotifyAppReady(owner))) {
     return res.status(400).json({ error: 'Add Spotify credentials in Account first', code: 'byok_missing' });
   }
-  try {
-    const result = await startInstanceSpotifyAuthorize(instance, req, { res });
-    res.json(result);
-  } catch (err) {
-    return res.status(err.status || 500).json({ error: err.message });
-  }
+  res.json(await startInstanceSpotifyAuthorize(instance, req, { res }));
 }));
 
 router.post('/:slug/spotify/disconnect', routeHandler('instance_route_failed', 'Could not update this queue', async (req, res) => {
@@ -190,6 +189,7 @@ router.post('/:slug/spotify/disconnect', routeHandler('instance_route_failed', '
   );
   clearTokenCache(instance.id);
   clearPlayerCaches(instance.id);
+  logger.info('instance_spotify_disconnected', { ...logger.requestFields(req), instanceId: instance.id, via: 'platform' });
   res.json({ success: true });
 }));
 
