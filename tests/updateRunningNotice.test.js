@@ -5,10 +5,16 @@ describe('update running notice', () => {
   it('uses test-update wording only while a test update is running', async () => {
     const {
       TEST_UPDATE_RUNNING,
-      REAL_UPDATE_RUNNING,
+      UPDATE_RUNNING,
       updateRunningNotice,
       showTestUpdateRunningNotice
     } = await import('../auth/src/lib/updateRunningNotice.js');
+
+    assert.equal(UPDATE_RUNNING, 'Running an update. This page will reload once finished.');
+    assert.equal(
+      TEST_UPDATE_RUNNING,
+      'Running a test update. This page reloads when it finishes. The current version stays installed.'
+    );
 
     assert.equal(showTestUpdateRunningNotice({ testUpdate: true, lastRun: null }), true);
     assert.equal(
@@ -35,15 +41,15 @@ describe('update running notice', () => {
         testUpdate: false,
         lastRun: { status: 'succeeded', fake: true, ref: 'test' }
       }),
-      REAL_UPDATE_RUNNING
+      UPDATE_RUNNING
     );
     assert.equal(
       updateRunningNotice({
         testUpdate: false,
         lastRun: { status: 'running', ref: 'v1.0.1' }
       }),
-      REAL_UPDATE_RUNNING
+      UPDATE_RUNNING
     );
-    assert.equal(updateRunningNotice({ testUpdate: false, lastRun: null }), REAL_UPDATE_RUNNING);
+    assert.equal(updateRunningNotice({ testUpdate: false, lastRun: null }), UPDATE_RUNNING);
   });
 });

@@ -1,8 +1,8 @@
 export const TEST_UPDATE_RUNNING =
   'Running a test update. This page reloads when it finishes. The current version stays installed.'
 
-export const REAL_UPDATE_RUNNING =
-  'Running a real update. This page reloads when it finishes.'
+export const UPDATE_RUNNING =
+  'Running an update. This page will reload once finished.'
 
 export function isTestUpdateRun(run) {
   return !!(run && (run.fake || run.ref === 'test'))
@@ -15,5 +15,5 @@ export function showTestUpdateRunningNotice({ testUpdate, lastRun } = {}) {
 }
 
 export function updateRunningNotice(opts) {
-  return showTestUpdateRunningNotice(opts) ? TEST_UPDATE_RUNNING : REAL_UPDATE_RUNNING
+  return showTestUpdateRunningNotice(opts) ? TEST_UPDATE_RUNNING : UPDATE_RUNNING
 }
