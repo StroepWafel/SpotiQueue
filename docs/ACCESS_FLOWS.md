@@ -35,7 +35,7 @@ Platform session APIs live under `{origin}/api/platform/*` (see [API.md](./API.m
 | Flow | URL |
 |------|-----|
 | Queue a song | `{origin}/{slug}` |
-| Bigscreen / party display | `{origin}/{slug}/display` or `{origin}/{slug}/bigscreen` |
+| Bigscreen / party display | `{origin}/{slug}/bigscreen` (`/display` still works) |
 | Song lists (when enabled) | `{origin}/{slug}/songs` |
 
 Instance APIs: `{origin}/{slug}/api/*`.
@@ -69,7 +69,7 @@ When this device has an authenticated **host session** for `{slug}`, the guest h
 
 Instance admin uses the same account session as `/account`. Only the owner of `{slug}` can open it. Logging out in instance admin ends the account session. The admin header links back to `{origin}/{slug}`, and the sidebar has **Dashboard** (`{origin}/account/dashboard`) and **System settings** (`{origin}/account/settings`) links.
 
-Theme and compact mode are shared by `/account`, the guest queue, display mode and instance admin.
+Theme and compact mode are shared by `/account`, the guest queue, bigscreen and instance admin.
 
 Dev: Vite admin on port 3002 with the same `/{slug}/admin` path prefix.
 

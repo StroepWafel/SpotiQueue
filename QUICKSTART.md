@@ -45,7 +45,7 @@ npm run dev
 |------|-----|
 | Account | http://localhost:3000/account/ |
 | Guest queue | http://localhost:3000/{slug} |
-| Display | http://localhost:3000/{slug}/display |
+| Bigscreen | http://localhost:3000/{slug}/bigscreen |
 | Queue admin | http://localhost:3000/{slug}/admin |
 | Health | http://localhost:3000/api/health |
 
@@ -81,5 +81,5 @@ Add the apps in **Settings > OAuth apps**, using the redirect URIs shown there, 
 - Adjust the cooldown in the queue admin's **Configuration** tab
 - Ban unwanted tracks
 - Try song voting, prequeue or song lists
-- Open `/{slug}/display` for a full-screen party view
+- Open `/{slug}/bigscreen` for a full-screen party view
 - Read [DEPLOYMENT.md](DEPLOYMENT.md) before hosting for others

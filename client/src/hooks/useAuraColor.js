@@ -1,24 +1,7 @@
 import { useState, useEffect, useRef } from 'react'
 import { getColorSync } from 'colorthief'
 import { getInstanceSlug } from '@/lib/api'
-
-function isSpotifyCdnUrl(url) {
-  try {
-    const host = new URL(url).hostname.toLowerCase()
-    return host.endsWith('.scdn.co') || host.endsWith('.spotifycdn.com') || host === 'i.scdn.co'
-  } catch {
-    return false
-  }
-}
-
-/** Same-origin proxy so ColorThief can read pixels (Spotify CDN blocks CORS). */
-export function proxiedAlbumArtUrl(imageUrl) {
-  if (!imageUrl) return null
-  if (!isSpotifyCdnUrl(imageUrl)) return imageUrl
-  const slug = getInstanceSlug()
-  if (!slug) return imageUrl
-  return `/${slug}/api/album-art?url=${encodeURIComponent(imageUrl)}`
-}
+import { proxiedAlbumArtUrl } from '@/lib/albumArtUrl'
 
 export function useAuraColor(imageUrl) {
   const [rgb, setRgb] = useState(null)
@@ -34,7 +17,7 @@ export function useAuraColor(imageUrl) {
     prevUrlRef.current = imageUrl
 
     let cancelled = false
-    const sampleUrl = proxiedAlbumArtUrl(imageUrl)
+    const sampleUrl = proxiedAlbumArtUrl(imageUrl, getInstanceSlug())
     const img = new Image()
     img.crossOrigin = 'anonymous'
 
