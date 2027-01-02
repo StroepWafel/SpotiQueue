@@ -1,0 +1,254 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    color-scheme: light;
+    --background: 150 14% 97%;
+    --foreground: 150 20% 6%;
+    --card: 0 0% 100%;
+    --card-foreground: 150 20% 6%;
+    --primary: 141 76% 42%;
+    --primary-foreground: 0 0% 100%;
+    --secondary: 150 10% 92%;
+    --secondary-foreground: 150 20% 10%;
+    --muted: 150 10% 92%;
+    --muted-foreground: 150 8% 40%;
+    --accent: 150 12% 90%;
+    --accent-foreground: 150 20% 10%;
+    --destructive: 0 72% 51%;
+    --destructive-foreground: 0 0% 98%;
+    --border: 150 10% 86%;
+    --input: 150 10% 86%;
+    --ring: 141 76% 42%;
+    --radius: 0.5rem;
+    --ink: #0a0f0d;
+    --brand: #1db954;
+  }
+
+  .dark {
+    color-scheme: dark;
+    --background: 150 22% 5%;
+    --foreground: 150 10% 96%;
+    --card: 150 18% 7%;
+    --card-foreground: 150 10% 96%;
+    --primary: 141 76% 42%;
+    --primary-foreground: 0 0% 100%;
+    --secondary: 150 14% 12%;
+    --secondary-foreground: 150 10% 96%;
+    --muted: 150 14% 12%;
+    --muted-foreground: 150 8% 62%;
+    --accent: 150 14% 14%;
+    --accent-foreground: 150 10% 96%;
+    --destructive: 0 62% 40%;
+    --destructive-foreground: 0 0% 98%;
+    --border: 150 12% 16%;
+    --input: 150 12% 16%;
+    --ring: 141 76% 42%;
+  }
+
+  body {
+    @apply antialiased bg-background text-foreground;
+    font-family: 'IBM Plex Sans', system-ui, sans-serif;
+  }
+  h1, h2, h3, .font-display {
+    font-family: 'DM Sans', system-ui, sans-serif;
+  }
+  h1, h2 {
+    letter-spacing: -0.015em;
+  }
+  button:not(:disabled), a[href], summary, select:not(:disabled) {
+    cursor: pointer;
+  }
+  :focus-visible {
+    outline: 2px solid hsl(var(--ring));
+    outline-offset: 2px;
+  }
+  .auth-shell {
+    color-scheme: dark;
+  }
+  .auth-shell input:-webkit-autofill {
+    -webkit-text-fill-color: #fff;
+    box-shadow: 0 0 0 100px #161b19 inset;
+    caret-color: #fff;
+  }
+
+  /* Sitewide custom scrollbars that replace OS defaults */
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: hsl(var(--muted-foreground) / 0.35) transparent;
+  }
+  *::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+  *::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  *::-webkit-scrollbar-thumb {
+    background-color: hsl(var(--muted-foreground) / 0.28);
+    border-radius: 9999px;
+    border: 2px solid transparent;
+    background-clip: padding-box;
+  }
+  *::-webkit-scrollbar-thumb:hover {
+    background-color: hsl(var(--muted-foreground) / 0.45);
+  }
+  *::-webkit-scrollbar-corner {
+    background: transparent;
+  }
+  .dark * {
+    scrollbar-color: rgba(255, 255, 255, 0.22) transparent;
+  }
+  .dark *::-webkit-scrollbar-thumb {
+    background-color: rgba(255, 255, 255, 0.18);
+  }
+  .dark *::-webkit-scrollbar-thumb:hover {
+    background-color: rgba(255, 255, 255, 0.32);
+  }
+}
+
+@layer utilities {
+  /* Login / signup: always ink */
+  .auth-shell {
+    @apply min-h-dvh bg-ink text-white;
+    background-image: radial-gradient(ellipse 80% 50% at 50% -15%, rgba(29, 185, 84, 0.18), transparent);
+  }
+  /* Post-login (Dashboard, Account): themed like instance admin */
+  .product-shell {
+    @apply min-h-dvh bg-background text-foreground;
+    background-image: radial-gradient(ellipse 70% 40% at 0% 0%, hsl(141 76% 42% / 0.08), transparent 55%);
+  }
+  /* Centered forms: scroll when content exceeds viewport (keyboard, errors) */
+  .auth-center {
+    @apply flex min-h-dvh items-start justify-center overflow-y-auto p-6 py-8 sm:items-center sm:py-6;
+  }
+  .panel-enter {
+    animation: panel-enter 240ms cubic-bezier(0.23, 1, 0.32, 1) backwards;
+  }
+}
+
+@layer components {
+  .btn-primary {
+    @apply inline-flex min-h-[44px] items-center justify-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition-colors hover:bg-brand-dark disabled:cursor-not-allowed disabled:opacity-50 sm:min-h-9;
+  }
+  .btn-secondary {
+    @apply inline-flex min-h-[44px] items-center justify-center gap-2 rounded-lg border border-border px-3 py-2 text-sm font-medium text-foreground transition-colors hover:bg-accent disabled:cursor-not-allowed disabled:opacity-50 sm:min-h-9;
+  }
+  .btn-danger {
+    @apply inline-flex min-h-[44px] items-center justify-center gap-2 rounded-lg border border-red-500/40 px-3 py-2 text-sm font-medium text-red-600 transition-colors hover:bg-red-500/10 disabled:cursor-not-allowed disabled:opacity-50 dark:text-red-400 sm:min-h-9;
+  }
+  .btn-auth {
+    @apply w-full rounded-lg bg-brand py-3 font-medium text-white transition-colors hover:bg-brand-dark disabled:cursor-not-allowed disabled:opacity-50;
+  }
+  .link {
+    @apply text-primary underline-offset-2 hover:underline;
+  }
+  .auth-link {
+    @apply text-brand underline-offset-2 hover:underline;
+  }
+  .field-input {
+    @apply w-full min-w-0 rounded-lg border border-border bg-muted px-4 py-2.5 text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring disabled:opacity-60;
+  }
+  .auth-input {
+    @apply w-full min-w-0 rounded-lg border border-fg/10 bg-fg/5 px-4 py-3 text-fg placeholder:text-fg/40 focus:outline-none focus:ring-2 focus:ring-brand;
+  }
+  .field-input[aria-invalid='true'],
+  .auth-input[aria-invalid='true'] {
+    border-color: rgb(239 68 68);
+    --tw-ring-color: rgb(239 68 68);
+  }
+  .card {
+    @apply rounded-xl border border-border bg-card p-5 shadow-sm dark:shadow-none;
+  }
+}
+
+@keyframes panel-enter {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.99);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes dialog-enter {
+  from {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.dialog-enter {
+  animation: dialog-enter 180ms cubic-bezier(0.23, 1, 0.32, 1) both;
+}
+
+@keyframes field-shake {
+  0%, 100% { transform: translateX(0); }
+  16% { transform: translateX(-10px); }
+  33% { transform: translateX(10px); }
+  50% { transform: translateX(-6px); }
+  66% { transform: translateX(6px); }
+  83% { transform: translateX(-3px); }
+}
+
+.field-shake {
+  animation: field-shake 360ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  button:not(:disabled):not([data-no-press]),
+  a.btn-primary, a.btn-secondary, a[data-press] {
+    transition-property: color, background-color, border-color, scale;
+    transition-duration: 150ms;
+    transition-timing-function: ease-out;
+  }
+  button:not(:disabled):not([data-no-press]):active,
+  a.btn-primary:active, a.btn-secondary:active, a[data-press]:active {
+    scale: 0.97;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .panel-enter, .dialog-enter, .field-shake {
+    animation: none;
+  }
+}
+
+.theme-transition,
+.theme-transition *,
+.theme-transition *::before,
+.theme-transition *::after {
+  transition-property: background-color, border-color, color, fill, stroke, outline-color, box-shadow !important;
+  transition-duration: 300ms !important;
+  transition-timing-function: ease !important;
+  transition-delay: 0ms !important;
+}
+
+.theme-switching,
+.theme-switching *,
+.theme-switching *::before,
+.theme-switching *::after {
+  transition: none !important;
+}
+
+@media (prefers-contrast: more) {
+  :root {
+    --border: 150 10% 60%;
+    --muted-foreground: 150 10% 25%;
+  }
+  .dark {
+    --border: 150 10% 40%;
+    --muted-foreground: 150 8% 80%;
+  }
+  .auth-input {
+    border-color: rgb(255 255 255 / 0.4);
+  }
+}

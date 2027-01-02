@@ -1,12 +1,71 @@
-import { useState, useEffect, useCallback } from 'react'
-import axios from '@/lib/api'
-import { Card, CardContent } from './ui/card'
+import { useState, useEffect, useRef, useMemo } from 'react'
+import axios, { queueHref } from '@/lib/api'
 import { Button } from './ui/button'
 import { Input } from './ui/input'
 import { cn } from '@/lib/utils'
+import { useGuestQueue } from '@/context/GuestQueueContext'
+import { useGuestPublicConfig } from '@/context/GuestPublicConfigContext'
+import {
+  normalizeSpotifySearchQuery,
+  showClearSpotifySearchResults,
+  shouldSkipDuplicateSpotifySearch
+} from '@shared/spotifySearchUi.js'
 
-function QueueForm({ fingerprintId }) {
+const NO_ACTIVE_DEVICE_GUEST =
+  'Nothing is playing on Spotify right now. Ask the host to start playback on a phone, computer, or speaker, then try again. Your queue slot was not used.'
+const NO_ACTIVE_DEVICE_OWNER =
+  'Spotify has no active device. Open Spotify and play something on a phone, computer, or speaker, then try again. Your queue slot was not used.'
+
+function guestFriendlyError(apiError, fallback, code, { isOwner = false } = {}) {
+  const noDeviceCopy = isOwner ? NO_ACTIVE_DEVICE_OWNER : NO_ACTIVE_DEVICE_GUEST
+  if (code === 'no_active_device') {
+    return noDeviceCopy
+  }
+  if (code === 'guest_not_allowlisted') {
+    return apiError || 'This queue is invite-only. Ask the host to allow your device.'
+  }
+  if (code === 'guest_platform_account_required') {
+    return apiError || 'Sign in with your SpotiQueue account to use this invite-only queue.'
+  }
+  if (!apiError || typeof apiError !== 'string') return fallback
+  const lower = apiError.toLowerCase()
+  if (
+    lower.includes('spotify credentials not configured') ||
+    lower.includes('invalid spotify credentials') ||
+    (lower.includes('spotify') && (lower.includes('not configured') || lower.includes('not connected')))
+  ) {
+    return "Host hasn't connected Spotify yet."
+  }
+  if (
+    (lower.includes('no active') && lower.includes('device')) ||
+    lower.includes('nothing is playing on spotify')
+  ) {
+    return noDeviceCopy
+  }
+  return apiError
+}
+
+const DEFAULT_PUBLIC_CONFIG = {
+  search_ui_enabled: true,
+  url_input_enabled: true,
+  queueing_enabled: true,
+  prequeue_enabled: false,
+  admin_panel_url: '',
+  rate_limit_redirect_to_admin: false,
+  rate_limit_custom_message_enabled: false,
+  rate_limit_custom_message: '',
+  song_requests_enabled: false
+}
+
+function QueueForm({ isOwner = false, adminHref = '', songListNotice = null }) {
+  const { addTrack, removePendingAdd } = useGuestQueue()
+  const { publicConfig, refreshPublicConfig } = useGuestPublicConfig()
+  const config = useMemo(
+    () => ({ ...DEFAULT_PUBLIC_CONFIG, ...(publicConfig || {}) }),
+    [publicConfig]
+  )
   const [searchQuery, setSearchQuery] = useState('')
+  const [lastSearchedQuery, setLastSearchedQuery] = useState('')
   const [urlInput, setUrlInput] = useState('')
   const [searchResults, setSearchResults] = useState([])
   const [isSearching, setIsSearching] = useState(false)
@@ -15,102 +74,20 @@ function QueueForm({ fingerprintId }) {
   const [messageType, setMessageType] = useState(null)
   const [rateLimitedAdminUrl, setRateLimitedAdminUrl] = useState('')
   const [inputMethod, setInputMethod] = useState('search')
-  const [pendingQueue, setPendingQueue] = useState(null)
-  const [countdown, setCountdown] = useState(0)
-  const [config, setConfig] = useState({
-    search_ui_enabled: true,
-    url_input_enabled: true,
-    prequeue_enabled: false,
-    admin_panel_url: '',
-    rate_limit_redirect_to_admin: false,
-    rate_limit_custom_message_enabled: false,
-    rate_limit_custom_message: ''
-  })
-
-  useEffect(() => {
-    const fetchConfig = () => {
-      axios.get('/api/config/public')
-        .then(res => setConfig(prev => ({ ...prev, ...res.data })))
-        .catch(() => {})
-    }
-    fetchConfig()
-    const interval = setInterval(fetchConfig, 10000)
-    return () => clearInterval(interval)
-  }, [])
-
-  const clearPending = useCallback(() => {
-    setPendingQueue(null)
-    setCountdown(0)
-  }, [])
-
-  useEffect(() => {
-    if (!pendingQueue || !fingerprintId) return undefined
-
-    let cancelled = false
-
-    const pollPendingStatus = async () => {
-      try {
-        const response = await axios.get(`/api/queue/pending/${pendingQueue.pending_id}`, {
-          params: { fingerprint_id: fingerprintId }
-        })
-        if (cancelled) return
-
-        const { status, message: statusMessage } = response.data
-        if (status === 'confirmed') {
-          setMessage(statusMessage || 'Track queued successfully!')
-          setMessageType('success')
-          setRateLimitedAdminUrl('')
-          clearPending()
-        } else if (status === 'cancelled') {
-          setMessage('Queue request was cancelled.')
-          setMessageType('error')
-          clearPending()
-        } else if (status === 'failed') {
-          setMessage('Failed to add track to the queue.')
-          setMessageType('error')
-          clearPending()
-        }
-      } catch (error) {
-        if (cancelled) return
-        const apiError = error.response?.data?.error
-        if (error.response?.status === 404) {
-          setMessage('Queue request expired.')
-          setMessageType('error')
-          clearPending()
-        } else if (apiError) {
-          setMessage(apiError)
-          setMessageType('error')
-          clearPending()
-        }
-      }
-    }
-
-    const tick = () => {
-      const nowSec = Date.now() / 1000
-      setCountdown(Math.max(0, Math.ceil(pendingQueue.execute_at - nowSec)))
-    }
-
-    tick()
-    pollPendingStatus()
-    const countdownInterval = setInterval(tick, 200)
-    const pollInterval = setInterval(pollPendingStatus, 500)
-
-    return () => {
-      cancelled = true
-      clearInterval(countdownInterval)
-      clearInterval(pollInterval)
-    }
-  }, [pendingQueue, fingerprintId, clearPending])
-
+  const [requestable, setRequestable] = useState(null)
+  const [requestBusy, setRequestBusy] = useState(false)
+  const searchSeqRef = useRef(0)
+  const searchAbortRef = useRef(null)
   const handleQueueError = (error, latestConfig) => {
     const status = error.response?.status
     const apiError = error.response?.data?.error
+    const apiCode = error.response?.data?.code
     const isRateLimited = status === 429
 
     if (isRateLimited) {
       const customMessageEnabled = !!latestConfig?.rate_limit_custom_message_enabled
       const customMessage = (latestConfig?.rate_limit_custom_message || '').trim()
-      const fallbackMessage = apiError || 'You are currently rate limited.'
+      const fallbackMessage = guestFriendlyError(apiError, 'You are currently rate limited.', undefined, { isOwner })
       setMessage(customMessageEnabled && customMessage ? customMessage : fallbackMessage)
       setMessageType('error')
 
@@ -123,176 +100,198 @@ function QueueForm({ fingerprintId }) {
     }
 
     setRateLimitedAdminUrl('')
-    setMessage(apiError || 'Failed to queue track')
+    setMessage(guestFriendlyError(apiError, 'Failed to queue track', apiCode, { isOwner }))
     setMessageType('error')
+  }
+
+  const clearSearchResults = () => {
+    if (searchAbortRef.current) {
+      searchAbortRef.current.abort()
+      searchAbortRef.current = null
+    }
+    searchSeqRef.current += 1
+    setIsSearching(false)
+    setSearchResults([])
+    setLastSearchedQuery('')
+    setMessage(null)
+    setRequestable(null)
+  }
+
+  const onSearchFormSubmit = (e) => {
+    e.preventDefault()
+    handleSearch(e)
   }
 
   const handleSearch = async (e) => {
     e.preventDefault()
-    if (!searchQuery.trim() || pendingQueue) return
+    const q = normalizeSpotifySearchQuery(searchQuery)
+    if (!q) return
+    if (shouldSkipDuplicateSpotifySearch(searchQuery, lastSearchedQuery, searchResults.length, isSearching)) {
+      return
+    }
+
+    if (searchAbortRef.current) {
+      searchAbortRef.current.abort()
+    }
+    const controller = new AbortController()
+    searchAbortRef.current = controller
+    const seq = ++searchSeqRef.current
 
     setIsSearching(true)
     setMessage(null)
+    setRequestable(null)
 
     try {
-      const response = await axios.post('/api/queue/search', { query: searchQuery })
-      setSearchResults(response.data.tracks)
+      const response = await axios.post(
+        '/api/queue/search',
+        { query: searchQuery },
+        { signal: controller.signal }
+      )
+      if (seq !== searchSeqRef.current) return
+      const tracks = Array.isArray(response.data.tracks) ? response.data.tracks : []
+      setSearchResults(tracks)
+      setLastSearchedQuery(q)
+      if (tracks.length === 0) {
+        setMessage('No tracks found. Try a different search or paste a Spotify link instead.')
+        setMessageType('error')
+      }
     } catch (error) {
-      setMessage(error.response?.data?.error || 'Failed to search tracks')
+      if (error.code === 'ERR_CANCELED' || error.name === 'CanceledError') return
+      if (seq !== searchSeqRef.current) return
+      setMessage(guestFriendlyError(error.response?.data?.error, 'Failed to search tracks'))
       setMessageType('error')
     } finally {
-      setIsSearching(false)
+      if (seq === searchSeqRef.current) {
+        setIsSearching(false)
+        if (searchAbortRef.current === controller) searchAbortRef.current = null
+      }
     }
   }
 
   const handleQueueResponse = (response, prequeueEnabled) => {
-    if (response.data.pending) {
-      setPendingQueue({
-        pending_id: response.data.pending_id,
-        execute_at: response.data.execute_at,
-        track: response.data.track,
-        grace_seconds: response.data.grace_seconds || 5
-      })
-      setCountdown(response.data.grace_seconds || Math.max(0, response.data.execute_at - Math.floor(Date.now() / 1000)))
-      setMessage(response.data.message || 'Confirming queue...')
-      setMessageType('success')
-      setSearchResults([])
-      setSearchQuery('')
-      return
-    }
-
     setMessage(response.data.message || (prequeueEnabled ? 'Track submitted for approval!' : 'Track queued successfully!'))
     setMessageType('success')
     setRateLimitedAdminUrl('')
     setSearchResults([])
+    setSearchQuery('')
+    setLastSearchedQuery('')
+    setRequestable(null)
   }
 
-  const handleQueueTrack = async (trackId) => {
-    if (pendingQueue) return
+  const handleQueueTrack = async (track) => {
     setIsQueueing(true)
     setMessage(null)
     let latestConfig = config
+    let clientId = null
 
     try {
-      const configRes = await axios.get('/api/config/public')
-      latestConfig = { ...config, ...(configRes.data || {}) }
-      const prequeueEnabled = latestConfig.prequeue_enabled ?? config.prequeue_enabled
-      setConfig(latestConfig)
+      const fresh = await refreshPublicConfig()
+      latestConfig = fresh ? { ...DEFAULT_PUBLIC_CONFIG, ...fresh } : config
+      const prequeueEnabled = !!latestConfig.prequeue_enabled
 
-      const url = prequeueEnabled ? '/api/prequeue/submit' : '/api/queue/add'
-      const response = await axios.post(url, {
-        fingerprint_id: fingerprintId,
-        track_id: trackId
+      const { response, clientId: optimisticId } = await addTrack({
+        track,
+        trackId: track.id,
+        prequeueEnabled
       })
+      clientId = optimisticId
       handleQueueResponse(response, prequeueEnabled)
     } catch (error) {
+      if (clientId) removePendingAdd(clientId)
+      if (error.response?.data?.code === 'not_whitelisted' && latestConfig.song_requests_enabled) {
+        setRequestable(track)
+      }
       handleQueueError(error, latestConfig)
     } finally {
       setIsQueueing(false)
+    }
+  }
+
+  const handleRequestSong = async () => {
+    if (!requestable) return
+    setRequestBusy(true)
+    setMessage(null)
+    try {
+      const { data } = await axios.post('/api/songs/requests', { track_id: requestable.id })
+      setMessage(data.message || 'Song request sent!')
+      setMessageType('success')
+      setRequestable(null)
+    } catch (error) {
+      setMessage(error.response?.data?.error || 'Failed to request song.')
+      setMessageType('error')
+    } finally {
+      setRequestBusy(false)
     }
   }
 
   const handleQueueUrl = async (e) => {
     e.preventDefault()
-    if (!urlInput.trim() || pendingQueue) return
+    if (!urlInput.trim()) return
 
     setIsQueueing(true)
     setMessage(null)
     let latestConfig = config
+    let clientId = null
 
     try {
-      const configRes = await axios.get('/api/config/public')
-      latestConfig = { ...config, ...(configRes.data || {}) }
-      const prequeueEnabled = latestConfig.prequeue_enabled ?? config.prequeue_enabled
-      setConfig(latestConfig)
+      const fresh = await refreshPublicConfig()
+      latestConfig = fresh ? { ...DEFAULT_PUBLIC_CONFIG, ...fresh } : config
+      const prequeueEnabled = !!latestConfig.prequeue_enabled
 
-      const url = prequeueEnabled ? '/api/prequeue/submit' : '/api/queue/add'
-      const response = await axios.post(url, {
-        fingerprint_id: fingerprintId,
-        track_url: urlInput
+      const { response, clientId: optimisticId } = await addTrack({
+        trackUrl: urlInput,
+        prequeueEnabled
       })
+      clientId = optimisticId
       handleQueueResponse(response, prequeueEnabled)
       setUrlInput('')
     } catch (error) {
+      if (clientId) removePendingAdd(clientId)
       handleQueueError(error, latestConfig)
     } finally {
       setIsQueueing(false)
     }
   }
 
-  const handleCancelPending = async () => {
-    if (!pendingQueue) return
-    try {
-      const response = await axios.post(`/api/queue/cancel/${pendingQueue.pending_id}`, {
-        fingerprint_id: fingerprintId
-      })
-      setMessage(response.data.message || 'Queue request cancelled.')
-      setMessageType('success')
-      clearPending()
-    } catch (error) {
-      setMessage(error.response?.data?.error || 'Failed to cancel queue request')
-      setMessageType('error')
-      if (error.response?.status === 409) {
-        clearPending()
-      }
-    }
-  }
-
-  const inputsDisabled = isSearching || isQueueing || !!pendingQueue
+  const inputsDisabled = isSearching || isQueueing
+  const showClearSearchResults = showClearSpotifySearchResults(
+    searchQuery,
+    lastSearchedQuery,
+    searchResults.length
+  )
 
   return (
-    <Card>
-      <CardContent className="pt-6">
-        {pendingQueue && (
-          <div className="mb-4 rounded-lg border border-primary/30 bg-primary/5 p-4">
-            <div className="flex items-center gap-3 mb-3">
-              {pendingQueue.track?.album_art && (
-                <img
-                  src={pendingQueue.track.album_art}
-                  alt={pendingQueue.track.album || pendingQueue.track.name}
-                  className="w-14 h-14 rounded-lg object-cover shrink-0"
-                />
-              )}
-              <div className="flex-1 min-w-0">
-                <div className="font-medium truncate">{pendingQueue.track?.name}</div>
-                <div className="text-sm text-muted-foreground truncate">{pendingQueue.track?.artists}</div>
-              </div>
-            </div>
-            <p className="text-sm text-muted-foreground mb-3">
-              {countdown > 0 ? (
-                <>
-                  Adding to queue in{' '}
-                  <span className="font-semibold text-foreground tabular-nums">{countdown}</span>s
-                </>
-              ) : (
-                'Adding to queue...'
-              )}
-            </p>
-            <Button
-              variant="destructive"
-              className="w-full min-h-[44px] touch-manipulation"
-              onClick={handleCancelPending}
-            >
-              Cancel
-            </Button>
-          </div>
-        )}
-
-        {message && !pendingQueue && (
+    <div className="space-y-4 rounded-xl border border-border bg-card/40 p-4 sm:p-5">
+        {message && (
           <div className={cn(
             'mb-4 rounded-lg p-3 text-sm',
             messageType === 'error' ? 'bg-destructive/10 text-destructive' : 'bg-primary/10 text-primary'
           )}>
             {message}
-            {rateLimitedAdminUrl && (
+            {rateLimitedAdminUrl && isOwner && (
               <div className="mt-3">
                 <Button
                   size="sm"
                   variant="outline"
                   className="min-h-[40px]"
-                  onClick={() => { window.location.href = rateLimitedAdminUrl }}
+                  onClick={() => { window.location.href = rateLimitedAdminUrl || adminHref }}
                 >
                   Go to Admin
+                </Button>
+              </div>
+            )}
+            {rateLimitedAdminUrl && !isOwner && (
+              <p className="mt-2 text-xs opacity-80">Wait a moment, then try again.</p>
+            )}
+            {requestable && messageType === 'error' && (
+              <div className="mt-3">
+                <Button
+                  size="sm"
+                  disabled={requestBusy}
+                  onClick={handleRequestSong}
+                  className="min-h-[40px]"
+                >
+                  {requestBusy ? 'Sending...' : 'Request this song'}
                 </Button>
               </div>
             )}
@@ -305,7 +304,7 @@ function QueueForm({ fingerprintId }) {
               variant={inputMethod === 'search' ? 'default' : 'outline'}
               size="sm"
               onClick={() => setInputMethod('search')}
-              disabled={!!pendingQueue}
+              aria-pressed={inputMethod === 'search'}
               className="min-h-[44px] px-4 touch-manipulation"
             >
               Search
@@ -316,7 +315,7 @@ function QueueForm({ fingerprintId }) {
               variant={inputMethod === 'url' ? 'default' : 'outline'}
               size="sm"
               onClick={() => setInputMethod('url')}
-              disabled={!!pendingQueue}
+              aria-pressed={inputMethod === 'url'}
               className="min-h-[44px] px-4 touch-manipulation"
             >
               Paste URL
@@ -324,20 +323,58 @@ function QueueForm({ fingerprintId }) {
           )}
         </div>
 
+        {songListNotice && (
+          <p className="mb-4 text-sm text-muted-foreground">
+            {songListNotice.whitelistVisible && songListNotice.blacklistVisible
+              ? 'This queue shares its whitelist and banned songs lists. '
+              : songListNotice.whitelistVisible
+                ? 'This queue shares its whitelist. '
+                : 'This queue shares its banned songs list. '}
+            <a
+              href={queueHref('songs')}
+              className="font-medium text-primary hover:underline"
+            >
+              View songs
+            </a>
+          </p>
+        )}
+
+        {config.search_ui_enabled === false && config.url_input_enabled === false && (
+          <p className="mb-4 text-sm text-muted-foreground">
+            Song requests are temporarily unavailable. Both search and URL add are turned off for this queue.
+          </p>
+        )}
+
         {inputMethod === 'search' && (
           <div className="space-y-4">
-            <form onSubmit={handleSearch} className="flex flex-col sm:flex-row gap-2">
+            <form onSubmit={onSearchFormSubmit} className="flex flex-col sm:flex-row gap-2">
               <Input
                 type="search"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Search for a song..."
+                aria-label="Search for a song"
                 disabled={inputsDisabled}
                 className="flex-1 min-h-[44px] text-base sm:text-sm"
                 autoComplete="off"
               />
-              <Button type="submit" disabled={inputsDisabled || !searchQuery.trim()} className="min-h-[44px] touch-manipulation shrink-0">
-                {isSearching ? 'Searching...' : 'Search'}
+              <Button
+                type={showClearSearchResults ? 'button' : 'submit'}
+                variant={showClearSearchResults ? 'outline' : 'default'}
+                disabled={
+                  showClearSearchResults
+                    ? inputsDisabled
+                    : inputsDisabled || !searchQuery.trim()
+                }
+                className="min-h-[44px] touch-manipulation shrink-0"
+                onClick={(e) => {
+                  if (!showClearSearchResults) return
+                  e.preventDefault()
+                  e.stopPropagation()
+                  clearSearchResults()
+                }}
+              >
+                {isSearching ? 'Searching...' : showClearSearchResults ? 'Clear results' : 'Search'}
               </Button>
             </form>
 
@@ -347,7 +384,7 @@ function QueueForm({ fingerprintId }) {
                   <div
                     key={track.id}
                     className="flex items-center gap-3 p-3 rounded-lg border hover:bg-accent/50 active:bg-accent/70 cursor-pointer transition-colors touch-manipulation"
-                    onClick={() => !inputsDisabled && handleQueueTrack(track.id)}
+                    onClick={() => !inputsDisabled && handleQueueTrack(track)}
                   >
                     {track.album_art && (
                       <img src={track.album_art} alt={track.album} className="w-12 h-12 sm:w-14 sm:h-14 rounded-lg object-cover shrink-0" />
@@ -359,7 +396,7 @@ function QueueForm({ fingerprintId }) {
                       </div>
                       <div className="text-sm text-muted-foreground truncate">{track.artists}</div>
                     </div>
-                    <Button size="sm" onClick={(e) => { e.stopPropagation(); handleQueueTrack(track.id) }} disabled={inputsDisabled} className="min-h-[40px] min-w-[64px] touch-manipulation shrink-0">
+                    <Button size="sm" onClick={(e) => { e.stopPropagation(); handleQueueTrack(track) }} disabled={inputsDisabled} className="min-h-[40px] min-w-[64px] touch-manipulation shrink-0">
                       Queue
                     </Button>
                   </div>
@@ -377,6 +414,7 @@ function QueueForm({ fingerprintId }) {
               value={urlInput}
               onChange={(e) => setUrlInput(e.target.value)}
               placeholder="Paste Spotify track URL"
+              aria-label="Spotify track URL"
               disabled={inputsDisabled}
               className="min-h-[44px] text-base sm:text-sm"
             />
@@ -390,8 +428,7 @@ function QueueForm({ fingerprintId }) {
             </Button>
           </form>
         )}
-      </CardContent>
-    </Card>
+    </div>
   )
 }
 

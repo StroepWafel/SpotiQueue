@@ -4,10 +4,12 @@
   "private": true,
   "type": "module",
   "dependencies": {
+    "@fontsource/dm-sans": "^6.0.0",
+    "@fontsource/ibm-plex-sans": "^6.0.1",
     "axios": "^1.6.2",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
-    "colorthief": "^2.6.0",
+    "colorthief": "^3.5.0",
     "lucide-react": "^0.574.0",
     "qrcode.react": "^4.2.0",
     "react": "^18.2.0",
@@ -20,7 +22,7 @@
     "build": "vite build",
     "build:demo": "vite build --mode demo",
     "build:demo:local": "vite build --mode demo-local",
-    "dev:demo": "vite --mode demo",
+    "dev:demo": "node ../scripts/dev-demo.mjs",
     "preview": "vite preview"
   },
   "devDependencies": {

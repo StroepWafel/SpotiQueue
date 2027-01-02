@@ -2,10 +2,19 @@
 node_modules/
 client/node_modules/
 admin/node_modules/
+auth/node_modules/
 
 # Build outputs (will be built in Docker)
 client/build/
 admin/build/
+auth/build/
+*/build.next/
+*/build.prev/
+demo-dist/
+.deploy/
+.build-commit
+backups/
+.maintenance
 
 # Environment variables
 .env
@@ -36,7 +45,13 @@ kill-ports.bat
 env.example
 
 # Version control
-.git/
+# Only the refs that name the checked-out commit reach the image build.
+.git/*
+!.git/HEAD
+!.git/packed-refs
+!.git/refs/
+.git/refs/*
+!.git/refs/heads/
 .gitignore
 
 # Logs
@@ -55,3 +70,6 @@ Thumbs.db
 *.swp
 *.swo
 *~
+
+# Source artwork
+Branding/

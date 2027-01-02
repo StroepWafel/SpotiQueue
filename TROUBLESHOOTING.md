@@ -7,16 +7,10 @@
 **Possible Causes:**
 
 1. **Missing or Invalid Spotify Credentials**
-   - Check your `.env` file has:
-     - `SPOTIFY_CLIENT_ID`
-     - `SPOTIFY_CLIENT_SECRET`
-   - Verify credentials are correct (no extra spaces, quotes, etc.)
+   - Check the Client ID and Client Secret in **System settings > Spotify**
 
 2. **Invalid Refresh Token**
-   - If you see "Invalid refresh token" error:
-     - Get a new refresh token (see README.md)
-     - Update `SPOTIFY_REFRESH_TOKEN` in `.env`
-     - Restart the server
+   - Reconnect Spotify in the queue admin's **Spotify** tab
 
 3. **Server Not Running**
    - Make sure the backend server is running
@@ -24,7 +18,7 @@
 
 **How to Debug:**
 1. Check server console logs for detailed error messages
-2. Verify `.env` file exists and has correct values
+2. Verify the credentials saved in System settings
 3. Test Spotify API credentials manually:
    ```bash
    curl -X POST "https://accounts.spotify.com/api/token" \
@@ -67,24 +61,21 @@ The app accepts these Spotify URL formats:
 
 ## Authentication Errors
 
-### "Spotify authentication failed"
+### "Spotify connection failed"
 
 **Check:**
-1. `.env` file exists in project root
-2. All required variables are set:
-   - `SPOTIFY_CLIENT_ID`
-   - `SPOTIFY_CLIENT_SECRET`
-   - `SPOTIFY_REFRESH_TOKEN` (optional but recommended)
-3. No quotes around values in `.env`:
-   ```
-   SPOTIFY_CLIENT_ID=abc123
-   SPOTIFY_CLIENT_ID="abc123"  # Don't use quotes
-   ```
-4. Restart server after changing `.env`
+1. The Spotify redirect URI in the Developer Dashboard matches the one in **System settings > Spotify**
+2. The Client ID and Client Secret are correct
+3. `PUBLIC_ORIGIN` matches the address you use
+4. The queue is connected in its admin **Spotify** tab
+
+### Spotify redirects to 127.0.0.1
+
+Spotify only accepts HTTPS redirect URIs, or HTTP on `127.0.0.1`. When `PUBLIC_ORIGIN` uses plain HTTP, SpotiQueue swaps the host for `127.0.0.1`. Serve SpotiQueue over HTTPS with a domain or tunnel and set `PUBLIC_ORIGIN` to that address. On a LAN you can also paste the `127.0.0.1` address Spotify opened into the queue admin's **Spotify** tab.
 
 ## Queue Not Working
 
-### "No active Spotify device found"
+### "Nothing is playing on Spotify right now"
 
 **Solution:**
 1. Open Spotify on any device (phone, computer, web player)
@@ -97,7 +88,7 @@ The app accepts these Spotify URL formats:
 **Solution:**
 1. Go to admin panel
 2. Find your device in the Devices list
-3. Click "Unblock Device"
+3. Click "Unblock"
 
 ### "Please wait before queueing another song!"
 
@@ -109,17 +100,12 @@ The app accepts these Spotify URL formats:
 
 ### Can't Access Admin Panel
 
-**Development:**
-- URL: http://localhost:3002
-- Default password: `admin`
-
-**Production:**
-- URL: http://localhost:3001
-- Default password: `admin`
+- URL: `{origin}/{slug}/admin`
+- Sign in with the admin account created at `/account/`
 
 **If password doesn't work:**
 - Check server logs for authentication errors
-- Verify admin password in database/config
+- Use Forgot password on `/account/login`
 
 ## General Debugging Tips
 
@@ -143,10 +129,8 @@ The app accepts these Spotify URL formats:
 
 4. **Test API Endpoints:**
    ```bash
-   # Test search (replace with your server URL)
-   curl -X POST http://localhost:3000/api/queue/search \
-     -H "Content-Type: application/json" \
-     -d '{"query":"test"}'
+   curl http://localhost:3000/api/status
+   curl http://localhost:3000/{slug}/api/config/public
    ```
 
 ## Still Having Issues?
@@ -154,5 +138,5 @@ The app accepts these Spotify URL formats:
 1. Check the main README.md for setup instructions
 2. Verify all prerequisites are installed
 3. Make sure Spotify Premium account is active
-4. Check that ports 3000, 3001, and 3002 are not in use by other apps
+4. Check that port 3000 is not in use by another app
 

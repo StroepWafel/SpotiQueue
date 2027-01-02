@@ -1,32 +1,52 @@
 import { useState, useEffect, useRef } from 'react'
+import { getColorSync } from 'colorthief'
+import { getInstanceSlug } from '@/lib/api'
+import { proxiedAlbumArtUrl } from '@/lib/albumArtUrl'
 
 export function useAuraColor(imageUrl) {
   const [rgb, setRgb] = useState(null)
   const prevUrlRef = useRef(null)
 
   useEffect(() => {
-    if (!imageUrl || imageUrl === prevUrlRef.current) return
+    if (!imageUrl) {
+      prevUrlRef.current = null
+      setRgb(null)
+      return
+    }
+    if (imageUrl === prevUrlRef.current) return
     prevUrlRef.current = imageUrl
 
     let cancelled = false
+    const sampleUrl = proxiedAlbumArtUrl(imageUrl, getInstanceSlug())
     const img = new Image()
     img.crossOrigin = 'anonymous'
-    img.src = imageUrl
 
-    img.onload = async () => {
+    const sampleDominant = () => {
       if (cancelled) return
       try {
-        const ColorThief = (await import('colorthief')).default
-        const colorThief = new ColorThief()
-        const [r, g, b] = colorThief.getColor(img)
-        if (!cancelled) setRgb([r, g, b])
+        const color = getColorSync(img, { colorSpace: 'rgb', quality: 8 })
+        if (!color) {
+          setRgb(null)
+          return
+        }
+        const { r, g, b } = color.rgb()
+        setRgb([r, g, b])
       } catch {
-        if (!cancelled) setRgb(null)
+        setRgb(null)
       }
     }
 
     img.onerror = () => {
       if (!cancelled) setRgb(null)
+    }
+
+    img.onload = () => {
+      sampleDominant()
+    }
+
+    img.src = sampleUrl
+    if (img.complete && img.naturalWidth > 0) {
+      sampleDominant()
     }
 
     return () => { cancelled = true }

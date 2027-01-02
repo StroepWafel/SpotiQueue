@@ -2,9 +2,6 @@
 node_modules/
 admin/node_modules/
 client/node_modules/
-package-lock.json
-admin/package-lock.json
-client/package-lock.json
 
 # Environment variables
 .env
@@ -21,8 +18,13 @@ client/package-lock.json
 data/
 server/data/
 
+# Vite temp config (unified dev)
+**/vite.config.js.timestamp-*.mjs
+
 # Build outputs
 build/
+build.next/
+build.prev/
 dist/
 admin/build/
 client/build/
@@ -112,7 +114,6 @@ dist/
 
 # Gatsby
 .cache/
-public/
 
 # Storybook
 .out/
@@ -180,3 +181,9 @@ $RECYCLE.BIN/
 .Trash-*
 .nfs*
 
+
+# Maintenance flag and deploy state
+.maintenance
+.deploy/
+backups/
+.build-commit

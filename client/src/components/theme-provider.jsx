@@ -1,40 +1,127 @@
-import { createContext, useContext, useEffect, useState } from 'react'
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react'
+import {
+  fetchAccountThemeFromSession,
+  persistAccountTheme,
+  readLocalCompact,
+  readLocalTheme,
+  writeLocalCompact,
+  writeLocalTheme,
+  ACCOUNT_COMPACT_STORAGE_KEY,
+  ACCOUNT_THEME_STORAGE_KEY
+} from '@shared/accountThemeApi.js'
+import { applyAccountThemeToDocument, resolveEffectiveTheme } from '@shared/applyAccountTheme.js'
 
-const ThemeContext = createContext({ theme: 'system', setTheme: () => null })
+const VALID = new Set(['light', 'dark', 'system'])
+const isDemoMode = import.meta.env.VITE_DEMO_MODE === 'true'
 
-export function ThemeProvider({ children, defaultTheme = 'system', storageKey = 'theme' }) {
-  const [theme, setTheme] = useState(() => {
-    if (typeof window !== 'undefined') {
-      return localStorage.getItem(storageKey) || defaultTheme
-    }
-    return defaultTheme
-  })
+const ThemeContext = createContext({
+  theme: 'system',
+  resolvedTheme: 'light',
+  compactMode: false,
+  setTheme: () => null,
+  setCompactMode: () => null
+})
+
+function storedTheme() {
+  try {
+    const value = readLocalTheme()
+    return VALID.has(value) ? value : 'system'
+  } catch {
+    return 'system'
+  }
+}
+
+function storedCompact() {
+  try {
+    return readLocalCompact()
+  } catch {
+    return false
+  }
+}
+
+export function ThemeProvider({ children }) {
+  const [theme, setThemeState] = useState(storedTheme)
+  const [compactMode, setCompactModeState] = useState(storedCompact)
+  const [resolvedTheme, setResolvedTheme] = useState(() => resolveEffectiveTheme(theme))
+  const accountSyncRef = useRef(false)
+  const touchedRef = useRef(false)
 
   useEffect(() => {
-    const root = window.document.documentElement
-    root.classList.remove('light', 'dark')
-
-    if (theme === 'system') {
-      const systemTheme = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
-      root.classList.add(systemTheme)
-    } else {
-      root.classList.add(theme)
+    if (isDemoMode) return undefined
+    let cancelled = false
+    fetchAccountThemeFromSession().then((remote) => {
+      if (cancelled || !remote) return
+      accountSyncRef.current = true
+      if (touchedRef.current) {
+        persistAccountTheme({ theme: storedTheme(), compactMode: storedCompact() }).catch(() => {})
+        return
+      }
+      const nextTheme = VALID.has(remote.theme) ? remote.theme : 'system'
+      setThemeState(nextTheme)
+      setCompactModeState(remote.compactMode)
+      writeLocalTheme(nextTheme)
+      writeLocalCompact(remote.compactMode)
+    })
+    return () => {
+      cancelled = true
     }
-  }, [theme])
+  }, [])
 
-  const value = {
-    theme,
-    setTheme: (newTheme) => {
-      localStorage.setItem(storageKey, newTheme)
-      setTheme(newTheme)
+  useEffect(() => {
+    const update = () => {
+      applyAccountThemeToDocument(theme, compactMode)
+      setResolvedTheme(resolveEffectiveTheme(theme))
+    }
+    update()
+    if (theme !== 'system') return undefined
+    const mq = window.matchMedia('(prefers-color-scheme: dark)')
+    mq.addEventListener('change', update)
+    return () => mq.removeEventListener('change', update)
+  }, [theme, compactMode])
+
+  // Follow changes made in another tab, such as the account app.
+  useEffect(() => {
+    const onStorage = (e) => {
+      if (e.key === ACCOUNT_THEME_STORAGE_KEY) setThemeState(storedTheme())
+      if (e.key === ACCOUNT_COMPACT_STORAGE_KEY) setCompactModeState(storedCompact())
+    }
+    window.addEventListener('storage', onStorage)
+    return () => window.removeEventListener('storage', onStorage)
+  }, [])
+
+  const persistRemote = useCallback((changes) => {
+    touchedRef.current = true
+    if (!accountSyncRef.current) return
+    persistAccountTheme(changes).catch(() => {
+      /* keep the local preference if offline */
+    })
+  }, [])
+
+  const setTheme = useCallback(
+    (next) => {
+      if (!VALID.has(next)) return
+      writeLocalTheme(next)
+      setThemeState(next)
+      persistRemote({ theme: next })
     },
-  }
+    [persistRemote]
+  )
 
-  return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>
+  const setCompactMode = useCallback(
+    (next) => {
+      const value = !!next
+      writeLocalCompact(value)
+      setCompactModeState(value)
+      persistRemote({ compactMode: value })
+    },
+    [persistRemote]
+  )
+
+  return (
+    <ThemeContext.Provider value={{ theme, resolvedTheme, compactMode, setTheme, setCompactMode }}>
+      {children}
+    </ThemeContext.Provider>
+  )
 }
 
-export const useTheme = () => {
-  const context = useContext(ThemeContext)
-  if (!context) throw new Error('useTheme must be used within a ThemeProvider')
-  return context
-}
+export const useTheme = () => useContext(ThemeContext)

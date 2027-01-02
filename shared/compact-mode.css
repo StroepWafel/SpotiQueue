@@ -1,0 +1,62 @@
+/* Compact spacing for the guest queue and instance admin, matching the account app. */
+html.compact:has(.product-shell) {
+  font-size: 87.5%;
+  --space-scale: 0.85;
+  --text-scale: 0.92;
+}
+
+html.compact .product-shell {
+  line-height: 1.45;
+}
+
+/* Tailwind space-y-* (match :not([hidden]) ~ :not([hidden]) selectors) */
+html.compact .product-shell :is(.space-y-2, .space-y-3, .space-y-4, .space-y-5, .space-y-6)
+  > :not([hidden])
+  ~ :not([hidden]) {
+  --tw-space-y-reverse: 0;
+}
+
+html.compact .product-shell .space-y-2 > :not([hidden]) ~ :not([hidden]) {
+  margin-top: calc(0.5rem * var(--space-scale, 1));
+}
+html.compact .product-shell .space-y-3 > :not([hidden]) ~ :not([hidden]) {
+  margin-top: calc(0.75rem * var(--space-scale, 1));
+}
+html.compact .product-shell .space-y-4 > :not([hidden]) ~ :not([hidden]) {
+  margin-top: calc(1rem * var(--space-scale, 1));
+}
+html.compact .product-shell .space-y-5 > :not([hidden]) ~ :not([hidden]) {
+  margin-top: calc(1.25rem * var(--space-scale, 1));
+}
+html.compact .product-shell .space-y-6 > :not([hidden]) ~ :not([hidden]) {
+  margin-top: calc(1.5rem * var(--space-scale, 1));
+}
+
+html.compact .product-shell .p-3 { padding: calc(0.75rem * var(--space-scale, 1)); }
+html.compact .product-shell .p-4 { padding: calc(1rem * var(--space-scale, 1)); }
+html.compact .product-shell .p-5 { padding: calc(1.25rem * var(--space-scale, 1)); }
+html.compact .product-shell .p-6 { padding: calc(1.5rem * var(--space-scale, 1)); }
+
+html.compact .product-shell .px-3 { padding-left: calc(0.75rem * var(--space-scale, 1)); padding-right: calc(0.75rem * var(--space-scale, 1)); }
+html.compact .product-shell .px-4 { padding-left: calc(1rem * var(--space-scale, 1)); padding-right: calc(1rem * var(--space-scale, 1)); }
+html.compact .product-shell .px-5 { padding-left: calc(1.25rem * var(--space-scale, 1)); padding-right: calc(1.25rem * var(--space-scale, 1)); }
+html.compact .product-shell .px-6 { padding-left: calc(1.5rem * var(--space-scale, 1)); padding-right: calc(1.5rem * var(--space-scale, 1)); }
+
+html.compact .product-shell .py-2 { padding-top: calc(0.5rem * var(--space-scale, 1)); padding-bottom: calc(0.5rem * var(--space-scale, 1)); }
+html.compact .product-shell .py-3 { padding-top: calc(0.75rem * var(--space-scale, 1)); padding-bottom: calc(0.75rem * var(--space-scale, 1)); }
+html.compact .product-shell .py-4 { padding-top: calc(1rem * var(--space-scale, 1)); padding-bottom: calc(1rem * var(--space-scale, 1)); }
+
+html.compact .product-shell .gap-2 { gap: calc(0.5rem * var(--space-scale, 1)); }
+html.compact .product-shell .gap-3 { gap: calc(0.75rem * var(--space-scale, 1)); }
+html.compact .product-shell .gap-4 { gap: calc(1rem * var(--space-scale, 1)); }
+html.compact .product-shell .gap-5 { gap: calc(1.25rem * var(--space-scale, 1)); }
+html.compact .product-shell .gap-6 { gap: calc(1.5rem * var(--space-scale, 1)); }
+
+html.compact .product-shell .min-h-\[44px\] { min-height: calc(44px * var(--space-scale, 1)); }
+html.compact .product-shell .min-h-\[40px\] { min-height: calc(40px * var(--space-scale, 1)); }
+
+html.compact .product-shell .space-y-8 > :not([hidden]) ~ :not([hidden]) {
+  margin-top: calc(2rem * var(--space-scale, 1));
+}
+html.compact .product-shell .py-2\.5 { padding-top: calc(0.625rem * var(--space-scale, 1)); padding-bottom: calc(0.625rem * var(--space-scale, 1)); }
+html.compact .product-shell .py-8 { padding-top: calc(2rem * var(--space-scale, 1)); padding-bottom: calc(2rem * var(--space-scale, 1)); }

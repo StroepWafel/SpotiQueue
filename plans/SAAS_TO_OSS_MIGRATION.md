@@ -6,7 +6,7 @@
 
 ## Goals
 
-1. Replicate the **paying-customer queue experience** (guest queue, bigscreen, instance admin, Spotify, lists, themes, voting, tours) without SaaS billing, marketing funnel, or platform-operator tooling.
+1. Replicate the **paying-customer queue experience** (guest queue, bigscreen, instance admin, Spotify, lists, themes, voting) without SaaS billing, marketing funnel, or platform-operator tooling.
 2. **OSS host model:** Friends-and-family self-host, not a commercial hosted product. No public legal policy suite required on the guest UI.
 3. **Multi-queue on one deploy:** Dashboard to create/list/delete instances; account-level vs instance-level settings like SaaS (BYOK, env, theme sync). Postgres migrations only if SQLite cannot support this model cleanly.
 4. **Path-based single origin** on one `<domain>` (no dash/admin subdomains):
@@ -16,10 +16,9 @@
    - **QueueID** is the permanent public id: any URL-safe string the owner chooses at create time. It is **not** replaced by numeric ids, hashed tokens, or vanity redirects when the page loads. What you pick is what stays in the URL.
    - Guest queue shows a **small admin control** (desktop + mobile) linking to `/<QueueID>/admin` only when this device has an authenticated **host/admin session** for that queue. Otherwise hidden.
    - Skip separate vanity-alias redirect layer (no 302 from "pretty" slug to another id).
-5. **Donation CTAs** throughout guest/admin (see inventory "New for OSS").
-6. **No Public API v1** or integrator guest-auth handoff in OSS; self-hosters own the frontend.
-7. **Release awareness + updates:** GitHub release/check UI, optional one-click update, optional track `main` with webhook, not SaaS release-note webhooks.
-8. **Demo mode** only for GitHub Pages static demo (`client/src/demo/`), not default self-host.
+5. **No Public API v1** or integrator guest-auth handoff in OSS; self-hosters own the frontend.
+6. **Release awareness + updates:** GitHub release/check UI, optional one-click update, optional track `main` with webhook, not SaaS release-note webhooks.
+7. **Demo mode** only for GitHub Pages static demo (`client/src/demo/`), not default self-host.
 
 ## Commit attribution (required on migration commits)
 
@@ -55,12 +54,12 @@ Use a short subject line as usual; keep the body disclaimer on each substantive 
 | Area | Feature | Owner notes |
 |------|---------|-------------|
 | Guest queue | Demo `/demo` | GH Pages demo only |
-| Guest auth | OAuth link consent | Optional **local guest username/password** if no SSO |
+| Guest auth | OAuth link consent | Local guest username/password is deferred to a later release |
 | Instance admin | Spotify connect | BYOK in **account settings**, not only `.env` |
 | Instance admin | Identity / display name | Part of **multi-instance** model |
 | Instance admin | Danger zone / delete queue | Required with multi-instance |
-| Instance admin | Legacy admin password + TOTP | Keep for instance admin |
-| Host account | Email login, Google/GitHub OAuth | Full dash auth without signup gate |
+| Instance admin | Account session sign-in | Replaces the legacy admin password and TOTP. Signed-out visitors go to `/account/login` |
+| Host account | Email login, Google/GitHub OAuth | One admin account per install, created on first visit |
 | Host account | TOTP, WebAuthn, password reset/change | Hardening for exposed hosts |
 | Host account | Dashboard + create queue wizard | Multi-queue |
 | Host account | Session management | With dash |
@@ -98,40 +97,78 @@ Use a short subject line as usual; keep the body disclaimer on each substantive 
 
 - [x] Document target URL map (`/account`, `/<QueueID>`, `/<QueueID>/admin`, stable QueueID, conditional admin chip on guest).
 - [x] Choose DB: **Postgres** for multi-queue port (rationale above).
-- [ ] Add `COMMIT_ATTRIBUTION.md` pointer in `oss-migration/README.md` (this section).
-- [ ] Regenerate `oss-migration/checklist.html` defaults from `_generate_inventory.py` after row updates.
+- [x] Add `COMMIT_ATTRIBUTION.md` pointer in `oss-migration/README.md` (this section).
+- [x] Regenerate `oss-migration/checklist.html` defaults from `_generate_inventory.py` after row updates.
 
 ### Phase 1: Auth + multi-instance data model
 
-- [ ] Port `users`, `instances`, `instance_config` model from production (trim billing columns).
-- [ ] Auth dash: login (email, Google, GitHub), sessions, TOTP, WebAuthn, password change (no signup verification flow, no SMTP).
-- [ ] Dashboard: list/create/rename/delete instances; create queue wizard with Spotify authorize.
-- [ ] Account settings: BYOK Spotify app credentials, env editor (from admin EnvVariables), OAuth app config UI (from platform-admin settings pattern).
-- [ ] **Checkpoint:** Create second instance, open admin for each, no billing calls.
+- [x] Port `users`, `instances`, `instance_config` model from production (trim billing columns).
+- [x] Auth dash: login (email, Google, GitHub), sessions, TOTP, WebAuthn, password change (no signup verification flow, no SMTP).
+- [x] Dashboard: list/create/rename/delete instances; create queue wizard with Spotify authorize.
+- [x] Account settings: BYOK Spotify app credentials, env editor (from admin EnvVariables), OAuth app config UI (from platform-admin settings pattern).
+- [x] **Checkpoint:** Create second instance, open admin for each, no billing calls (verified: no Lemon Squeezy / Stripe routes in OSS tree; manual Postgres smoke on host).
 
 ### Phase 2: Instance admin + guest parity (core product)
 
-- [ ] Port SaaS admin tabs: live queue, song lists, allow/block, theme tab, configuration, stats, device management, prequeue, QR, tours.
-- [ ] Guest queue + bigscreen with queue themes and donation banners.
-- [ ] Guest auth: fingerprint, optional OAuth, oauth link consent; design **local guest login** option.
-- [ ] Legacy instance admin password + TOTP retained alongside platform session where needed.
-- [ ] **Checkpoint:** `npm run test:unit`; smoke guest add/vote and admin skip.
+- [x] Port SaaS admin tabs: live queue, song lists, allow/block, theme tab, configuration, stats, device management, prequeue, QR.
+- [x] Guest queue + bigscreen with queue themes.
+- [x] Guest auth: fingerprint, optional OAuth, oauth link consent.
+- [x] Instance admin uses the account session. The legacy admin password was removed in Phase 5.
+- [x] **Checkpoint:** `npm run test:unit`; smoke guest add/vote and admin skip.
 
 ### Phase 3: OSS-specific product
 
-- [ ] Donation CTAs (inventory rows).
-- [ ] Release checker: poll GitHub releases/API; notify in account UI.
-- [ ] Update flow: documented manual update + optional UI trigger (scripted pull/restart); optional webhook/auto-update behind toggles.
-- [ ] Demo mode build target for GH Pages only.
-- [ ] Account-synced theme with smooth CSS transition across guest/admin.
-- [ ] **Checkpoint:** Update check shows fake/newer release in dev; theme persists across browser.
+- [x] Release checker: poll GitHub releases/API; notify in account UI.
+- [x] Update flow: documented manual update + optional UI trigger (scripted pull/restart); optional webhook/auto-update behind toggles.
+- [x] Demo mode build target for GH Pages only.
+- [x] Account-synced theme with smooth CSS transition across guest/admin.
+- [x] **Checkpoint:** Update check shows fake/newer release in dev; theme persists across browser.
 
 ### Phase 4: Docs and cleanup
 
-- [ ] Minimal ACCESS_FLOWS/API route list for OSS topology.
-- [ ] Remove or gate legal routes on guest footer.
-- [ ] Drop Public API routes and marketing gallery from default build.
-- [ ] README/QUICKSTART for self-host path layout and donation link.
+- [x] Minimal ACCESS_FLOWS/API route list for OSS topology.
+- [x] Remove or gate legal routes on guest footer.
+- [x] Drop Public API routes and marketing gallery from default build.
+- [x] README/QUICKSTART for self-host path layout.
+
+### Phase 5: Account experience
+
+- [x] Single admin account. `server/utils/userAdmin.js` `createFirstAdmin` and `POST /api/platform/bootstrap` reject creation once any user exists. Existing multi-user installs keep every account.
+- [x] Password rule is a minimum of 8 characters in `server/utils/password.js` and `auth/src/lib/password.js`, with a confirm field on create, change and reset.
+- [x] Session cookie `secure` follows the connection (`server/utils/sessionCookies.js`) so HTTP installs stay signed in.
+- [x] `auth/` rebuilt on the SaaS auth app design: sign-in shell, dashboard, create queue, settings sidebar (`?p=`) and Updates. SaaS-only features are left out.
+- [x] Host settings (`/account/settings?p=host`) edit log level, remembered device lifetime and the Spotify redirect override, and show the startup environment.
+- [x] Dashboard default queue for the site root via `/api/platform/instances/preferences/default-queue`.
+- [x] `/{slug}/admin` uses the account session (`server/middleware/adminSession.js`) and sends signed-out visitors to `/account/login`.
+- [x] **Checkpoint:** `npm run test:unit`, `npm run build`, and a browser pass from fresh install through instance admin.
+
+### Phase 6: Remaining OSS fixes
+
+- [x] `GET /{slug}/api/queue/current` returns a `spotify` availability state instead of a 500 when Spotify is unusable, and the guest page explains it.
+- [x] The admin Environment tab is replaced by Host settings (`/admin/host`), backed by the same platform settings as `/account/settings?p=host`.
+- [x] Admin confirmations and errors use in-app dialogs.
+- [x] Google and GitHub each use one fixed callback under `/api/oauth/{provider}/callback`, with one-time server-side state in `oauth_states`.
+- [x] README, DEPLOYMENT, QUICKSTART and env.example describe the multi-queue Postgres setup.
+
+### Phase 7: Guest and admin styling
+
+- [x] `client/` and `admin/` use the SaaS and account styling through `shared/product-theme.css` and `shared/compact-mode.css`.
+- [x] Guest queue, display mode and song lists follow the SaaS layouts. Display mode supports light and dark.
+- [x] Instance admin uses the SaaS header, sidebar and page layouts, including collapsible configuration sections and a save bar.
+- [x] Theme and compact mode stay in sync across the account, guest and admin apps.
+- [x] The default queue theme uses the product palette, and the other presets recolor both light and dark.
+
+### Phase 8: Not-found pages and admin sidebar
+
+- [x] Unknown queue slugs show a not-found page on the guest queue, display mode, song lists and instance admin, and return HTTP 404 in production.
+- [x] The admin sidebar links to account settings as **System settings**.
+- [x] The admin tour is removed.
+
+### Phase 9: Guest identity
+
+- [x] Local guest username and password login is removed. `004_remove_local_guest_login.sql` drops its columns and config.
+- [x] Guest routes read the device id only from the `fingerprint_id` cookie.
+- [x] Fingerprint validate and the admin device routes return only the fields the UI uses.
 
 ## Verification (ongoing)
 

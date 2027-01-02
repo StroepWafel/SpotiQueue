@@ -3,63 +3,12 @@
 @tailwind utilities;
 
 @layer base {
-  :root {
-    --background: 0 0% 100%;
-    --foreground: 240 10% 3.9%;
-    --card: 0 0% 100%;
-    --card-foreground: 240 10% 3.9%;
-    --primary: 142 71% 45%;
-    --primary-foreground: 0 0% 100%;
-    --secondary: 240 4.8% 95.9%;
-    --secondary-foreground: 240 5.9% 10%;
-    --muted: 240 4.8% 95.9%;
-    --muted-foreground: 240 3.8% 46.1%;
-    --accent: 240 4.8% 95.9%;
-    --accent-foreground: 240 5.9% 10%;
-    --destructive: 0 84.2% 60.2%;
-    --destructive-foreground: 0 0% 98%;
-    --border: 240 5.9% 90%;
-    --input: 240 5.9% 90%;
-    --ring: 142 71% 45%;
-    --radius: 0.5rem;
-  }
-
-  .dark {
-    --background: 240 10% 3.9%;
-    --foreground: 0 0% 98%;
-    --card: 240 10% 3.9%;
-    --card-foreground: 0 0% 98%;
-    --primary: 142 71% 45%;
-    --primary-foreground: 0 0% 100%;
-    --secondary: 240 3.7% 15.9%;
-    --secondary-foreground: 0 0% 98%;
-    --muted: 240 3.7% 15.9%;
-    --muted-foreground: 240 5% 64.9%;
-    --accent: 240 3.7% 15.9%;
-    --accent-foreground: 0 0% 98%;
-    --destructive: 0 62.8% 30.6%;
-    --destructive-foreground: 0 0% 98%;
-    --border: 240 3.7% 15.9%;
-    --input: 240 3.7% 15.9%;
-    --ring: 142 71% 45%;
-  }
-}
-
-@keyframes slideDown {
-  from {
-    transform: translateY(-100%);
-    opacity: 0;
-  }
-  to {
-    transform: translateY(0);
-    opacity: 1;
+  * {
+    @apply border-border;
   }
 }
 
 @layer base {
-  * {
-    @apply border-border;
-  }
   /*
    * App shell uses fixed + --vh (set in index.html + App.jsx from visualViewport).
    * Avoid 100vh on html/body; it is often taller than the visible area on phones.
@@ -75,8 +24,6 @@
     height: 100%;
   }
   body {
-    @apply bg-background text-foreground antialiased;
-    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', sans-serif;
     margin: 0;
     padding: 0;
     overflow: hidden;
@@ -94,7 +41,33 @@
   }
 }
 
-/* Mobile: notched devices, home indicator */
+@layer components {
+  .admin-select {
+    @apply min-h-[44px] w-full rounded-md border border-input bg-background px-3 py-2 text-base text-foreground shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:h-9 sm:min-h-0 sm:py-0 sm:text-sm;
+  }
+  .admin-table {
+    @apply w-full text-sm;
+  }
+  .admin-table th {
+    @apply whitespace-nowrap py-2 pr-3 text-left font-medium text-muted-foreground;
+  }
+  .admin-table td {
+    @apply py-2 pr-3;
+  }
+  .admin-table tr {
+    @apply border-b border-border;
+  }
+  .admin-table tbody tr:last-child {
+    @apply border-b-0;
+  }
+  .admin-error {
+    @apply rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-red-700 dark:text-red-300;
+  }
+  .admin-link {
+    @apply text-primary underline-offset-2 hover:underline;
+  }
+}
+
 @layer utilities {
   .pt-safe {
     padding-top: max(0.75rem, env(safe-area-inset-top, 0px));
@@ -108,4 +81,48 @@
   .pr-safe {
     padding-right: max(1rem, env(safe-area-inset-right, 0px));
   }
+}
+
+@keyframes slideDown {
+  from {
+    transform: translateY(-12px);
+    opacity: 0;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+
+.config-toast {
+  animation: slideDown 200ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .config-toast {
+    animation: none;
+  }
+  .config-section-collapse {
+    transition: none;
+  }
+}
+
+/* Song rules: scroll inside column chrome, not on the center gutter */
+.panel-scroll-column {
+  scrollbar-gutter: stable;
+}
+.panel-scroll-column--left {
+  padding-right: 0.625rem;
+}
+@media (min-width: 1024px) {
+  .panel-scroll-column--left:not(:hover):not(:focus-within) {
+    scrollbar-width: none;
+  }
+  .panel-scroll-column--left:not(:hover):not(:focus-within)::-webkit-scrollbar {
+    width: 0;
+    height: 0;
+  }
+}
+.panel-scroll-column--right {
+  padding-right: 0.25rem;
 }

@@ -2,20 +2,26 @@
   "name": "spotify-queue-app",
   "version": "1.0.0",
   "description": "Self-hosted Spotify queue management for events",
-  "main": "server/index.js",
+  "main": "server/index.oss.js",
   "scripts": {
-    "dev": "concurrently \"npm run dev:server\" \"npm run dev:client\" \"npm run dev:admin\"",
-    "dev:server": "nodemon server/index.js",
-    "dev:client": "cd client && npm run dev",
-    "dev:admin": "cd admin && npm run dev",
-    "build": "cd client && npm run build && cd ../admin && npm run build",
-    "build:demo": "cd client && npm run build:demo && cd ../admin && npm run build:demo && cd .. && node scripts/build-demo.mjs",
-    "build:demo:local": "cd client && npm run build:demo:local && cd ../admin && npm run build:demo:local && cd .. && node scripts/build-demo.mjs",
+    "dev": "nodemon --watch server --watch shared --ext js,cjs,json,sql server/dev.oss.js",
+    "build": "node scripts/build-production.mjs",
+    "build:demo": "node scripts/build-demo.mjs",
+    "build:demo:local": "node scripts/build-demo.mjs --local",
     "preview:demo": "node scripts/serve-demo.mjs",
-    "dev:demo:client": "cd client && npm run dev:demo",
-    "dev:demo:admin": "cd admin && npm run dev:demo",
-    "start": "node server/index.js",
-    "install:all": "npm install && cd client && npm install && cd ../admin && npm install"
+    "dev:demo": "node scripts/dev-demo.mjs",
+    "start": "node server/index.oss.js",
+    "test:unit": "node scripts/run-unit-tests.cjs",
+    "install:all": "npm ci --include=dev --no-audit --no-fund && npm ci --include=dev --no-audit --no-fund --legacy-peer-deps --prefix client && npm ci --include=dev --no-audit --no-fund --legacy-peer-deps --prefix admin && npm ci --include=dev --no-audit --no-fund --legacy-peer-deps --prefix auth",
+    "test": "node scripts/run-unit-tests.cjs",
+    "audit:ci": "node scripts/npm-audit-ci.mjs",
+    "audit:dev": "node scripts/npm-audit-ci.mjs --include-dev",
+    "smoke": "node scripts/smoke/run.mjs",
+    "smoke:ci": "node scripts/smoke/ci.mjs",
+    "update:prod": "bash scripts/update-prod.sh",
+    "fake-update:on": "node scripts/fake-update.mjs on",
+    "fake-update:off": "node scripts/fake-update.mjs off",
+    "migrate": "node scripts/run-migrations.mjs"
   },
   "keywords": [
     "spotify",
@@ -25,18 +31,21 @@
   "author": "",
   "license": "MIT",
   "dependencies": {
+    "@simplewebauthn/server": "^13.3.3",
     "axios": "^1.6.2",
-    "better-sqlite3": "^9.2.2",
-    "better-sqlite3-session-store": "^0.1.0",
+    "bcrypt": "^6.0.0",
+    "connect-pg-simple": "^9.0.1",
     "cookie-parser": "^1.4.6",
     "cors": "^2.8.5",
     "dotenv": "^16.3.1",
     "express": "^4.18.2",
     "express-rate-limit": "^7.1.5",
-    "express-session": "^1.19.0"
+    "express-session": "^1.19.0",
+    "helmet": "^8.3.1",
+    "nodemailer": "^6.9.7",
+    "pg": "^8.11.3"
   },
   "devDependencies": {
-    "concurrently": "^8.2.2",
     "nodemon": "^3.0.2"
   }
 }

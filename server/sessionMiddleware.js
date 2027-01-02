@@ -1,34 +1,50 @@
 const session = require('express-session');
-const SQLiteStore = require('better-sqlite3-session-store')(session);
-const { getDb } = require('./db');
+const pgSession = require('connect-pg-simple')(session);
+const { getPool } = require('./db/pool');
+const { isHardenedRuntime, allowInsecureDev } = require('./utils/runtime');
+const { getSessionCookieOptions, markConfiguredHttpsOrigin, SESSION_COOKIE_NAME } = require('./utils/sessionCookies');
 
-function createSessionMiddleware() {
-  const db = getDb();
-  const isProduction = process.env.NODE_ENV === 'production';
-  const secret = process.env.SESSION_SECRET || 'spotiqueue-dev-session-secret';
-  if (isProduction && !process.env.SESSION_SECRET) {
-    console.warn('WARNING: SESSION_SECRET is not set. Set it in production.');
+let ephemeralDevSessionSecret = null;
+
+function resolveSessionSecret() {
+  const hardened = isHardenedRuntime();
+  const secret = process.env.SESSION_SECRET;
+  if (hardened && !secret) throw new Error('SESSION_SECRET is required in hardened runtime');
+  if (!secret && !allowInsecureDev()) {
+    throw new Error('SESSION_SECRET is required (set ALLOW_INSECURE_DEV=1 for local insecure development)');
   }
-
-  return session({
-    store: new SQLiteStore({
-      client: db,
-      expired: {
-        clear: true,
-        intervalMs: 15 * 60 * 1000
-      }
-    }),
-    secret,
-    resave: false,
-    saveUninitialized: false,
-    name: 'spotiqueue.admin.sid',
-    cookie: {
-      secure: isProduction,
-      httpOnly: true,
-      sameSite: 'lax',
-      maxAge: 7 * 24 * 60 * 60 * 1000
-    }
-  });
+  if (secret) return secret;
+  if (!ephemeralDevSessionSecret) {
+    ephemeralDevSessionSecret = require('crypto').randomBytes(48).toString('hex');
+    console.warn('[spotiqueue] ephemeral SESSION_SECRET for this process');
+  }
+  return ephemeralDevSessionSecret;
 }
 
-module.exports = { createSessionMiddleware };
+function createSessionMiddleware(cookieName = SESSION_COOKIE_NAME, { store } = {}) {
+  const cookieOpts = getSessionCookieOptions();
+  const handler = session({
+    store: store || new pgSession({
+      pool: getPool(),
+      tableName: 'sessions',
+      createTableIfMissing: true
+    }),
+    secret: resolveSessionSecret(),
+    resave: false,
+    saveUninitialized: false,
+    name: cookieName,
+    cookie: {
+      secure: cookieOpts.secure,
+      httpOnly: cookieOpts.httpOnly,
+      sameSite: cookieOpts.sameSite,
+      maxAge: 24 * 60 * 60 * 1000,
+      path: cookieOpts.path
+    }
+  });
+  return (req, res, next) => {
+    markConfiguredHttpsOrigin(req);
+    handler(req, res, next);
+  };
+}
+
+module.exports = { createSessionMiddleware, resolveSessionSecret };

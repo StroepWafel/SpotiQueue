@@ -89,29 +89,9 @@ cloudflared --version
    
    **Important:** If cloudflared is running in Docker, use your server's IP address (`192.168.1.101`) instead of `localhost`. See troubleshooting section below.
 
-### Step 4: Configure Admin Panel Route
+### Step 4: Account and Queue Admin
 
-1. **Add Another Public Hostname:**
-   - Still in the "Published application route" tab
-   - Click "Add a published application route" again
-
-2. **Configure Admin Route:**
-   - **Subdomain:** `admin`
-   - **Domain:** Select your domain
-   - **Service:** `http://localhost:3001` (if cloudflared runs on host) OR `http://192.168.1.101:3001` (if cloudflared runs in Docker)
-   - Click "Save"
-   
-   **Important:** If cloudflared is running in Docker, use your server's IP address (`192.168.1.101`) instead of `localhost`.
-
-   **Alternative - Path-Based Routing (Single Domain):**
-   - If you prefer `your-domain.com/admin` instead of `admin.your-domain.com`:
-   - **Subdomain:** `@` (root domain)
-   - **Path:** `/admin*`
-   - **Service:** `http://localhost:3001`
-   - Then add another route for API:
-     - **Subdomain:** `@`
-     - **Path:** `/api/*`
-     - **Service:** `http://localhost:3001`
+No extra route is needed. The same hostname serves `/account/`, `/{slug}` and `/{slug}/admin`.
 
 ### Step 5: Verify Tunnel is Running
 
@@ -132,7 +112,7 @@ You should see the tunnel connecting successfully.
 Update your `.env` file:
 
 ```bash
-nano ~/SpotifyQueueApp/.env
+nano ~/SpotiQueue/.env
 ```
 
 Set:
@@ -140,34 +120,27 @@ Set:
 ```env
 NODE_ENV=production
 PORT=3000
-ADMIN_PORT=3001
 
 # Use your Cloudflare domain
-CLIENT_URL=https://your-domain.com
-ADMIN_CLIENT_URL=https://admin.your-domain.com
-# Or if using path-based routing:
-# ADMIN_CLIENT_URL=https://your-domain.com/admin
-
-# Update Spotify redirect URI
-SPOTIFY_REDIRECT_URI=https://your-domain.com/api/auth/callback
+PUBLIC_ORIGIN=https://your-domain.com
 ```
 
 ### Step 7: Update Spotify Redirect URI
 
-**IMPORTANT:** The redirect URI in your `.env` file (`SPOTIFY_REDIRECT_URI`) must exactly match one of the redirect URIs registered in your Spotify Developer Dashboard.
+**IMPORTANT:** The redirect URI shown in **System settings > Spotify** must exactly match one of the redirect URIs registered in your Spotify Developer Dashboard.
 
 In your [Spotify Developer Dashboard](https://developer.spotify.com/dashboard):
 
 1. Go to your app settings
 2. Click "Edit Settings"
-3. Under "Redirect URIs", add: `https://your-domain.com/api/auth/callback`
+3. Under "Redirect URIs", add: `https://your-domain.com/api/platform/account/spotify/callback`
    - Replace `your-domain.com` with your actual Cloudflare domain
-   - Make sure it matches exactly what's in your `.env` file
+   - Make sure it matches exactly what account settings shows
 4. Click "Add"
 5. Click "Save"
 
 **Common Issues:**
-- If you get "INVALID_CLIENT: Invalid redirect URI", the URI in your `.env` doesn't match what's registered in Spotify
+- If you get "INVALID_CLIENT: Invalid redirect URI", the URI in account settings doesn't match what's registered in Spotify
 - The redirect URI must match exactly (including `https://` vs `http://`, domain name, and path)
 - You can register multiple redirect URIs if needed
 
@@ -175,16 +148,17 @@ In your [Spotify Developer Dashboard](https://developer.spotify.com/dashboard):
 
 ```bash
 # Restart PM2 to pick up new environment variables
-pm2 restart spotify-queue
+pm2 restart spotiqueue
 
 # Or if using systemd
-sudo systemctl restart spotify-queue
+sudo systemctl restart spotiqueue
 ```
 
 ### Step 9: Test Access
 
-1. **Public UI:** `https://your-domain.com`
-2. **Admin Panel:** `https://admin.your-domain.com` (or `https://your-domain.com/admin`)
+1. **Account:** `https://your-domain.com/account/`
+2. **Guest queue:** `https://your-domain.com/{slug}`
+3. **Queue admin:** `https://your-domain.com/{slug}/admin`
 
 ---
 
@@ -192,9 +166,59 @@ sudo systemctl restart spotify-queue
 
 This method gives you more control but requires editing config files manually.
 
-### Step 1: Install cloudflared
+### Step 1: Install cloudflared and sign in
 
-## Step 9: Verify Everything Works
+```bash
+wget https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64.deb
+sudo dpkg -i cloudflared-linux-amd64.deb
+cloudflared tunnel login
+```
+
+### Step 2: Create the tunnel
+
+```bash
+cloudflared tunnel create spotiqueue
+cloudflared tunnel list
+```
+
+Note the tunnel UUID. Its credentials are saved in `~/.cloudflared/<TUNNEL_UUID>.json`.
+
+### Step 3: Write the config file
+
+```bash
+sudo mkdir -p /etc/cloudflared
+sudo cp ~/.cloudflared/<TUNNEL_UUID>.json /etc/cloudflared/
+sudo nano /etc/cloudflared/config.yml
+```
+
+```yaml
+tunnel: <TUNNEL_UUID>
+credentials-file: /etc/cloudflared/<TUNNEL_UUID>.json
+
+ingress:
+  - hostname: your-domain.com
+    service: http://127.0.0.1:3000
+  - service: http_status:404
+```
+
+One hostname is enough. Every queue, admin and account page is a path on it.
+
+### Step 4: Add the DNS route
+
+```bash
+cloudflared tunnel route dns spotiqueue your-domain.com
+```
+
+### Step 5: Run the tunnel as a service
+
+```bash
+sudo cloudflared --config /etc/cloudflared/config.yml service install
+sudo systemctl enable --now cloudflared
+```
+
+Set `PUBLIC_ORIGIN=https://your-domain.com` in `.env` and restart SpotiQueue.
+
+## Verify Everything Works
 
 1. **Check tunnel status:**
    ```bash
@@ -202,13 +226,14 @@ This method gives you more control but requires editing config files manually.
    ```
 
 2. **Access your app:**
-   - Public UI: `https://your-domain.com`
-   - Admin Panel: `https://admin.your-domain.com` (or `https://your-domain.com/admin`)
+   - Account: `https://your-domain.com/account/`
+   - Guest queue: `https://your-domain.com/{slug}`
+   - Queue admin: `https://your-domain.com/{slug}/admin`
 
 3. **Test Spotify connection:**
    - Go to admin panel
    - Navigate to Spotify tab
-   - Click "Connect Spotify Account"
+   - Click "Connect Spotify"
    - Should redirect to Spotify and back
 
 ## Troubleshooting
@@ -236,9 +261,9 @@ cloudflared tunnel --config /etc/cloudflared/config.yml run
 ### 502 Bad Gateway / Connection Refused
 
 - Verify your app is running: `pm2 status`
-- Check app is listening on localhost: `netstat -tulpn | grep -E '3000|3001'`
+- Check app is listening on localhost: `netstat -tulpn | grep 3000`
 - Verify tunnel config service URLs are correct
-- Check app logs: `pm2 logs spotify-queue`
+- Check app logs: `pm2 logs spotiqueue`
 
 ### "Connection Refused" Error (Docker)
 
@@ -252,14 +277,12 @@ If cloudflared is running in Docker and you see `dial tcp [::1]:3000: connect: c
    - Go to your tunnel → Published Application routes
    - Edit the route for `queue.stroepwafel.au`
    - Change Service from `http://localhost:3000` to `http://192.168.1.101:3000`
-   - Edit the route for `admin.stroepwafel.au`
-   - Change Service from `http://localhost:3001` to `http://192.168.1.101:3001`
-   - Save both changes
+   - Save the change
 
 2. **Verify your app is listening on all interfaces:**
    ```bash
    # Check if app is listening on 0.0.0.0 (all interfaces) or just 127.0.0.1
-   netstat -tulpn | grep -E '3000|3001'
+   netstat -tulpn | grep 3000
    ```
    
    If it shows `127.0.0.1:3000`, you may need to configure your app to listen on `0.0.0.0` instead. However, Express.js by default listens on all interfaces, so this should already be the case.
@@ -293,11 +316,11 @@ sudo systemctl status cloudflared
 
 1. **Admin Panel Access:**
    - Consider using Cloudflare Access (Zero Trust) to protect admin panel
-   - Or use a strong admin password
-   - Or restrict admin subdomain to specific IPs via Cloudflare firewall rules
+   - Or use a strong account password with 2FA
+   - Or restrict `/account` to specific IPs via Cloudflare firewall rules
 
 2. **Firewall:**
-   - You don't need to open ports 3000/3001 on your firewall
+   - You don't need to open port 3000 on your firewall
    - The tunnel connects outbound to Cloudflare
    - Only SSH port needs to be open (if accessing remotely)
 
@@ -311,7 +334,7 @@ To add authentication to your admin panel:
 
 1. Go to Cloudflare Dashboard → Zero Trust
 2. Create an Access application
-3. Set application URL: `https://admin.your-domain.com`
+3. Set application URL: `https://your-domain.com/account`
 4. Configure authentication (email, Google, etc.)
 5. Add policy rules
 

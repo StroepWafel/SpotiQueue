@@ -1,385 +1,281 @@
 const express = require('express');
-const { getDb } = require('../db');
+const { query, queryOne, queryMany } = require('../db/pool');
 const { getConfig } = require('../utils/config');
-const { requireAdminSession } = require('../middleware/adminSession');
-const { isTotpEnabled, verifyTotp } = require('../utils/adminLogin');
-const { verifyAdminPassword, upgradePasswordToHashIfNeeded } = require('../utils/adminPassword');
-const { EDITABLE_ENV, EDITABLE_KEYS, listEditableEnvForAdmin, setEnvVar, removeEnvVar } = require('../utils/envFile');
+const { hasSpotifyConnection } = require('../utils/spotifyAppCredentials');
+const { requireAdminSession, resolveAdminAuth } = require('../middleware/adminSession');
+const { clearSessionCookie } = require('../utils/sessionCookies');
+const { routeHandler, readString } = require('../utils/routeHandler');
+const { buildInstanceQueueUrl } = require('../utils/domains');
+const { buildInstanceStats } = require('../utils/instanceStats');
+const logger = require('../utils/logger');
 
-const router = express.Router();
-const db = getDb();
+const router = express.Router({ mergeParams: true });
 
-// Cooldown is shared across fingerprints linked to the same GitHub/Google account.
-function getCooldownFingerprintIds(fingerprint) {
-  if (fingerprint.github_id) {
-    return db.prepare('SELECT id FROM fingerprints WHERE github_id = ?').all(fingerprint.github_id).map(r => r.id);
-  }
-  if (fingerprint.google_id) {
-    return db.prepare('SELECT id FROM fingerprints WHERE google_id = ?').all(fingerprint.google_id).map(r => r.id);
+/** Shorten opaque fingerprint ids for list UI (full id still returned as `id`). */
+function formatDeviceDisplayId(id) {
+  const raw = String(id || '');
+  if (raw.length <= 16) return raw;
+  return `${raw.slice(0, 16)}…`;
+}
+
+async function getCooldownFingerprintIds(instanceId, fingerprint) {
+  for (const column of ['github_id', 'google_id', 'discord_id']) {
+    if (fingerprint[column]) {
+      const rows = await queryMany(
+        `SELECT id FROM fingerprints WHERE instance_id = $1 AND ${column} = $2`,
+        [instanceId, fingerprint[column]]
+      );
+      return rows.map((r) => r.id);
+    }
   }
   return [fingerprint.id];
 }
 
-router.post('/login', (req, res) => {
-  const { password, totp } = req.body || {};
-  if (!verifyAdminPassword(password)) {
-    return res.status(401).json({ error: 'Invalid password' });
+router.post('/logout', routeHandler('admin_logout_failed', 'Logout failed', async (req, res) => {
+  if (req.session) {
+    await new Promise((resolve, reject) => req.session.destroy((err) => (err ? reject(err) : resolve())));
   }
-  if (isTotpEnabled()) {
-    if (!verifyTotp(totp)) {
-      return res.status(401).json({ error: 'Invalid or missing TOTP code', totpRequired: true });
+  clearSessionCookie(res);
+  res.json({ success: true });
+}));
+
+router.get('/session', routeHandler('admin_session_failed', 'Could not load your session', async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  const auth = await resolveAdminAuth(req);
+  const payload = { authenticated: auth.authenticated, authMethod: auth.authMethod, signedIn: auth.signedIn };
+  if (auth.signedIn) {
+    const user = await queryOne('SELECT email, role, theme, compact_mode FROM users WHERE id = $1', [req.session.userId]);
+    if (auth.authenticated && user) {
+      payload.user = { email: user.email, role: user.role, theme: user.theme || 'system', compactMode: !!user.compact_mode };
+    } else if (!auth.authenticated) {
+      payload.notInstanceOwner = true;
+      payload.user = user ? { email: user.email } : null;
     }
   }
-  upgradePasswordToHashIfNeeded(password);
-  req.session.regenerate((regErr) => {
-    if (regErr) {
-      console.error('Session regenerate error:', regErr);
-      return res.status(500).json({ error: 'Session failed' });
-    }
-    req.session.adminAuthenticated = true;
-    req.session.save((saveErr) => {
-      if (saveErr) {
-        console.error('Session save error:', saveErr);
-        return res.status(500).json({ error: 'Session failed' });
-      }
-      res.json({ success: true, authenticated: true });
-    });
-  });
-});
-
-router.post('/logout', (req, res) => {
-  req.session.destroy((err) => {
-    if (err) {
-      console.error('Session destroy error:', err);
-      return res.status(500).json({ error: 'Logout failed' });
-    }
-    res.clearCookie('spotiqueue.admin.sid', { path: '/' });
-    res.json({ success: true });
-  });
-});
-
-router.get('/session', (req, res) => {
-  res.json({
-    authenticated: !!(req.session && req.session.adminAuthenticated),
-    totpRequired: isTotpEnabled()
-  });
-});
+  if (auth.authenticated && req.instance) {
+    payload.instance = {
+      slug: req.instance.slug,
+      displayName: (req.instance.display_name || '').trim() || req.instance.slug,
+      spotifyConnected: hasSpotifyConnection(req.instance)
+    };
+  }
+  res.json(payload);
+}));
 
 router.use(requireAdminSession);
 
-// List editable .env variables (secrets masked)
-router.get('/env', (req, res) => {
-  try {
-    res.json({ vars: listEditableEnvForAdmin() });
-  } catch (error) {
-    console.error('Error reading env vars:', error);
-    res.status(500).json({ error: 'Failed to read environment variables' });
-  }
-});
+const songListsAdmin = require('./songListsAdmin');
+const adminLiveQueue = require('./admin-live-queue');
+const guestAllowlistRouter = require('./guest-allowlist');
 
-// Update one or more .env variables
-// Body: { updates: { KEY: "value", ... } } — for secrets, omit or send "" to keep existing;
-// send null to clear a key.
-router.put('/env', (req, res) => {
-  try {
-    const updates = req.body?.updates;
-    if (!updates || typeof updates !== 'object' || Array.isArray(updates)) {
-      return res.status(400).json({ error: 'updates object required' });
-    }
+router.use('/songs', songListsAdmin);
+router.use('/', adminLiveQueue);
+router.use(guestAllowlistRouter);
 
-    const metaByKey = Object.fromEntries(EDITABLE_ENV.map((m) => [m.key, m]));
-    const applied = [];
-    const skipped = [];
-    let needsRestart = false;
-
-    for (const [key, value] of Object.entries(updates)) {
-      const meta = metaByKey[key];
-      if (!meta || !EDITABLE_KEYS.has(key)) {
-        skipped.push({ key, reason: 'not editable' });
-        continue;
-      }
-
-      if (value === null) {
-        removeEnvVar(key);
-        applied.push(key);
-        if (meta.needsRestart) needsRestart = true;
-        continue;
-      }
-
-      if (value === undefined) continue;
-
-      const str = String(value);
-      // Empty string on a secret means "leave unchanged"
-      if (meta.secret && str.trim() === '') {
-        skipped.push({ key, reason: 'unchanged' });
-        continue;
-      }
-
-      setEnvVar(key, str);
-      applied.push(key);
-      if (meta.needsRestart) needsRestart = true;
-    }
-
-    // Spot credentials / refresh token changes should drop cached access tokens
-    if (
-      applied.includes('SPOTIFY_CLIENT_ID') ||
-      applied.includes('SPOTIFY_CLIENT_SECRET') ||
-      applied.includes('SPOTIFY_REFRESH_TOKEN')
-    ) {
-      try {
-        const spotifyUtils = require('../utils/spotify');
-        if (spotifyUtils.clearTokenCache) spotifyUtils.clearTokenCache();
-      } catch {
-        /* ignore */
-      }
-    }
-
-    res.json({
-      success: true,
-      applied,
-      skipped,
-      needsRestart,
-      vars: listEditableEnvForAdmin()
-    });
-  } catch (error) {
-    console.error('Error updating env vars:', error);
-    res.status(500).json({ error: error.message || 'Failed to update environment variables' });
-  }
-});
-
-// Get all devices (fingerprints)
-router.get('/devices', (req, res) => {
-  const { status, sort = 'last_queue_attempt' } = req.query;
-  const SORT_COLUMNS = new Set(['last_queue_attempt', 'first_seen', 'cooldown_expires', 'created_at', 'username', 'status']);
+router.get('/devices', routeHandler('instance_devices_failed', 'Could not complete the device request', async (req, res) => {
+  const instanceId = req.instanceId;
+  const { status, sort = 'last_queue_attempt', order = 'desc' } = req.query;
+  const SORT_COLUMNS = new Set([
+    'id',
+    'last_queue_attempt',
+    'first_seen',
+    'cooldown_expires',
+    'created_at',
+    'username',
+    'status'
+  ]);
   const sortColumn = SORT_COLUMNS.has(sort) ? sort : 'last_queue_attempt';
+  const sortDir = order === 'asc' ? 'ASC' : 'DESC';
+  const nullsPlacement = sortDir === 'ASC' ? 'NULLS FIRST' : 'NULLS LAST';
 
-  let query = 'SELECT * FROM fingerprints';
-  const params = [];
-
-  if (status) {
-    query += ' WHERE status = ?';
+  let sql = 'SELECT * FROM fingerprints WHERE instance_id = $1';
+  const params = [instanceId];
+  if (typeof status === 'string' && status) {
+    sql += ' AND status = $2';
     params.push(status);
   }
+  sql += ` ORDER BY ${sortColumn} ${sortDir} ${nullsPlacement} LIMIT 100`;
 
-  query += ` ORDER BY ${sortColumn} DESC LIMIT 100`;
-
-  const devices = db.prepare(query).all(...params);
-
+  const result = await query(sql, params);
   const now = Math.floor(Date.now() / 1000);
 
-  const devicesWithStatus = devices.map(device => {
+  const devices = result.rows.map((device) => {
     const isCoolingDown = device.cooldown_expires && device.cooldown_expires > now;
-    const cooldownRemaining = isCoolingDown ? device.cooldown_expires - now : 0;
-
     return {
       ...device,
       is_cooling_down: isCoolingDown,
-      cooldown_remaining: cooldownRemaining,
-      display_id: device.id.substring(0, 8) + '...'
+      cooldown_remaining: isCoolingDown ? device.cooldown_expires - now : 0,
+      display_id: formatDeviceDisplayId(device.id)
     };
   });
 
-  if (sortColumn === 'last_queue_attempt') {
-    devicesWithStatus.sort((a, b) => {
-      if (a.username && !b.username) return -1;
-      if (!a.username && b.username) return 1;
-      return (b.last_queue_attempt || 0) - (a.last_queue_attempt || 0);
+  res.json({ devices });
+}));
+
+router.get('/devices/:id', routeHandler('instance_devices_failed', 'Could not complete the device request', async (req, res) => {
+  const instanceId = req.instanceId;
+  const { id } = req.params;
+  const limitNum = Math.min(200, Math.max(1, parseInt(req.query.limit || '100', 10) || 100));
+
+  const device = await queryOne(
+    'SELECT * FROM fingerprints WHERE instance_id = $1 AND id = $2',
+    [instanceId, id]
+  );
+  if (!device) return res.status(404).json({ error: 'Device not found' });
+
+  const attempts = await query(
+    `SELECT * FROM queue_attempts WHERE instance_id = $1 AND fingerprint_id = $2
+     ORDER BY timestamp DESC LIMIT $3`,
+    [instanceId, id, limitNum]
+  );
+  const total = await queryOne(
+    'SELECT COUNT(*)::int AS count FROM queue_attempts WHERE instance_id = $1 AND fingerprint_id = $2',
+    [instanceId, id]
+  );
+
+  res.json({ device, attempts: attempts.rows, total_attempts: total?.count ?? 0 });
+}));
+
+router.post('/devices/:id/reset-cooldown', async (req, res) => {
+  try {
+    const instanceId = req.instanceId;
+    const device = await queryOne(
+      'SELECT * FROM fingerprints WHERE instance_id = $1 AND id = $2',
+      [instanceId, req.params.id]
+    );
+    if (!device) return res.status(404).json({ error: 'Device not found' });
+
+    const now = Math.floor(Date.now() / 1000);
+    const cooldownDuration = parseInt(await getConfig(instanceId, 'cooldown_duration') || '300', 10);
+    const cooldownWindowStart = now - cooldownDuration;
+    const cooldownIds = await getCooldownFingerprintIds(instanceId, device);
+    const fingerprintPlaceholders = cooldownIds.map((_, i) => `$${i + 2}`).join(',');
+    const attemptPlaceholders = cooldownIds.map((_, i) => `$${i + 3}`).join(',');
+    const tsParam = cooldownIds.length + 3;
+
+    await query(
+      `UPDATE fingerprints SET cooldown_expires = NULL WHERE instance_id = $1 AND id IN (${fingerprintPlaceholders})`,
+      [instanceId, ...cooldownIds]
+    );
+    await query(
+      `UPDATE queue_attempts SET timestamp = $2
+       WHERE instance_id = $1 AND fingerprint_id IN (${attemptPlaceholders}) AND status = 'success' AND timestamp > $${tsParam}`,
+      [instanceId, cooldownWindowStart - 1, ...cooldownIds, cooldownWindowStart]
+    );
+
+    logger.info('instance_device_cooldown_reset', { ...logger.requestFields(req), deviceId: req.params.id });
+    res.json({ success: true, message: 'Cooldown reset' });
+  } catch (error) {
+    logger.error('instance_device_cooldown_reset_error', {
+      ...logger.requestFields(req),
+      deviceId: req.params.id,
+      ...logger.errorFields(error)
     });
+    res.status(500).json({ error: 'Failed to reset cooldown.' });
   }
-
-  res.json({ devices: devicesWithStatus });
 });
 
-// Get device details
-router.get('/devices/:id', (req, res) => {
-  const { id } = req.params;
-  const { limit = '100' } = req.query;
-  const limitNum = parseInt(limit, 10);
-
-  const device = db.prepare('SELECT * FROM fingerprints WHERE id = ?').get(id);
-  if (!device) {
-    return res.status(404).json({ error: 'Device not found' });
-  }
-
-  const attempts = db.prepare(`
-    SELECT * FROM queue_attempts
-    WHERE fingerprint_id = ?
-    ORDER BY timestamp DESC
-    LIMIT ?
-  `).all(id, limitNum);
-
-  const totalAttempts = db.prepare(`
-    SELECT COUNT(*) as count FROM queue_attempts WHERE fingerprint_id = ?
-  `).get(id).count;
-
-  res.json({ device, attempts, total_attempts: totalAttempts });
-});
-
-// Reset cooldown for a device
-router.post('/devices/:id/reset-cooldown', (req, res) => {
-  const { id } = req.params;
-
-  const device = db.prepare('SELECT * FROM fingerprints WHERE id = ?').get(id);
-  if (!device) {
-    return res.status(404).json({ error: 'Device not found' });
-  }
-
-  const now = Math.floor(Date.now() / 1000);
-  const cooldownDuration = parseInt(getConfig('cooldown_duration') || '300', 10);
-  const cooldownWindowStart = now - cooldownDuration;
-  const cooldownIds = getCooldownFingerprintIds(device);
-  const placeholders = cooldownIds.map(() => '?').join(',');
-
-  const resetCooldownAndWindowCount = db.transaction(() => {
-    db.prepare(`
-      UPDATE fingerprints
-      SET cooldown_expires = NULL
-      WHERE id IN (${placeholders})
-    `).run(...cooldownIds);
-
-    // Keep historical rows but move recent successful attempts outside cooldown window.
-    db.prepare(`
-      UPDATE queue_attempts
-      SET timestamp = ?
-      WHERE fingerprint_id IN (${placeholders})
-        AND status = 'success'
-        AND timestamp > ?
-    `).run(cooldownWindowStart - 1, ...cooldownIds, cooldownWindowStart);
-  });
-
-  resetCooldownAndWindowCount();
-
-  res.json({ success: true, message: 'Cooldown reset' });
-});
-
-// Block a device
-router.post('/devices/:id/block', (req, res) => {
-  const { id } = req.params;
-
-  const device = db.prepare('SELECT * FROM fingerprints WHERE id = ?').get(id);
-  if (!device) {
-    return res.status(404).json({ error: 'Device not found' });
-  }
-
-  db.prepare('UPDATE fingerprints SET status = ? WHERE id = ?').run('blocked', id);
-
+router.post('/devices/:id/block', routeHandler('instance_devices_failed', 'Could not complete the device request', async (req, res) => {
+  const result = await query(
+    `UPDATE fingerprints SET status = 'blocked' WHERE instance_id = $1 AND id = $2 RETURNING id`,
+    [req.instanceId, req.params.id]
+  );
+  if (result.rowCount === 0) return res.status(404).json({ error: 'Device not found' });
+  logger.info('instance_device_blocked', { ...logger.requestFields(req), deviceId: req.params.id });
   res.json({ success: true, message: 'Device blocked' });
-});
+}));
 
-// Unblock a device
-router.post('/devices/:id/unblock', (req, res) => {
-  const { id } = req.params;
-
-  const device = db.prepare('SELECT * FROM fingerprints WHERE id = ?').get(id);
-  if (!device) {
-    return res.status(404).json({ error: 'Device not found' });
-  }
-
-  db.prepare('UPDATE fingerprints SET status = ? WHERE id = ?').run('active', id);
-
+router.post('/devices/:id/unblock', routeHandler('instance_devices_failed', 'Could not complete the device request', async (req, res) => {
+  const result = await query(
+    `UPDATE fingerprints SET status = 'active' WHERE instance_id = $1 AND id = $2 RETURNING id`,
+    [req.instanceId, req.params.id]
+  );
+  if (result.rowCount === 0) return res.status(404).json({ error: 'Device not found' });
+  logger.info('instance_device_unblocked', { ...logger.requestFields(req), deviceId: req.params.id });
   res.json({ success: true, message: 'Device unblocked' });
-});
+}));
 
-// Reset all cooldowns
-router.post('/devices/reset-all-cooldowns', (req, res) => {
-  db.prepare('UPDATE fingerprints SET cooldown_expires = NULL').run();
-
+router.post('/devices/reset-all-cooldowns', routeHandler('instance_devices_failed', 'Could not complete the device request', async (req, res) => {
+  await query(
+    'UPDATE fingerprints SET cooldown_expires = NULL WHERE instance_id = $1',
+    [req.instanceId]
+  );
+  logger.info('instance_all_cooldowns_reset', { ...logger.requestFields(req) });
   res.json({ success: true, message: 'All cooldowns reset' });
-});
+}));
 
-// Get banned tracks
-router.get('/banned-tracks', (req, res) => {
-  const tracks = db.prepare('SELECT * FROM banned_tracks ORDER BY created_at DESC').all();
-  res.json({ tracks });
-});
-
-// Add banned track
-router.post('/banned-tracks', (req, res) => {
-  const { track_id, artist_id, reason } = req.body;
-
-  if (!track_id) {
-    return res.status(400).json({ error: 'Track ID required' });
-  }
-
-  try {
-    db.prepare(`
-      INSERT INTO banned_tracks (track_id, artist_id, reason)
-      VALUES (?, ?, ?)
-    `).run(track_id, artist_id || null, reason || null);
-
-    res.json({ success: true, message: 'Track banned' });
-  } catch (error) {
-    if (error.code === 'SQLITE_CONSTRAINT_UNIQUE') {
-      return res.status(400).json({ error: 'Track already banned' });
-    }
-    throw error;
-  }
-});
-
-// Remove banned track
-router.delete('/banned-tracks/:trackId', (req, res) => {
-  const { trackId } = req.params;
-
-  const result = db.prepare('DELETE FROM banned_tracks WHERE track_id = ?').run(trackId);
-
-  if (result.changes === 0) {
-    return res.status(404).json({ error: 'Banned track not found' });
-  }
-
-  res.json({ success: true, message: 'Track unbanned' });
-});
-
-// Get public client URL (for QR code generation)
-router.get('/client-url', (req, res) => {
-  const url = getConfig('queue_url') || process.env.CLIENT_URL || 'http://localhost:3000';
-  res.json({ url });
-});
-
-// Get queue statistics
-router.get('/stats', (req, res) => {
-  const totalDevices = db.prepare('SELECT COUNT(*) as count FROM fingerprints').get().count;
-  const activeDevices = db.prepare("SELECT COUNT(*) as count FROM fingerprints WHERE status = 'active'").get().count;
-  const blockedDevices = db.prepare("SELECT COUNT(*) as count FROM fingerprints WHERE status = 'blocked'").get().count;
-
-  const now = Math.floor(Date.now() / 1000);
-  const coolingDown = db.prepare('SELECT COUNT(*) as count FROM fingerprints WHERE cooldown_expires > ?').get(now).count;
-
-  const totalAttempts = db.prepare('SELECT COUNT(*) as count FROM queue_attempts').get().count;
-  const successfulAttempts = db.prepare("SELECT COUNT(*) as count FROM queue_attempts WHERE status = 'success'").get().count;
-
+router.get('/pending-counts', routeHandler('admin_pending_counts_error', 'Failed to load pending counts.', async (req, res) => {
+  const { countPending } = require('../utils/guestWhitelistRequests');
+  const [songRow, prequeueRow, whitelistPending] = await Promise.all([
+    queryOne(`SELECT COUNT(*)::int AS c FROM guest_song_requests WHERE instance_id = $1 AND status = 'pending'`, [req.instanceId]),
+    queryOne(`SELECT COUNT(*)::int AS c FROM prequeue WHERE instance_id = $1 AND status = 'pending'`, [req.instanceId]),
+    countPending(req.instanceId)
+  ]);
   res.json({
-    devices: {
-      total: totalDevices,
-      active: activeDevices,
-      blocked: blockedDevices,
-      cooling_down: coolingDown
-    },
-    queue_attempts: {
-      total: totalAttempts,
-      successful: successfulAttempts
-    }
+    guest_song_requests: songRow?.c || 0,
+    prequeue: prequeueRow?.c || 0,
+    guest_whitelist_requests: whitelistPending || 0
   });
-});
+}));
 
-// Reset all data (devices, stats, banned tracks - but NOT config)
-router.post('/reset-all-data', (req, res) => {
-  try {
-    const resetData = db.transaction(() => {
-      db.prepare('DELETE FROM queue_attempts').run();
-      db.prepare('DELETE FROM fingerprints').run();
-      db.prepare('DELETE FROM banned_tracks').run();
-    });
+router.get('/banned-tracks', routeHandler('instance_banned_tracks_failed', 'Failed to load banned tracks', async (req, res) => {
+  const tracks = await queryMany('SELECT * FROM banned_tracks WHERE instance_id = $1 ORDER BY created_at DESC', [req.instanceId]);
+  res.json({ tracks });
+}));
 
-    resetData();
+router.post('/banned-tracks', routeHandler('instance_track_ban_failed', 'Failed to ban track', async (req, res) => {
+  const trackId = readString(req.body?.track_id, 128).trim();
+  if (!trackId) return res.status(400).json({ error: 'Track ID required' });
+  const result = await query(
+    `INSERT INTO banned_tracks (instance_id, track_id, artist_id, reason, source)
+     SELECT $1, $2, $3, $4, 'manual'
+     WHERE NOT EXISTS (
+       SELECT 1 FROM banned_tracks
+       WHERE instance_id = $1 AND track_id = $2 AND source = 'manual'
+     )`,
+    [req.instanceId, trackId, readString(req.body?.artist_id, 128) || null, readString(req.body?.reason, 500) || null]
+  );
+  if (result.rowCount === 0) return res.status(400).json({ error: 'Track already banned' });
+  logger.info('instance_track_banned', { ...logger.requestFields(req), trackId });
+  res.json({ success: true, message: 'Track banned' });
+}));
 
-    res.json({
-      success: true,
-      message: 'All data has been reset. Devices, stats, and banned tracks have been cleared.'
-    });
-  } catch (error) {
-    console.error('Error resetting data:', error);
-    res.status(500).json({ error: `Failed to reset data: ${error.message}` });
+router.delete('/banned-tracks/:trackId', routeHandler('instance_track_unban_failed', 'Failed to unban track', async (req, res) => {
+  const result = await query('DELETE FROM banned_tracks WHERE instance_id = $1 AND track_id = $2', [req.instanceId, req.params.trackId]);
+  if (result.rowCount === 0) return res.status(404).json({ error: 'Banned track not found' });
+  logger.info('instance_track_unbanned', { ...logger.requestFields(req), trackId: req.params.trackId });
+  res.json({ success: true, message: 'Track unbanned' });
+}));
+
+router.get('/client-url', routeHandler('instance_client_url_failed', 'Failed to load queue URL', async (req, res) => {
+  const url = (await getConfig(req.instanceId, 'queue_url')) || buildInstanceQueueUrl(req.instanceSlug);
+  res.json({ url });
+}));
+
+router.get('/stats', routeHandler('instance_stats_failed', 'Failed to load statistics', async (req, res) => {
+  res.json(await buildInstanceStats(req.instanceId, req.query.range));
+}));
+
+function confirmsSlug(req) {
+  return readString(req.body?.confirmSlug, 128).toLowerCase().trim() === req.instance.slug;
+}
+
+router.post('/reset-settings', routeHandler('instance_settings_reset_failed', 'Failed to reset settings', async (req, res) => {
+  if (!confirmsSlug(req)) return res.status(400).json({ error: 'Type the queue slug to confirm.' });
+  const { resetInstanceConfigToDefaults } = require('../db');
+  await resetInstanceConfigToDefaults(req.instanceId);
+  logger.warn('instance_settings_reset', { ...logger.requestFields(req), instanceId: req.instanceId });
+  res.json({ success: true, message: 'Settings restored to defaults.' });
+}));
+
+router.post('/reset-all-data', routeHandler('instance_data_reset_failed', 'Failed to clear guest data', async (req, res) => {
+  if (!confirmsSlug(req)) return res.status(400).json({ error: 'Type the queue slug to confirm.' });
+  const instanceId = req.instanceId;
+  for (const table of ['queue_attempts', 'votes', 'queue_items', 'queue_depth_samples', 'prequeue', 'guest_sessions', 'fingerprints', 'banned_tracks']) {
+    await query(`DELETE FROM ${table} WHERE instance_id = $1`, [instanceId]);
   }
-});
+  logger.warn('instance_data_reset', { ...logger.requestFields(req), instanceId });
+  res.json({ success: true, message: 'Guest data has been cleared.' });
+}));
 
 module.exports = router;
