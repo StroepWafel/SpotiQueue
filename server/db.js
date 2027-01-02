@@ -40,11 +40,7 @@ const DEFAULT_INSTANCE_CONFIG = [
   { key: 'guest_show_queue_length_estimate', value: 'false' },
   { key: 'guest_show_song_time_until', value: 'false' },
   { key: 'bigscreen_show_queue_length_estimate', value: 'false' },
-  { key: 'bigscreen_show_song_time_until', value: 'false' },
-  { key: 'queue_theme_preset', value: 'default' },
-  { key: 'donation_url', value: '' },
-  { key: 'donation_banner_enabled', value: 'false' },
-  { key: 'donation_footer_enabled', value: 'false' }
+  { key: 'bigscreen_show_song_time_until', value: 'false' }
 ];
 
 async function seedDefaultInstanceConfig(instanceId) {

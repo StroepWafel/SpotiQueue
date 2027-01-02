@@ -1,33 +1,25 @@
 const express = require('express');
+const crypto = require('crypto');
 const { getConfig, setConfig, getAllConfig } = require('../utils/config');
 const { requireAdminSession } = require('../middleware/adminSession');
 const { getInstanceAdminUrl, buildInstanceQueueUrl } = require('../utils/domains');
-const { resolveQueueThemeVars, listQueueThemePresets } = require('../../shared/queueTheme.cjs');
-const { getPublicDonationFields, DONATION_CONFIG_KEYS } = require('../../shared/donation.cjs');
-
-const { validateVoteBumpConfigKey } = require('../utils/voteBumpLimits');
+const { getPublicDonationFields } = require('../../shared/donation.cjs');
 const { getVoteBumpSettings, buildVoteBumpPreview } = require('../utils/localQueue');
+const { parseCustomThemes, resolveActiveThemeColors } = require('../utils/queueTheme');
+const { ALLOWED_INSTANCE_CONFIG_KEYS, validateConfigValue } = require('../utils/configValidation');
+const { routeHandler } = require('../utils/routeHandler');
+const logger = require('../utils/logger');
 
 const router = express.Router({ mergeParams: true });
-
-const { isSongListVisibleToGuests, isAnySongListVisibleToGuests } = require('../utils/songLists');
-const { GUEST_AUTH_CONFIG_KEYS, validateGuestAuthModeValue } = require('../../shared/guestAuthModes.cjs');
-
-function validateConfigValue(key, value) {
-  const bump = validateVoteBumpConfigKey(key, value);
-  if (bump && !bump.ok) return { error: bump.error, code: bump.code, feature: null };
-  if (GUEST_AUTH_CONFIG_KEYS.includes(key)) {
-    const mode = validateGuestAuthModeValue(value);
-    if (!mode.ok) return { error: mode.error, code: 'invalid_guest_auth_mode', feature: null };
-  }
-  return null;
-}
 
 /** Validate a batch of config writes. The allowlist keeps display names required. */
 async function prepareConfigUpdates(instanceId, updates) {
   const next = {};
   for (const [key, raw] of Object.entries(updates)) {
-    const value = String(raw);
+    if (raw !== null && typeof raw === 'object') {
+      return { error: { error: 'Config values must be strings.', code: 'invalid_config_value' } };
+    }
+    const value = raw === null ? '' : String(raw);
     const invalid = validateConfigValue(key, value);
     if (invalid) return { error: invalid };
     next[key] = value;
@@ -46,129 +38,106 @@ async function prepareConfigUpdates(instanceId, updates) {
   return { updates: next };
 }
 
-const SENSITIVE_KEYS = new Set(['admin_password', 'admin_password_hash', 'admin_totp_secret']);
-
 function sanitizeConfigForClient(raw) {
-  const config = { ...raw };
-  for (const key of [...SENSITIVE_KEYS, ...DONATION_CONFIG_KEYS]) delete config[key];
-  return config;
+  return Object.fromEntries(Object.entries(raw).filter(([key]) => ALLOWED_INSTANCE_CONFIG_KEYS.has(key)));
 }
 
-router.get('/public', async (req, res) => {
-  try {
-    const instanceId = req.instanceId;
-    const slug = req.instanceSlug;
-    const queueUrl = (await getConfig(instanceId, 'queue_url')) || buildInstanceQueueUrl(slug);
-    res.json({
-      instance_name: req.instance?.display_name || slug || '',
-      prequeue_enabled: (await getConfig(instanceId, 'prequeue_enabled')) === 'true',
-      search_ui_enabled: (await getConfig(instanceId, 'search_ui_enabled')) !== 'false',
-      url_input_enabled: (await getConfig(instanceId, 'url_input_enabled')) !== 'false',
-      voting_enabled: (await getConfig(instanceId, 'voting_enabled')) === 'true',
-      voting_downvote_enabled: (await getConfig(instanceId, 'voting_downvote_enabled')) !== 'false',
-      aura_enabled: (await getConfig(instanceId, 'aura_enabled')) === 'true',
-      admin_panel_url: (await getConfig(instanceId, 'admin_panel_url')) || getInstanceAdminUrl(slug),
-      rate_limit_redirect_to_admin: (await getConfig(instanceId, 'rate_limit_redirect_to_admin')) === 'true',
-      rate_limit_custom_message_enabled: (await getConfig(instanceId, 'rate_limit_custom_message_enabled')) === 'true',
-      rate_limit_custom_message: (await getConfig(instanceId, 'rate_limit_custom_message')) || '',
-      queue_url: queueUrl,
-      instance_slug: slug,
-      queueing_enabled: (await getConfig(instanceId, 'queueing_enabled')) !== 'false',
-      lyrics_delay_seconds: parseFloat((await getConfig(instanceId, 'lyrics_delay_seconds')) || '0') || 0,
-      guest_whitelist_enabled: (await getConfig(instanceId, 'guest_whitelist_enabled')) === 'true',
-      song_whitelist_enabled: (await getConfig(instanceId, 'song_whitelist_enabled')) === 'true',
-      song_blacklist_enabled: (await getConfig(instanceId, 'song_blacklist_enabled')) !== 'false',
-      guest_show_queue_length_estimate: (await getConfig(instanceId, 'guest_show_queue_length_estimate')) === 'true',
-      guest_show_song_time_until: (await getConfig(instanceId, 'guest_show_song_time_until')) === 'true',
-      bigscreen_show_queue_length_estimate: (await getConfig(instanceId, 'bigscreen_show_queue_length_estimate')) === 'true',
-      bigscreen_show_song_time_until: (await getConfig(instanceId, 'bigscreen_show_song_time_until')) === 'true',
-      song_lists_visible: await isAnySongListVisibleToGuests(instanceId),
-      song_whitelist_visible: await isSongListVisibleToGuests(instanceId, 'allow'),
-      song_blacklist_visible: await isSongListVisibleToGuests(instanceId, 'deny'),
-      song_requests_enabled: (await getConfig(instanceId, 'song_requests_enabled')) === 'true',
-      queue_theme_preset: (await getConfig(instanceId, 'queue_theme_preset')) || 'default',
-      queue_theme_presets: listQueueThemePresets(),
-      queue_theme_light: resolveQueueThemeVars(
-        (await getConfig(instanceId, 'queue_theme_preset')) || 'default',
-        'light'
-      ).vars,
-      queue_theme_dark: resolveQueueThemeVars(
-        (await getConfig(instanceId, 'queue_theme_preset')) || 'default',
-        'dark'
-      ).vars,
-      ...getPublicDonationFields()
-    });
-  } catch (err) {
-    res.status(500).json({ error: err.message || 'Failed to load config' });
+function sendShortCachedJson(req, res, body) {
+  const payload = JSON.stringify(body);
+  const etag = `"${crypto.createHash('sha1').update(payload).digest('hex')}"`;
+  res.set('Cache-Control', 'private, max-age=2');
+  res.set('ETag', etag);
+  if (req.headers['if-none-match'] === etag) {
+    return res.status(304).end();
   }
-});
+  res.type('json').send(payload);
+}
 
-router.get('/', requireAdminSession, async (req, res) => {
-  try {
-    const raw = await getAllConfig(req.instanceId);
-    const config = sanitizeConfigForClient(raw);
-    const bump = await getVoteBumpSettings(req.instanceId);
-    res.json({ config, vote_bump_preview: buildVoteBumpPreview(bump) });
-  } catch (err) {
-    res.status(500).json({ error: err.message });
-  }
-});
+router.get('/public', routeHandler('public_config_failed', 'Failed to load config', async (req, res) => {
+  const slug = req.instanceSlug;
+  const config = await getAllConfig(req.instanceId);
 
-router.get('/:key', requireAdminSession, async (req, res) => {
-  try {
-    const { key } = req.params;
-    if (SENSITIVE_KEYS.has(key)) {
-      return res.status(404).json({ error: 'Config key not found' });
-    }
-    const value = await getConfig(req.instanceId, key);
-    if (value === null) {
-      return res.status(404).json({ error: 'Config key not found' });
-    }
-    res.json({ key, value });
-  } catch (err) {
-    res.status(500).json({ error: err.message });
+  const lyricsDelayRaw = parseFloat(config.lyrics_delay_seconds || '0');
+  let lyricsDelaySeconds = 0;
+  if (Number.isFinite(lyricsDelayRaw)) {
+    const ticks = Math.max(-12, Math.min(12, Math.round(lyricsDelayRaw / 0.2)));
+    lyricsDelaySeconds = Number((ticks * 0.2).toFixed(1));
   }
-});
 
-router.put('/:key', requireAdminSession, async (req, res) => {
-  try {
-    const { key } = req.params;
-    const { value } = req.body;
-    if (value === undefined) {
-      return res.status(400).json({ error: 'Value required' });
-    }
-    if (SENSITIVE_KEYS.has(key)) {
-      return res.status(400).json({ error: 'Invalid config key' });
-    }
-    const prepared = await prepareConfigUpdates(req.instanceId, { [key]: value });
-    if (prepared.error) return res.status(400).json(prepared.error);
-    for (const [k, v] of Object.entries(prepared.updates)) await setConfig(req.instanceId, k, v);
-    res.json({ success: true, key, value });
-  } catch (err) {
-    res.status(500).json({ error: err.message });
-  }
-});
+  const legacyVisible = config.song_lists_visible !== 'false';
+  const whitelistVisible = config.song_whitelist_visible != null ? config.song_whitelist_visible !== 'false' : legacyVisible;
+  const blacklistVisible = config.song_blacklist_visible != null ? config.song_blacklist_visible !== 'false' : legacyVisible;
+  const themeEnabled = config.theme_enabled === 'true';
 
-router.put('/', requireAdminSession, async (req, res) => {
-  try {
-    const updates = req.body;
-    if (!updates || typeof updates !== 'object') {
-      return res.status(400).json({ error: 'Config object required' });
-    }
-    const instanceId = req.instanceId;
-    const prepared = await prepareConfigUpdates(instanceId, updates);
-    if (prepared.error) return res.status(400).json(prepared.error);
-    for (const [key, value] of Object.entries(prepared.updates)) {
-      if (key === 'admin_password_configured') continue;
-      if (SENSITIVE_KEYS.has(key)) continue;
-      await setConfig(instanceId, key, String(value));
-    }
-    const raw = await getAllConfig(instanceId);
-    const config = sanitizeConfigForClient(raw);
-    res.json({ success: true, config });
-  } catch (err) {
-    res.status(500).json({ error: err.message });
+  sendShortCachedJson(req, res, {
+    prequeue_enabled: config.prequeue_enabled === 'true',
+    search_ui_enabled: config.search_ui_enabled !== 'false',
+    url_input_enabled: config.url_input_enabled !== 'false',
+    voting_enabled: config.voting_enabled === 'true',
+    voting_downvote_enabled: config.voting_downvote_enabled !== 'false',
+    aura_enabled: config.aura_enabled === 'true',
+    lyrics_delay_seconds: lyricsDelaySeconds,
+    admin_panel_url: getInstanceAdminUrl(slug),
+    rate_limit_redirect_to_admin: config.rate_limit_redirect_to_admin === 'true',
+    rate_limit_custom_message_enabled: config.rate_limit_custom_message_enabled === 'true',
+    rate_limit_custom_message: config.rate_limit_custom_message || '',
+    queue_url: config.queue_url || buildInstanceQueueUrl(slug),
+    queueing_enabled: config.queueing_enabled !== 'false',
+    guest_whitelist_enabled: config.guest_whitelist_enabled === 'true',
+    song_whitelist_enabled: config.song_whitelist_enabled === 'true',
+    song_blacklist_enabled: config.song_blacklist_enabled !== 'false',
+    song_whitelist_visible: whitelistVisible,
+    song_blacklist_visible: blacklistVisible,
+    song_lists_visible: whitelistVisible || blacklistVisible,
+    song_requests_enabled: config.song_requests_enabled === 'true',
+    instance_slug: slug,
+    instance_name: req.instance?.display_name || slug || '',
+    theme: {
+      enabled: themeEnabled,
+      colors: themeEnabled ? resolveActiveThemeColors(config.active_theme, parseCustomThemes(config.custom_themes)) : null
+    },
+    guest_show_queue_length_estimate: config.guest_show_queue_length_estimate === 'true',
+    guest_show_song_time_until: config.guest_show_song_time_until === 'true',
+    bigscreen_show_queue_length_estimate: config.bigscreen_show_queue_length_estimate === 'true',
+    bigscreen_show_song_time_until: config.bigscreen_show_song_time_until === 'true',
+    ...getPublicDonationFields()
+  });
+}));
+
+router.get('/', requireAdminSession, routeHandler('instance_config_load_failed', 'Failed to load config', async (req, res) => {
+  const config = sanitizeConfigForClient(await getAllConfig(req.instanceId));
+  const bump = await getVoteBumpSettings(req.instanceId);
+  res.json({ config, vote_bump_preview: buildVoteBumpPreview(bump) });
+}));
+
+router.get('/:key', requireAdminSession, routeHandler('instance_config_load_failed', 'Failed to load config', async (req, res) => {
+  const { key } = req.params;
+  const value = ALLOWED_INSTANCE_CONFIG_KEYS.has(key) ? await getConfig(req.instanceId, key) : null;
+  if (value === null) return res.status(404).json({ error: 'Config key not found' });
+  res.json({ key, value });
+}));
+
+router.put('/:key', requireAdminSession, routeHandler('instance_config_save_failed', 'Failed to save config', async (req, res) => {
+  const { key } = req.params;
+  const value = req.body?.value;
+  if (value === undefined) return res.status(400).json({ error: 'Value required' });
+  const prepared = await prepareConfigUpdates(req.instanceId, { [key]: value });
+  if (prepared.error) return res.status(400).json(prepared.error);
+  for (const [k, v] of Object.entries(prepared.updates)) await setConfig(req.instanceId, k, v);
+  logger.info('instance_config_updated', { ...logger.requestFields(req), key });
+  res.json({ success: true, key, value: prepared.updates[key] });
+}));
+
+router.put('/', requireAdminSession, routeHandler('instance_config_save_failed', 'Failed to save config', async (req, res) => {
+  const updates = req.body;
+  if (!updates || typeof updates !== 'object' || Array.isArray(updates)) {
+    return res.status(400).json({ error: 'Config object required' });
   }
-});
+  const prepared = await prepareConfigUpdates(req.instanceId, updates);
+  if (prepared.error) return res.status(400).json(prepared.error);
+  for (const [key, value] of Object.entries(prepared.updates)) await setConfig(req.instanceId, key, value);
+  logger.info('instance_config_bulk_updated', { ...logger.requestFields(req), keys: Object.keys(prepared.updates) });
+  res.json({ success: true, config: sanitizeConfigForClient(await getAllConfig(req.instanceId)) });
+}));
 
 module.exports = router;

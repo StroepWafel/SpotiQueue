@@ -33,7 +33,7 @@ Prefix legend:
 | POST | `/api/platform/login/webauthn/options`, `/verify` | Security key sign-in step |
 | GET/POST/DELETE | `/api/platform/sessions/*` | Session list / revoke |
 | PUT | `/api/platform/theme` | Account light/dark/compact sync |
-| GET/POST/PATCH/DELETE | `/api/platform/instances/*` | CRUD queues, Spotify connect per queue |
+| GET/POST/PATCH/DELETE | `/api/platform/instances/*` | CRUD queues, Spotify connect per queue. `PATCH /api/platform/instances/:slug` takes `displayName` and/or `slug` |
 | GET/PUT | `/api/platform/instances/preferences/default-queue` | Default queue for the site root |
 | GET/PUT/PATCH/DELETE | `/api/platform/account/*` | BYOK Spotify, platform settings, legacy env JSON |
 | GET/POST/PATCH | `/api/platform/releases/*` | GitHub release check, acknowledge, update trigger |
@@ -52,7 +52,7 @@ The guest device comes only from the `fingerprint_id` cookie. Ids in the request
 | POST | `/fingerprint/generate` | Set the `fingerprint_id` cookie and return guest gate state |
 | POST | `/fingerprint/validate` | Check the cookie device, cooldown and display name |
 | POST | `/fingerprint/whitelist-request` | Ask the host for access to an invite-only queue. Body `{ message? }` |
-| GET | `/config/public` | Public config, queue name (`instance_name`) and themes |
+| GET | `/config/public` | Public config, queue name (`instance_name`) and `theme { enabled, colors }`. Cached for 2 seconds with an ETag |
 | GET | `/queue/current` | Queue snapshot. SpotiQueue rows (`source: spotiqueue`) come before Spotify's own queue. `spotify.available` is false with a `state` and `message` when Spotify is not usable |
 | POST | `/queue/search` | Spotify search. Needs the `fingerprint_id` cookie |
 | POST | `/queue/add` | Add a track to the local queue. Returns `queue_item_id`, or 409 when the track is already queued |
@@ -83,7 +83,7 @@ The guest device comes only from the `fingerprint_id` cookie. Ids in the request
 | GET | `/admin/pending-counts` | Pending prequeue, song request and access request counts |
 | GET/POST/DELETE | `/admin/banned-tracks` | Legacy bans, stored on the blacklist |
 | GET | `/admin/client-url`, `/admin/stats` | URLs and stats |
-| POST | `/admin/reset-all-data` | Danger zone |
+| POST | `/admin/reset-settings`, `/admin/reset-all-data` | Danger zone. Requires `{ confirmSlug }` |
 | GET | `/admin/queue` | Live queue with guest labels |
 | POST | `/admin/queue/reorder` | Reorder pending songs with `ordered_ids` |
 | DELETE | `/admin/queue/items/:id` | Remove a pending song |
@@ -106,7 +106,7 @@ The guest device comes only from the `fingerprint_id` cookie. Ids in the request
 | DELETE | `/admin/guest-whitelist/:id` | Remove an allowlist entry |
 | GET | `/admin/guest-whitelist/requests` | Access requests by `status` |
 | POST | `/admin/guest-whitelist/requests/:id/approve`, `/admin/guest-whitelist/requests/:id/deny` | Resolve an access request |
-| GET/PUT | `/config`, `/config/:key` | Instance configuration. `GET /config` includes `vote_bump_preview`. `require_{provider}_auth` takes `off`, `required` or `supplementary` |
+| GET/PUT | `/config`, `/config/:key` | Instance configuration. `GET /config` includes `vote_bump_preview`. `require_{provider}_auth` takes `off`, `required` or `supplementary`. Unknown keys return 400 `unknown_config_key` |
 | GET | `/auth/authorize`, `/auth/status` | Spotify connect through the account callback |
 | GET | `/auth/callback` | Legacy per-queue Spotify callback |
 | POST | `/auth/disconnect` | Disconnect Spotify |

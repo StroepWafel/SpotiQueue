@@ -32,7 +32,7 @@ New migrations in `server/db/migrations/`:
 - `006_guest_identity.sql`: guest identity cookie token, verified email, Discord columns and guest OAuth modes.
 - `007_guest_allowlist.sql`: `guest_whitelist` and `guest_whitelist_requests`. Moves existing `guest_allowlist` rows.
 - `008_song_lists.sql`: `whitelisted_tracks`, extended `banned_tracks`, playlist sources and `guest_song_requests`.
-- `009_queue_themes.sql`: theme config.
+- `009_queue_themes.sql`: moves `queue_theme_preset` to `theme_enabled` and `active_theme` and drops retired config keys.
 
 ## Stages
 
@@ -70,12 +70,19 @@ New migrations in `server/db/migrations/`:
 - Guest songs page in `client/src/components/SongListsPage.jsx`.
 - Configuration keeps only `ban_explicit` in its Content section.
 
-### 5. Admin server and configuration
+### 5. Configuration, identity, themes, QR code and danger zone
 
-- `server/routes/config.js` validation and the admin Configuration panel.
-- Slug change in `server/routes/platform-instances.js`.
+- `server/utils/configValidation.js` allowlists and validates keys for `server/routes/config.js`.
+- `admin/src/components/Configuration.jsx` with `?p=config&s=` sections and the unsaved-changes guard in `admin/src/App.jsx`.
+- Slug change through `PATCH /api/platform/instances/:slug` in `server/routes/platform-instances.js`.
+- Queue themes in `server/utils/queueTheme.js`, `admin/src/components/Theming.jsx`, `admin/src/components/ui/color-picker.jsx` and `client/src/lib/queueTheme.js`.
+- QR code in `admin/src/components/QrCode.jsx` and `admin/src/lib/queueQrExport.js`.
+- Danger zone in `admin/src/components/DangerZone.jsx` with `POST /admin/reset-settings` and `POST /admin/reset-all-data`.
+
+### 5b. Spotify connect and statistics
+
 - Spotify connect in `server/routes/auth.js` and `server/utils/spotifyOwnerOAuth.js`.
-- Queue themes, statistics, danger zone and QR code.
+- Statistics in `server/routes/admin.js` and `admin/src/components/Stats.jsx`.
 
 ### 6. Guest UI
 
@@ -112,7 +119,8 @@ New migrations in `server/db/migrations/`:
 - [x] 2. Local queue engine. Add, undo, vote, bump and handoff.
 - [x] 3. Guest identity, OAuth, allowlist and devices. Fingerprint generate, each provider gate, access requests and device actions.
 - [x] 4. Song lists. Whitelist, blacklist, playlist sources and requests.
-- [ ] 5. Admin server and configuration. Each admin route with and without a session.
+- [x] 5. Configuration, identity, themes, QR code and danger zone. Config validation, slug change, theme save and confirmed resets.
+- [ ] 5b. Spotify connect and statistics. Connect flow and each statistics range.
 - [ ] 6. Guest UI in a browser on desktop and mobile, light and dark.
 - [ ] 7. Admin shell with `p` and `s` routing in a browser on desktop and mobile, light and dark.
 - [ ] 8. Account UI in a browser on desktop and mobile, light and dark.

@@ -3,7 +3,7 @@ const { query, queryOne } = require('../db/pool');
 const { requirePlatformSession, readOnlyAccountPayload } = require('../middleware/auth');
 const { clearTokenCache, clearPlayerCaches } = require('../utils/spotify');
 const { resolveSpotifyDisplayName } = require('../utils/spotifyProfile');
-const { getSpotifyAccountRedirectUri, isValidInstanceSlug } = require('../utils/domains');
+const { getSpotifyAccountRedirectUri, isValidInstanceSlug, buildInstanceQueueUrl } = require('../utils/domains');
 const { deleteInstanceById } = require('../utils/userAdmin');
 const { createOwnedInstance, listOwnedInstances } = require('../utils/createInstance');
 const { userHasSpotifyAppReady } = require('../utils/spotifyAppCredentials');
@@ -91,13 +91,45 @@ router.patch('/:slug', routeHandler('instance_route_failed', 'Could not update t
   const instance = await loadOwnedInstance(req, res);
   if (!instance) return;
   const raw = req.body?.displayName ?? req.body?.display_name;
-  if (typeof raw !== 'string') return res.status(400).json({ error: 'Display name is required' });
-  {
-    const displayName = raw.trim().slice(0, DISPLAY_NAME_MAX);
+  const rawSlug = req.body?.slug;
+  if (raw === undefined && rawSlug === undefined) return res.status(400).json({ error: 'Display name is required' });
+
+  let displayName = instance.display_name;
+  if (raw !== undefined) {
+    if (typeof raw !== 'string') return res.status(400).json({ error: 'Display name is required' });
+    displayName = raw.trim().slice(0, DISPLAY_NAME_MAX);
     if (!displayName) return res.status(400).json({ error: 'Display name cannot be empty' });
-    await query('UPDATE instances SET display_name = $2, updated_at = NOW() WHERE id = $1', [instance.id, displayName]);
-    instance.display_name = displayName;
   }
+  let slug = instance.slug;
+  if (rawSlug !== undefined) {
+    slug = typeof rawSlug === 'string' ? rawSlug.trim().toLowerCase() : '';
+    if (!isValidInstanceSlug(slug)) {
+      return res.status(400).json({
+        error: 'Invalid queue URL id. Use 3-32 lowercase letters, numbers, or hyphens.',
+        code: 'invalid_slug'
+      });
+    }
+  }
+
+  try {
+    await query('UPDATE instances SET display_name = $2, slug = $3, updated_at = NOW() WHERE id = $1', [instance.id, displayName, slug]);
+  } catch (err) {
+    if (err.code === '23505') {
+      return res.status(409).json({ error: 'That queue URL is already taken. Choose another.', code: 'slug_taken' });
+    }
+    throw err;
+  }
+  if (slug !== instance.slug) {
+    // A saved copy of the old default URL would now point at a missing page.
+    await query(
+      `UPDATE instance_config SET value = '', updated_at = NOW()
+       WHERE instance_id = $1 AND key = 'queue_url' AND value = ANY($2::text[])`,
+      [instance.id, [buildInstanceQueueUrl(instance.slug), `/${instance.slug}`]]
+    );
+    logger.info('instance_slug_changed', { ...logger.requestFields(req), instanceId: instance.id, from: instance.slug, to: slug });
+  }
+  instance.display_name = displayName;
+  instance.slug = slug;
   res.json({ success: true, instance: { slug: instance.slug, display_name: instance.display_name } });
 }));
 

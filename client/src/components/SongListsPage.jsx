@@ -3,7 +3,7 @@ import axios, { queueHref as buildQueueHref } from '@/lib/api'
 import usePageTitle from '@/lib/usePageTitle'
 import { cn } from '@/lib/utils'
 import BrandMark from '@/components/BrandMark'
-import { useQueueTheme } from '@/hooks/useQueueTheme'
+import { applyQueueTheme, clearQueueTheme } from '@/lib/queueTheme'
 import {
   normalizeSpotifySearchQuery,
   showClearSpotifySearchResults,
@@ -126,7 +126,6 @@ function TrackRow({ entry }) {
 
 export default function SongListsPage() {
   const queueHref = buildQueueHref()
-  useQueueTheme()
   const [list, setList] = useState(0) // 0 = allow, 1 = deny
   const [whitelistVisible, setWhitelistVisible] = useState(false)
   const [blacklistVisible, setBlacklistVisible] = useState(false)
@@ -167,6 +166,12 @@ export default function SongListsPage() {
         setListsAvailable(wlVis || blVis)
         if (wlVis) setList(0)
         else if (blVis) setList(1)
+        const theme = data.theme
+        if (theme?.enabled && theme.colors) {
+          applyQueueTheme(theme.colors)
+        } else {
+          clearQueueTheme()
+        }
       })
       .catch(() => {})
       .finally(() => setConfigLoaded(true))

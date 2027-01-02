@@ -56,4 +56,16 @@ describe('migrations keep existing data', { skip: ADMIN_URL ? false : 'Set TEST_
       await db.end();
     }
   });
+
+  it('009 moves the old theme preset and drops retired keys', async () => {
+    const { db, id, apply } = await upTo('009_queue_themes.sql');
+    try {
+      await db.query(`INSERT INTO instance_config (instance_id, key, value) VALUES ($1, 'queue_theme_preset', 'ocean'), ($1, 'admin_panel_url', '/x')`, [id]);
+      await apply();
+      const { rows } = await db.query('SELECT key, value FROM instance_config ORDER BY key');
+      assert.deepEqual(rows, [{ key: 'active_theme', value: 'ocean' }, { key: 'theme_enabled', value: 'true' }]);
+    } finally {
+      await db.end();
+    }
+  });
 });

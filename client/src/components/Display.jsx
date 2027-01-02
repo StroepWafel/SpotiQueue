@@ -5,7 +5,7 @@ import { Music, ChevronUp, ChevronDown, WifiOff, GripHorizontal, ArrowLeft, Sun,
 import BrandMark from './BrandMark'
 import { useTheme } from './theme-provider'
 import { useAuraColor } from '../hooks/useAuraColor'
-import { useQueueTheme } from '../hooks/useQueueTheme'
+import { applyQueueTheme, clearQueueTheme } from '../lib/queueTheme'
 import { cn } from '@/lib/utils'
 import { SPONSOR_URL } from '../../../shared/donation.js'
 import { isGuestDonationSeen, markGuestDonationSeen } from '../../../shared/donationGuest.js'
@@ -115,7 +115,6 @@ export default function Display() {
   const [auraEnabled, setAuraEnabled] = useState(false)
   const [queueUrl, setQueueUrl] = useState('')
   const [showDonationFooter, setShowDonationFooter] = useState(false)
-  useQueueTheme()
   const { resolvedTheme, setTheme } = useTheme()
   const isDark = resolvedTheme === 'dark'
   const [currentLyricIndex, setCurrentLyricIndex] = useState(0)
@@ -306,6 +305,9 @@ export default function Display() {
         setVotingEnabled(res.data?.voting_enabled ?? false)
         setAuraEnabled(res.data?.aura_enabled ?? false)
         setQueueUrl(res.data?.queue_url || '')
+        const theme = res.data?.theme
+        if (theme?.enabled && theme.colors) applyQueueTheme(theme.colors)
+        else clearQueueTheme()
       } catch {
         if (!cancelled) setVotingEnabled(false)
       }

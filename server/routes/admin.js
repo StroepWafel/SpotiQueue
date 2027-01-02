@@ -4,7 +4,7 @@ const { getConfig } = require('../utils/config');
 const { requireAdminSession, resolveAdminAuth } = require('../middleware/adminSession');
 const { clearSessionCookie } = require('../utils/sessionCookies');
 const { routeHandler, readString } = require('../utils/routeHandler');
-const { buildInstanceQueueUrl, getInstanceAdminUrl, getPublicOrigin, getSpotifyAccountRedirectUri } = require('../utils/domains');
+const { buildInstanceQueueUrl, getPublicOrigin, getSpotifyAccountRedirectUri } = require('../utils/domains');
 const { getResolvedPlatformSetting, applyAccountSettingsPatch } = require('../utils/platformSettings');
 const { resolveSpotifyAppCredentials } = require('../utils/spotifyAppCredentials');
 const { isGithubOAuthConfigured, isGoogleOAuthConfigured } = require('../utils/guest-auth');
@@ -44,7 +44,15 @@ router.post('/logout', routeHandler('admin_logout_failed', 'Logout failed', asyn
 router.get('/session', routeHandler('admin_session_failed', 'Could not load your session', async (req, res) => {
   res.set('Cache-Control', 'no-store');
   const auth = await resolveAdminAuth(req);
-  res.json({ authenticated: auth.authenticated, authMethod: auth.authMethod, signedIn: auth.signedIn });
+  const payload = { authenticated: auth.authenticated, authMethod: auth.authMethod, signedIn: auth.signedIn };
+  if (auth.authenticated && req.instance) {
+    payload.instance = {
+      slug: req.instance.slug,
+      displayName: (req.instance.display_name || '').trim() || req.instance.slug,
+      spotifyConnected: !!(req.instance.spotify_refresh_token_enc && req.instance.spotify_user_id)
+    };
+  }
+  res.json(payload);
 }));
 
 router.use(requireAdminSession);
@@ -286,17 +294,10 @@ router.delete('/banned-tracks/:trackId', routeHandler('instance_track_unban_fail
   res.json({ success: true, message: 'Track unbanned' });
 }));
 
-router.get('/client-url', async (req, res) => {
-  try {
-    const instanceId = req.instanceId;
-    const slug = req.instanceSlug;
-    const url =
-      (await getConfig(instanceId, 'queue_url')) || buildInstanceQueueUrl(slug) || getInstanceAdminUrl(slug);
-    res.json({ url });
-  } catch (err) {
-    res.status(500).json({ error: err.message });
-  }
-});
+router.get('/client-url', routeHandler('instance_client_url_failed', 'Failed to load queue URL', async (req, res) => {
+  const url = (await getConfig(req.instanceId, 'queue_url')) || buildInstanceQueueUrl(req.instanceSlug);
+  res.json({ url });
+}));
 
 router.get('/stats', async (req, res) => {
   try {
@@ -345,25 +346,26 @@ router.get('/stats', async (req, res) => {
   }
 });
 
-router.post('/reset-all-data', async (req, res) => {
-  try {
-    const instanceId = req.instanceId;
-    await query('DELETE FROM queue_attempts WHERE instance_id = $1', [instanceId]);
-    await query('DELETE FROM votes WHERE instance_id = $1', [instanceId]);
-    await query('DELETE FROM queue_items WHERE instance_id = $1', [instanceId]);
-    await query('DELETE FROM queue_depth_samples WHERE instance_id = $1', [instanceId]);
-    await query('DELETE FROM prequeue WHERE instance_id = $1', [instanceId]);
-    await query('DELETE FROM guest_sessions WHERE instance_id = $1', [instanceId]);
-    await query('DELETE FROM fingerprints WHERE instance_id = $1', [instanceId]);
-    await query('DELETE FROM banned_tracks WHERE instance_id = $1', [instanceId]);
-    res.json({
-      success: true,
-      message: 'All data has been reset. Devices, stats, and banned tracks have been cleared.'
-    });
-  } catch (error) {
-    console.error('Error resetting data:', error);
-    res.status(500).json({ error: `Failed to reset data: ${error.message}` });
+function confirmsSlug(req) {
+  return readString(req.body?.confirmSlug, 128).toLowerCase().trim() === req.instance.slug;
+}
+
+router.post('/reset-settings', routeHandler('instance_settings_reset_failed', 'Failed to reset settings', async (req, res) => {
+  if (!confirmsSlug(req)) return res.status(400).json({ error: 'Type the queue slug to confirm.' });
+  const { resetInstanceConfigToDefaults } = require('../db');
+  await resetInstanceConfigToDefaults(req.instanceId);
+  logger.warn('instance_settings_reset', { ...logger.requestFields(req), instanceId: req.instanceId });
+  res.json({ success: true, message: 'Settings restored to defaults.' });
+}));
+
+router.post('/reset-all-data', routeHandler('instance_data_reset_failed', 'Failed to clear guest data', async (req, res) => {
+  if (!confirmsSlug(req)) return res.status(400).json({ error: 'Type the queue slug to confirm.' });
+  const instanceId = req.instanceId;
+  for (const table of ['queue_attempts', 'votes', 'queue_items', 'queue_depth_samples', 'prequeue', 'guest_sessions', 'fingerprints', 'banned_tracks']) {
+    await query(`DELETE FROM ${table} WHERE instance_id = $1`, [instanceId]);
   }
-});
+  logger.warn('instance_data_reset', { ...logger.requestFields(req), instanceId });
+  res.json({ success: true, message: 'Guest data has been cleared.' });
+}));
 
 module.exports = router;

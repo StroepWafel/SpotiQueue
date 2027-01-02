@@ -14,7 +14,7 @@ import { GuestFooter } from './components/GuestFooter'
 import BrandMark from './components/BrandMark'
 import BigscreenPromo from './components/BigscreenPromo'
 import usePageTitle from './lib/usePageTitle'
-import { useQueueTheme } from './hooks/useQueueTheme'
+import { applyQueueTheme, clearQueueTheme } from './lib/queueTheme'
 
 function GuestNowPlaying({ adminHref }) {
   const { displayTrack, displayFetchedAt, displayPlaybackAnchor, serverQueue } = useGuestQueue()
@@ -38,7 +38,6 @@ function GuestQueueForm(props) {
 
 function AppContent({ slug }) {
   const bigscreenHref = queueHref('bigscreen')
-  useQueueTheme()
   const { publicConfig } = useGuestPublicConfig()
   const [fingerprintReady, setFingerprintReady] = useState(false)
   const [loading, setLoading] = useState(true)
@@ -83,6 +82,12 @@ function AppContent({ slug }) {
   )
 
   usePageTitle(instanceName || slug || 'Queue')
+
+  useEffect(() => {
+    const theme = publicConfig?.theme
+    if (theme?.enabled && theme.colors) applyQueueTheme(theme.colors)
+    else clearQueueTheme()
+  }, [publicConfig?.theme])
 
   const applyFingerprintAuth = (d) => {
     setFingerprintReady(!!d.ready)

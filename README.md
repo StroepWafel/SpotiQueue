@@ -148,12 +148,13 @@ Queue settings live in `/{slug}/admin`:
 - **Spotify**: Connect or disconnect the Spotify account for this queue
 - **Song rules**: Manage the whitelist, the blacklist and guest song requests
 - **Allow / block guests**: Invite-only access
-- **Theme** and **QR Code**: Guest page look and a scannable link
+- **Theme** and **QR Code**: Built-in and custom guest page themes, and a scannable link
 - **Prequeue**: Approve or decline requests
 - **Devices**: Block devices and reset cooldowns
-- **Configuration**: Cooldowns, voting, guest sign-in, filtering and resetting queue data
+- **Configuration**: Queue name and URL, cooldowns, voting, guest sign-in, filtering and display options
 - **Host settings**: The install-wide host settings and integration status
 - **Statistics**: Device and queue activity
+- **Danger zone**: Reset settings, clear guest data or delete the queue
 
 ## Usage
 
