@@ -102,3 +102,20 @@ Set mock releases to try the Updates page without calling GitHub:
 ```bash
 export OSS_RELEASE_MOCK_JSON='[{"tag_name":"v99.0.0","name":"Dev preview","body":"Checkpoint release","published_at":"2026-01-01T00:00:00Z","html_url":"https://github.com/stroepwafel/spotiqueue/releases"}]'
 ```
+
+## Publishing a release
+
+The program version lives in `package.json`. The client and admin packages use the same version. A release tag is that version with a `v` prefix, such as `v1.0.1`. The Updates page and `npm run update:prod` install that tag.
+
+GitHub only offers a manual run after the workflow file is on the default branch.
+
+To publish a release:
+
+1. Open the Actions tab.
+2. Select Release.
+3. Choose Run workflow.
+4. Choose the default branch.
+5. Choose major, minor, or patch.
+6. Choose Run workflow.
+
+The workflow bumps that version, commits the bump, tags the commit, and creates a GitHub release for the tag. Run it only when you want a new release.
