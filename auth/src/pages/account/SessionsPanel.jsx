@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useState } from 'react'
+import { useOnReactivate } from '@/lib/useSettingsSection'
+import { takeAccountData } from '@/lib/accountPrefetch'
 import api, { apiError } from '@/lib/api'
 import { formatDisplayDateTime } from '@/lib/display'
 import Panel, { Loading } from '@/components/Panel'
 import Notice from '@/components/Notice'
 
-export default function SessionsPanel({ readOnly }) {
+export default function SessionsPanel({ readOnly, active = true }) {
   const [sessions, setSessions] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -13,7 +15,7 @@ export default function SessionsPanel({ readOnly }) {
   const load = useCallback(async () => {
     setError('')
     try {
-      const { data } = await api.get('/api/platform/sessions')
+      const data = await takeAccountData('sessions')
       setSessions(data.sessions || [])
     } catch (err) {
       setError(apiError(err, 'Could not load sessions.'))
@@ -22,6 +24,7 @@ export default function SessionsPanel({ readOnly }) {
     }
   }, [])
   useEffect(() => { load() }, [load])
+  useOnReactivate(active, load)
 
   const revoke = async (sid) => {
     setBusy(sid)

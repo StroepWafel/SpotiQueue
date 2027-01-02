@@ -98,7 +98,7 @@ See [DEPLOYMENT.md](DEPLOYMENT.md) for Docker Compose, systemd, PM2 and HTTPS, a
 ## First use
 
 1. Open `http://localhost:3000/account/` and create the admin account. Each install has one admin account.
-2. Add your Spotify app credentials in **Settings > Spotify**.
+2. Add your Spotify app credentials in **System settings > Spotify**.
 3. Create a queue from the dashboard.
 4. Connect Spotify for that queue.
 5. Start playing something in Spotify, then open `/{slug}` to queue a song.
@@ -106,7 +106,7 @@ See [DEPLOYMENT.md](DEPLOYMENT.md) for Docker Compose, systemd, PM2 and HTTPS, a
 ## Spotify setup
 
 1. Create an app in the [Spotify Developer Dashboard](https://developer.spotify.com/dashboard).
-2. Open **Account > Settings > Spotify** and copy the redirect URI shown there into the app's Redirect URIs. It looks like `https://your-domain.com/api/platform/account/spotify/callback`.
+2. Open **System settings > Spotify** and copy the redirect URI shown there into the app's Redirect URIs. It looks like `https://your-domain.com/api/platform/account/spotify/callback`.
 3. Paste the app's Client ID and Client Secret on the same page and save.
 4. Connect each queue with **Connect Spotify** on the dashboard or in the queue admin's **Spotify** tab.
 
@@ -120,7 +120,7 @@ Until a queue is connected, the guest page tells visitors the queue is not ready
 
 ## Optional Google, GitHub and Discord sign-in
 
-Open **Account > Settings > OAuth apps**. Each provider has one redirect URI that serves every queue. You can override it in the same settings.
+Open **System settings > OAuth apps**. Each provider has one redirect URI that serves every queue. You can override it in the same settings.
 
 | Provider | Where to create it | Redirect URI |
 |----------|--------------------|--------------|
@@ -128,13 +128,14 @@ Open **Account > Settings > OAuth apps**. Each provider has one redirect URI tha
 | GitHub | [GitHub developer settings](https://github.com/settings/developers) | `{PUBLIC_ORIGIN}/api/oauth/github/callback` |
 | Discord | [Discord developer portal](https://discord.com/developers/applications) | `{PUBLIC_ORIGIN}/api/oauth/discord/callback` |
 
-Save the Client ID and secret, then set the provider to **Required** or **One of** under **Configuration > Guests** in that queue's admin. The Google and GitHub apps add a sign-in button on `/account/login` for the admin account whose email matches the provider's verified email.
+Save the Client ID and secret, then set the provider to **Required** or **One of** under **Configuration > Guests** in that queue's admin. To sign in as admin with Google or GitHub, link your own account in **System settings > Linked services**.
 
 ## Configuration
 
-Install-wide settings live in **Account > Settings**:
+Install-wide settings live in **System settings**:
 
 - **Spotify**: Spotify app credentials
+- **Linked services**: Google and GitHub sign-in for the admin account
 - **Security**: Password, authenticator app and security keys
 - **Sessions**: Signed-in devices
 - **OAuth apps**: Google, GitHub and Discord
@@ -173,7 +174,7 @@ Open `/{slug}/admin` or choose **Manage queue** on the dashboard. Queue admin us
 
 - Create the admin account right after the first start. Passwords are stored as bcrypt hashes.
 - Sessions use a cookie signed with `SESSION_SECRET`. Serve SpotiQueue over HTTPS so the cookie is marked `Secure`.
-- Turn on 2FA or a security key in **Settings > Security**.
+- Turn on 2FA or a security key in **System settings > Security**.
 - Device fingerprinting relies on a cookie, so clearing cookies resets it. Require guest sign-in for stricter limits.
 
 ## Troubleshooting
@@ -184,7 +185,7 @@ Start playback in Spotify on a phone, computer or speaker.
 
 ### The guest page says the queue is not ready
 
-Check the credentials in **Settings > Spotify** and reconnect Spotify from the queue admin's **Spotify** tab.
+Check the credentials in **System settings > Spotify** and reconnect Spotify from the queue admin's **Spotify** tab.
 
 ### Forgot the admin password
 

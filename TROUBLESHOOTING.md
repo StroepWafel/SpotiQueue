@@ -7,7 +7,7 @@
 **Possible Causes:**
 
 1. **Missing or Invalid Spotify Credentials**
-   - Check the Client ID and Client Secret in **Account > Settings > Spotify**
+   - Check the Client ID and Client Secret in **System settings > Spotify**
 
 2. **Invalid Refresh Token**
    - Reconnect Spotify in the queue admin's **Spotify** tab
@@ -64,7 +64,7 @@ The app accepts these Spotify URL formats:
 ### "Spotify authentication failed"
 
 **Check:**
-1. The Spotify redirect URI in the Developer Dashboard matches the one in **Account > Settings > Spotify**
+1. The Spotify redirect URI in the Developer Dashboard matches the one in **System settings > Spotify**
 2. The Client ID and Client Secret are correct
 3. `PUBLIC_ORIGIN` matches the address you use
 4. The queue is connected in its admin **Spotify** tab

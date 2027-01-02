@@ -80,7 +80,7 @@ function redirectSpotifyOAuthError(res, req, { error, slug } = {}) {
 async function startInstanceSpotifyAuthorize(instance, req, opts = {}) {
   const app = await resolveSpotifyAppCredentials(instance);
   if (!app.clientId || !app.clientSecret) {
-    const err = new Error(app.requireByo ? 'Spotify client ID not configured' : 'Platform Spotify credentials are not configured');
+    const err = new Error('Spotify client ID not configured');
     err.status = 400;
     throw err;
   }
@@ -102,7 +102,7 @@ async function startInstanceSpotifyAuthorize(instance, req, opts = {}) {
     `https://accounts.spotify.com/authorize?client_id=${encodeURIComponent(app.clientId)}` +
     `&response_type=code&redirect_uri=${encodeURIComponent(redirectUri)}` +
     `&scope=${encodeURIComponent(scopes)}&state=${encodeURIComponent(state)}&show_dialog=true`;
-  return { authUrl, redirectUri, redirectFallbackFrom: fallbackFrom, requireByo: app.requireByo };
+  return { authUrl, redirectUri, redirectFallbackFrom: fallbackFrom };
 }
 
 async function completeInstanceSpotifyCallback(req, res) {

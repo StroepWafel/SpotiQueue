@@ -1,10 +1,38 @@
 import { useCallback } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
+import api from './api'
 import { safeAdminReturn, safeNext, useSession } from './session'
+import { clearTotpChallenge, readTotpChallenge, storeTotpChallenge } from './totpChallenge'
 
-export function withNext(path, next, admin) {
-  if (admin) return `${path}?admin=${encodeURIComponent(admin)}`
-  return next ? `${path}?next=${encodeURIComponent(next)}` : path
+export function withNext(path, next, admin, extra = {}) {
+  const q = new URLSearchParams()
+  if (admin) q.set('admin', admin)
+  else if (next) q.set('next', next)
+  for (const [key, value] of Object.entries(extra)) if (value) q.set(key, value)
+  const qs = q.toString()
+  return qs ? `${path}?${qs}` : path
+}
+
+/** Build a login step path that keeps the current return target. */
+export function useLoginPath() {
+  const [params] = useSearchParams()
+  const next = params.get('next')
+  const admin = safeAdminReturn(params.get('admin'))
+  return useCallback((path, extra) => withNext(path, next, admin, extra), [next, admin])
+}
+
+/** Abandon a pending second-factor step and go back to the sign-in form. */
+export function useCancelLogin() {
+  const navigate = useNavigate()
+  const loginPath = useLoginPath()
+  const { refresh } = useSession()
+  return useCallback(async (error) => {
+    const totpChallenge = readTotpChallenge() || undefined
+    clearTotpChallenge()
+    await api.post('/api/platform/login/cancel', { totpChallenge }).catch(() => {})
+    await refresh().catch(() => {})
+    navigate(loginPath('/login', { error }), { replace: true })
+  }, [navigate, loginPath, refresh])
 }
 
 /** Route after any successful sign-in step. */
@@ -18,9 +46,11 @@ export default function useCompleteLogin() {
   return useCallback(
     async (data) => {
       if (data?.requiresTotp) {
-        navigate(withNext('/login/totp', next, admin))
+        storeTotpChallenge(data.totpChallenge)
+        navigate(withNext('/login/totp', next, admin, { totpChallenge: data.totpChallenge }))
         return
       }
+      clearTotpChallenge()
       if (data?.requiresWebAuthn) {
         navigate(withNext('/login/security-key', next, admin))
         return

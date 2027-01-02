@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import { Link, useSearchParams } from 'react-router-dom'
+import { useEffect, useState } from 'react'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { Github } from 'lucide-react'
 import api, { apiError } from '@/lib/api'
 import AuthLayout from '@/components/AuthLayout'
@@ -7,22 +7,31 @@ import Field, { useFieldErrors } from '@/components/Field'
 import GoogleIcon from '@/components/GoogleIcon'
 import Notice from '@/components/Notice'
 import usePageTitle from '@/lib/usePageTitle'
-import useCompleteLogin from '@/lib/useCompleteLogin'
-import { useSession } from '@/lib/session'
+import useCompleteLogin, { useLoginPath } from '@/lib/useCompleteLogin'
+import { safeAdminReturn, safeNext, useSession } from '@/lib/session'
+import { clearTotpChallenge, storeTotpChallenge } from '@/lib/totpChallenge'
 import { emailError } from '@/lib/password'
 
 const ERROR_COPY = {
   google_auth_failed: 'Google sign-in failed. Try again.',
   github_auth_failed: 'GitHub sign-in failed. Try again.',
-  no_account: 'That sign-in does not match the admin account on this install.'
+  google_email_unverified: 'Google did not provide a verified email.',
+  github_email_unverified: 'GitHub did not provide a verified email.',
+  google_link_failed: 'Sign in before linking Google.',
+  github_link_failed: 'Sign in before linking GitHub.',
+  challenge_expired: 'Your sign-in expired. Sign in again.',
+  too_many_attempts: 'Too many failed attempts. Sign in again.',
+  no_account: 'That account is not linked to the admin on this install. Sign in with email and link it in System settings.'
 }
 
 export default function LoginPage() {
   usePageTitle('Sign in')
   const [params] = useSearchParams()
-  const { config } = useSession()
+  const navigate = useNavigate()
+  const { config, refresh } = useSession()
   const completeLogin = useCompleteLogin()
-  const [email, setEmail] = useState('')
+  const loginPath = useLoginPath()
+  const [email, setEmail] = useState(() => params.get('email') || '')
   const [password, setPassword] = useState('')
   const [remember, setRemember] = useState(true)
   const [error, setError] = useState(() => (params.get('error') ? ERROR_COPY[params.get('error')] || 'Authentication failed. Try again.' : ''))
@@ -30,6 +39,22 @@ export default function LoginPage() {
   const [oauthBusy, setOauthBusy] = useState(null)
   const fields = useFieldErrors()
   const oauth = config.oauth || {}
+
+  useEffect(() => {
+    let cancelled = false
+    refresh().then((data) => {
+      if (cancelled || data.authenticated) return
+      if (data.pendingTotp) {
+        storeTotpChallenge(data.totpChallenge)
+        navigate(loginPath('/login/totp', { totpChallenge: data.totpChallenge }), { replace: true })
+      } else if (data.pendingWebAuthn) {
+        navigate(loginPath('/login/security-key'), { replace: true })
+      } else {
+        clearTotpChallenge()
+      }
+    }).catch(() => {})
+    return () => { cancelled = true }
+  }, [refresh, navigate, loginPath])
 
   const submit = async (e) => {
     e.preventDefault()
@@ -52,7 +77,10 @@ export default function LoginPage() {
     setError('')
     setOauthBusy(provider)
     try {
-      const { data } = await api.get(`/api/platform/${provider}/login`, { params: { remember: remember ? '1' : '0' } })
+      const { data } = await api.get(`/api/platform/${provider}/login`, { params: {
+          remember: remember ? '1' : '0',
+          next: safeAdminReturn(params.get('admin')) || (params.get('next') ? `/account${safeNext(params.get('next'))}` : undefined)
+        } })
       if (!data?.authUrl) throw new Error('Could not start sign-in.')
       window.location.href = data.authUrl
     } catch (err) {

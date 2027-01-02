@@ -32,14 +32,14 @@ function ExternalRedirect({ to }) {
   return null
 }
 
-function GuestOnly({ children }) {
+function GuestOnly({ children, signedInTo }) {
   const { session } = useSession()
   const location = useLocation()
   if (session.authenticated) {
     const params = new URLSearchParams(location.search)
     const admin = safeAdminReturn(params.get('admin'))
     if (admin) return <ExternalRedirect to={admin} />
-    return <Navigate to={safeNext(params.get('next'))} replace />
+    return <Navigate to={signedInTo || safeNext(params.get('next'))} replace />
   }
   if (session.bootstrapAllowed) return <Navigate to="/setup" replace />
   return children
@@ -87,11 +87,12 @@ export default function App() {
       <Route path="/login" element={<GuestOnly><LoginPage /></GuestOnly>} />
       <Route path="/login/totp" element={<GuestOnly><TotpLoginPage /></GuestOnly>} />
       <Route path="/login/security-key" element={<GuestOnly><WebAuthnLoginPage /></GuestOnly>} />
-      <Route path="/forgot-password" element={<GuestOnly><ForgotPasswordPage /></GuestOnly>} />
+      <Route path="/forgot-password" element={<GuestOnly signedInTo="/settings?p=security&s=password"><ForgotPasswordPage /></GuestOnly>} />
       <Route path="/reset-password" element={<ResetPasswordPage />} />
       <Route path="/dashboard" element={<RequireAuth><DashboardPage /></RequireAuth>} />
       <Route path="/create" element={<RequireAuth><CreateQueuePage /></RequireAuth>} />
       <Route path="/settings" element={<RequireAuth><AccountSettingsPage /></RequireAuth>} />
+      <Route path="/security" element={<Navigate to="/settings?p=security" replace />} />
       <Route path="/updates" element={<RequireAuth><UpdatesPage /></RequireAuth>} />
       <Route path="*" element={<RootRedirect />} />
     </Routes>

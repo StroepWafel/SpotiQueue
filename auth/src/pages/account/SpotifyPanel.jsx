@@ -1,8 +1,12 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
+import { normalizeSettingsParams } from '@/lib/settingsTabs'
+import { useOnReactivate } from '@/lib/useSettingsSection'
+import { takeAccountData } from '@/lib/accountPrefetch'
 import api, { apiError, getInstanceAdminUrl } from '@/lib/api'
 import { useSession } from '@/lib/session'
 import Panel, { Loading } from '@/components/Panel'
+import useSettingsSection from '@/lib/useSettingsSection'
 import Field, { useFieldErrors } from '@/components/Field'
 import Notice from '@/components/Notice'
 import ConfirmDialog from '@/components/ConfirmDialog'
@@ -43,18 +47,18 @@ const CALLBACK_ERRORS = {
   spotify_connection_failed: 'Could not connect Spotify. Check your app credentials and try again.'
 }
 
-export default function SpotifyPanel({ readOnly }) {
+export default function SpotifyPanel({ readOnly, active = true }) {
   const [params, setParams] = useSearchParams()
   const [callbackError] = useState(() => {
-    const code = params.get('error')
+    const code = active ? params.get('error') : null
     return code ? CALLBACK_ERRORS[code] || 'Spotify sign-in was cancelled or failed.' : ''
   })
   useEffect(() => {
-    if (!params.has('error')) return
-    const next = new URLSearchParams(params)
+    if (!active || !params.has('error')) return
+    const next = normalizeSettingsParams(params)
     next.delete('error')
     setParams(next, { replace: true })
-  }, [params, setParams])
+  }, [params, setParams, active])
   const { instances } = useSession()
   const [status, setStatus] = useState(null)
   const [loading, setLoading] = useState(true)
@@ -69,7 +73,7 @@ export default function SpotifyPanel({ readOnly }) {
 
   const load = useCallback(async () => {
     try {
-      const { data } = await api.get('/api/platform/account/spotify/credentials')
+      const data = await takeAccountData('spotify')
       setStatus(data)
     } catch (err) {
       setError(apiError(err, 'Could not load Spotify credentials.'))
@@ -79,6 +83,8 @@ export default function SpotifyPanel({ readOnly }) {
   }, [])
 
   useEffect(() => { load() }, [load])
+  useOnReactivate(active, load)
+  useSettingsSection('spotify', { active, ready: !loading })
 
   const save = async (e) => {
     e.preventDefault()
@@ -127,7 +133,7 @@ export default function SpotifyPanel({ readOnly }) {
       <Notice className="mb-4">{callbackError}</Notice>
       {loading ? <Loading /> : (
         <fieldset disabled={readOnly} className="min-w-0 border-0 p-0">
-          <section className="card space-y-4">
+          <section id="spotify-credentials" className="card scroll-mt-4 space-y-4">
             <div>
               <h2 className="font-medium text-foreground">App credentials</h2>
               <p className="mt-1 text-sm text-muted-foreground">
@@ -137,9 +143,7 @@ export default function SpotifyPanel({ readOnly }) {
             </div>
             <Notice tone="success">{message}</Notice>
             <Notice>{error}</Notice>
-            {status && status.requireByo === false ? (
-              <p className="text-sm text-muted-foreground">This install uses the Spotify credentials configured on the server.</p>
-            ) : showForm ? (
+            {showForm ? (
               <>
                 <SpotifyDeveloperAppHelp />
                 <form onSubmit={save} className="space-y-3" noValidate>
@@ -185,12 +189,12 @@ export default function SpotifyPanel({ readOnly }) {
       )}
 
       {instances.length === 0 ? (
-        <div className="space-y-3 rounded-xl border border-dashed border-border px-5 py-8 text-center">
+        <div id="spotify-queues" className="scroll-mt-4 space-y-3 rounded-xl border border-dashed border-border px-5 py-8 text-center">
           <p className="text-sm text-muted-foreground">No queues yet.</p>
           {!readOnly ? <Link to="/create" className="link inline-block text-sm">Create a queue</Link> : null}
         </div>
       ) : (
-        <section className="card">
+        <section id="spotify-queues" className="card scroll-mt-4">
           <h2 className="font-medium text-foreground">Queues</h2>
           <ul className="mt-4 divide-y divide-border">
             {instances.map((inst) => (

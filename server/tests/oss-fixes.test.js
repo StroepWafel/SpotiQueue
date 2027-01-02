@@ -37,6 +37,8 @@ async function fakeQuery(text, params = []) {
     states.delete(params[0]);
     return rows([row]);
   }
+  const linked = sql.match(/FROM users WHERE (google|github)_id/);
+  if (linked) return rows(owner[`${linked[1]}_id`] === params[0] ? [owner] : []);
   if (/FROM users WHERE id/.test(sql) || /FROM users WHERE email/.test(sql)) return rows([owner]);
   if (/FROM instances WHERE id/.test(sql)) return rows([instance]);
   if (/FROM instances i/.test(sql)) return rows([{ ok: 1 }]);
@@ -200,8 +202,14 @@ for (const provider of ['google', 'github']) {
     const account = await start(t);
     state = await begin(account, `/api/platform/${provider}/login?remember=1`);
     res = await account(`/api/oauth/${provider}/callback?code=abc&state=${state}`);
+    assert.equal(res.location, 'http://localhost:3000/account/login?error=no_account', 'a matching email does not link');
+
+    owner[`${provider}_id`] = '42';
+    t.after(() => { delete owner[`${provider}_id`]; });
+    state = await begin(account, `/api/platform/${provider}/login?remember=1`);
+    res = await account(`/api/oauth/${provider}/callback?code=abc&state=${state}`);
     assert.equal(res.location, 'http://localhost:3000/account/dashboard');
-    assert.deepEqual(exchanges, [expected, expected]);
+    assert.deepEqual(exchanges, [expected, expected, expected]);
   });
 }
 

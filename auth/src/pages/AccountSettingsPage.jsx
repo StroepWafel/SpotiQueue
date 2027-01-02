@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { LayoutDashboard, LogOut, Menu, RefreshCw, X } from 'lucide-react'
 import usePageTitle from '@/lib/usePageTitle'
@@ -7,7 +7,10 @@ import BrandMark from '@/components/BrandMark'
 import Notice from '@/components/Notice'
 import { DisplayToggles } from '@/components/theme-toggle'
 import { useLogout } from '@/components/ProductHeader'
+import { SETTINGS_TABS, findSettingsTab, normalizeSettingsParams, selectSettingsTab } from '@/lib/settingsTabs'
+import { prefetchAccountTabsInBackground } from '@/lib/accountPrefetch'
 import SpotifyPanel from './account/SpotifyPanel'
+import LinkedServicesPanel from './account/LinkedServicesPanel'
 import SecurityPanel from './account/SecurityPanel'
 import SessionsPanel from './account/SessionsPanel'
 import AccessibilityPanel from './account/AccessibilityPanel'
@@ -15,24 +18,61 @@ import OAuthPanel from './account/OAuthPanel'
 import EmailPanel from './account/EmailPanel'
 import HostPanel from './account/HostPanel'
 
-const TABS = [
-  { id: 'spotify', label: 'Spotify', Panel: SpotifyPanel },
-  { id: 'security', label: 'Security', Panel: SecurityPanel },
-  { id: 'sessions', label: 'Sessions', Panel: SessionsPanel },
-  { id: 'oauth', label: 'OAuth apps', Panel: OAuthPanel },
-  { id: 'email', label: 'Email', Panel: EmailPanel },
-  { id: 'host', label: 'Host', Panel: HostPanel },
-  { id: 'accessibility', label: 'Accessibility', Panel: AccessibilityPanel }
-]
+const PANELS = {
+  spotify: SpotifyPanel,
+  'linked-services': LinkedServicesPanel,
+  security: SecurityPanel,
+  sessions: SessionsPanel,
+  oauth: OAuthPanel,
+  email: EmailPanel,
+  host: HostPanel,
+  accessibility: AccessibilityPanel
+}
+const TABS = SETTINGS_TABS
 
 export default function AccountSettingsPage() {
   const [searchParams, setSearchParams] = useSearchParams()
   const { readOnly, user } = useSession()
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const logout = useLogout()
-  const active = TABS.find((t) => t.id === searchParams.get('p')) || TABS[0]
-  const Panel = active.Panel
+  const active = findSettingsTab(searchParams.get('p'))
+  const [mounted, setMounted] = useState(() => new Set([active.id]))
+  const mainRef = useRef(null)
   usePageTitle(active.label)
+
+  useLayoutEffect(() => prefetchAccountTabsInBackground(TABS, active.id), [])
+
+  useEffect(() => {
+    const next = normalizeSettingsParams(searchParams)
+    if (next.toString() !== searchParams.toString()) setSearchParams(next, { replace: true })
+  }, [searchParams, setSearchParams])
+
+  useEffect(() => {
+    setMounted((prev) => (prev.has(active.id) ? prev : new Set(prev).add(active.id)))
+    mainRef.current?.scrollTo(0, 0)
+  }, [active.id])
+
+  // Mount the other pages in the background so switching is instant.
+  useEffect(() => {
+    const others = TABS.map((t) => t.id)
+    let i = 0
+    let cancelled = false
+    let timer
+    const idle = typeof requestIdleCallback === 'function'
+    const schedule = () => (idle ? requestIdleCallback(warmNext, { timeout: 600 }) : setTimeout(warmNext, 60))
+    function warmNext() {
+      if (cancelled || i >= others.length) return
+      const id = others[i++]
+      setMounted((prev) => (prev.has(id) ? prev : new Set(prev).add(id)))
+      timer = schedule()
+    }
+    timer = setTimeout(() => { timer = schedule() }, 120)
+    return () => {
+      cancelled = true
+      clearTimeout(timer)
+      if (idle) cancelIdleCallback(timer)
+    }
+  }, [])
 
   useEffect(() => {
     if (!sidebarOpen) return undefined
@@ -42,8 +82,9 @@ export default function AccountSettingsPage() {
   }, [sidebarOpen])
 
   const selectTab = (id) => {
-    setSearchParams({ p: id }, { replace: true })
     setSidebarOpen(false)
+    if (id === active.id) return
+    setSearchParams(selectSettingsTab(searchParams, id), { replace: true })
   }
 
   const navBtn = (tab) => (
@@ -72,7 +113,7 @@ export default function AccountSettingsPage() {
         className="flex min-h-[44px] items-center gap-2 rounded-lg border border-border/80 px-3 py-2 text-sm font-medium text-muted-foreground hover:bg-accent hover:text-foreground md:min-h-0"
       >
         <LayoutDashboard className="h-4 w-4 shrink-0" aria-hidden />
-        Queues
+        Dashboard
       </Link>
       <Link
         to="/updates"
@@ -112,7 +153,7 @@ export default function AccountSettingsPage() {
             <BrandMark size="sm" />
             <div className="min-w-0">
               <p className="font-display text-sm font-semibold tracking-tight text-primary">SpotiQueue</p>
-              <p className="text-xs font-medium text-muted-foreground">Settings</p>
+              <p className="text-xs font-medium text-muted-foreground">System settings</p>
             </div>
           </Link>
         </div>
@@ -148,10 +189,19 @@ export default function AccountSettingsPage() {
           <div className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto">{TABS.map(navBtn)}</div>
           <div className="mt-auto shrink-0 pt-3">{footer}</div>
         </nav>
-        <main className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-y-contain p-3 sm:p-4 lg:p-5">
-          <div className="w-full space-y-6">
-            {readOnly ? <Notice tone="warning">This account is disabled. Settings are read only.</Notice> : null}
-            <Panel key={active.id} readOnly={readOnly} />
+        <main ref={mainRef} className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-y-contain p-3 sm:p-4 lg:p-5">
+          <div className="w-full">
+            {readOnly ? <Notice tone="warning" className="mb-6">This account is disabled. Settings are read only.</Notice> : null}
+            {TABS.map((tab) => {
+              if (!mounted.has(tab.id) && tab.id !== active.id) return null
+              const Panel = PANELS[tab.id]
+              const shown = tab.id === active.id
+              return (
+                <div key={tab.id} className={shown ? undefined : 'hidden'} hidden={!shown} aria-hidden={!shown}>
+                  <Panel readOnly={readOnly} active={shown} />
+                </div>
+              )
+            })}
           </div>
         </main>
       </div>

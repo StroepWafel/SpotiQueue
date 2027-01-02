@@ -18,24 +18,28 @@ Prefix legend:
 | GET | `/api/platform/session` | Current platform user, or `bootstrapAllowed` when signed out |
 | POST | `/api/platform/bootstrap`, `/api/platform/register` | Create the single admin account. 403 `account_exists` once any user exists |
 | POST | `/api/platform/login/email` | Email login |
-| POST | `/api/platform/login/totp` | TOTP step-up |
+| POST | `/api/platform/login/totp` | TOTP step-up with `code` and `totpChallenge` |
+| POST | `/api/platform/login/cancel` | Abandon a pending second-factor step |
 | POST | `/api/platform/logout` | End platform session |
 | POST | `/api/platform/password/forgot` | Email reset link with SMTP, otherwise a logged reset code |
 | POST | `/api/platform/password/reset` | Complete reset |
 | POST | `/api/platform/password/change` | Change password |
-| GET | `/api/platform/google/login` | Google OAuth start |
-| GET | `/api/platform/github/login` | GitHub OAuth start |
+| GET | `/api/platform/google/login` | Google OAuth start with `remember` and `next`. `link=1` links Google to the signed-in account |
+| GET | `/api/platform/github/login` | GitHub OAuth start with `remember` and `next` |
 | GET | `/api/oauth/google/callback` | Shared Google OAuth callback for guests and the account |
 | GET | `/api/oauth/github/callback` | Shared GitHub OAuth callback for guests and the account |
 | GET | `/api/oauth/discord/callback` | Discord OAuth callback for guests |
-| GET/POST | `/api/platform/totp/*` | Account TOTP setup |
-| GET/POST/DELETE | `/api/platform/webauthn/*` | WebAuthn credentials |
+| GET/POST | `/api/platform/totp/*` | Account TOTP status, setup, enable and disable. Disabling needs `password` and `code` |
+| GET/POST/DELETE | `/api/platform/webauthn/*` | WebAuthn credentials. Removal needs `password` and, with 2FA, `code` |
 | POST | `/api/platform/login/webauthn/options`, `/verify` | Security key sign-in step |
 | GET/POST/DELETE | `/api/platform/sessions/*` | Session list / revoke |
 | PUT | `/api/platform/theme` | Account light/dark/compact sync |
 | GET/POST/PATCH/DELETE | `/api/platform/instances/*` | CRUD queues, Spotify connect per queue. `PATCH /api/platform/instances/:slug` takes `displayName` and/or `slug` |
 | GET/PUT | `/api/platform/instances/preferences/default-queue` | Default queue for the site root |
-| GET/PUT/PATCH/DELETE | `/api/platform/account/*` | BYOK Spotify, platform settings, legacy env JSON |
+| GET/PUT/PATCH/DELETE | `/api/platform/account/*` | BYOK Spotify, platform settings, linked services |
+| GET | `/api/platform/account/linked-services` | Linked Google and GitHub accounts |
+| GET | `/api/platform/account/github/link` | Start linking GitHub |
+| DELETE | `/api/platform/account/google`, `/api/platform/account/github` | Unlink a provider with `password` and, with 2FA, `code` |
 | GET/POST/PATCH | `/api/platform/releases/*` | GitHub release check, acknowledge, update trigger |
 | POST | `/api/platform/releases/github-webhook` | Optional release webhook (raw body, signed with the webhook secret) |
 

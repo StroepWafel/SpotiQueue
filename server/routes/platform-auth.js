@@ -3,7 +3,7 @@ const axios = require('axios');
 const rateLimit = require('express-rate-limit');
 const { queryOne, query } = require('../db/pool');
 const { hashPassword, verifyPassword, validatePasswordStrength, DUMMY_HASH, MIN_PASSWORD_LENGTH } = require('../utils/password');
-const { getAccountOrigin } = require('../utils/domains');
+const { getAccountOrigin, resolveSafeClientNext } = require('../utils/domains');
 const { startOAuth, fetchOAuthProfile } = require('../utils/oauthProviders');
 const {
   normalizeEmail,
@@ -16,6 +16,9 @@ const {
   findPasswordResetLogCode,
   consumePasswordResetLogCode,
   isSmtpConfigured,
+  invalidateEmailTokens,
+  invalidatePasswordResets,
+  recordPasswordResetLogCodeFailure,
   PASSWORD_RESET_TTL_MS,
   PASSWORD_RESET_COOLDOWN_MS
 } = require('../utils/email');
@@ -33,6 +36,7 @@ const {
   saveSession,
   isPendingTotpFresh,
   assertWebAuthnChallengeFresh,
+  clearWebAuthnChallenge,
   WEBAUTHN_CHALLENGE_TTL_MS,
   WEBAUTHN_MAX_FAILURES
 } = require('../utils/sessionCookies');
@@ -50,7 +54,9 @@ const {
 const { generateTotpSecret, verifyTotp, otpauthUrl, generateBackupCodes } = require('../utils/totp');
 const { verifyUserTotpOrBackup, enableUserTotp, disableUserTotp, loadUserForTotp } = require('../utils/userTotp');
 const { bootstrapAllowed, createFirstAdmin } = require('../utils/userAdmin');
-const { linkGoogleToUser, linkGithubToUser } = require('../utils/userOAuthLinks');
+const { accountProfile, linkProviderToUser, refreshProviderProfile } = require('../utils/userOAuthLinks');
+const { resolvePendingTotpChallenge, sessionTotpToken, clearPendingTotpSession } = require('../utils/pendingTotpToken');
+const { checkReauth } = require('../utils/reauth');
 const { listOwnedInstances } = require('../utils/createInstance');
 const { getGoogleOAuthConfig, getGithubOAuthConfig, getResolvedPlatformSetting } = require('../utils/platformSettings');
 const { routeHandler, readString } = require('../utils/routeHandler');
@@ -65,6 +71,7 @@ const limiterDefaults = {
 };
 const authLimiter = rateLimit({ ...limiterDefaults, max: 40 });
 const totpLimiter = rateLimit({ ...limiterDefaults, max: 60 });
+const passwordResetLimiter = rateLimit({ ...limiterDefaults, max: 20 });
 const FORGOT_GENERIC = {
   ok: true,
   message: 'If an account exists for that email, check your inbox or server logs for reset instructions.'
@@ -96,8 +103,8 @@ function sessionUser(user) {
 async function finishLogin(req, res, user, { remember } = {}) {
   const rememberDevice = !!remember;
   if (user.totp_enabled_at) {
-    await beginTotpChallenge(req, user.id, { remember: rememberDevice });
-    return res.json({ success: true, requiresTotp: true });
+    const totpChallenge = await beginTotpChallenge(req, user.id, { remember: rememberDevice });
+    return res.json({ success: true, requiresTotp: true, totpChallenge });
   }
   if (await userHasWebAuthnCredentials(user.id)) {
     await beginWebAuthnChallenge(req, user.id, { remember: rememberDevice });
@@ -107,17 +114,33 @@ async function finishLogin(req, res, user, { remember } = {}) {
   return res.json({ success: true, user: sessionUser(user) });
 }
 
-async function finishOAuthLogin(req, res, user) {
-  const remember = !!req.session.rememberDevice;
+/** Map a stored return path onto the login page's `next` or `admin` parameter. */
+function loginReturnParams(returnTo) {
+  const params = new URLSearchParams();
+  const safe = resolveSafeClientNext(returnTo);
+  if (!safe) return params;
+  if (/^\/account(\/|\?|#|$)/.test(safe)) params.set('next', safe.slice('/account'.length) || '/');
+  else if (/^\/[^/]+\/admin(\/|\?|#|$)/.test(safe)) params.set('admin', safe);
+  return params;
+}
+
+function loginUrl(path, params) {
+  const qs = params.toString();
+  return `${getAccountOrigin()}${path}${qs ? `?${qs}` : ''}`;
+}
+
+async function finishOAuthLogin(req, res, user, { remember, returnTo }) {
+  const params = loginReturnParams(returnTo);
   if (user.totp_enabled_at) {
-    await beginTotpChallenge(req, user.id, { remember });
-    return res.redirect(`${getAccountOrigin()}/login/totp`);
+    params.set('totpChallenge', await beginTotpChallenge(req, user.id, { remember }));
+    return res.redirect(loginUrl('/login/totp', params));
   }
   if (await userHasWebAuthnCredentials(user.id)) {
     await beginWebAuthnChallenge(req, user.id, { remember });
-    return res.redirect(`${getAccountOrigin()}/login/security-key`);
+    return res.redirect(loginUrl('/login/security-key', params));
   }
   await startUserSession(req, user, remember);
+  if ([...params].length) return res.redirect(loginUrl('/login', params));
   return res.redirect(`${getAccountOrigin()}/dashboard`);
 }
 
@@ -127,7 +150,14 @@ async function sendPasswordResetForUser(user, delivery) {
       ttlMs: PASSWORD_RESET_TTL_MS,
       cooldownMs: PASSWORD_RESET_COOLDOWN_MS
     });
-    if (!tokenResult.alreadySent) await sendPasswordResetEmail(user.email, tokenResult.token, user.id);
+    if (tokenResult.alreadySent) return;
+    await query('UPDATE password_reset_log_codes SET used_at = NOW() WHERE user_id = $1 AND used_at IS NULL', [user.id]);
+    try {
+      await sendPasswordResetEmail(user.email, tokenResult.token, user.id);
+    } catch (err) {
+      await invalidateEmailTokens(user.id, 'password_reset');
+      throw err;
+    }
     return;
   }
   await issuePasswordResetLogCode(user.id);
@@ -156,11 +186,13 @@ router.get('/public-config', routeHandler('public_config_failed', 'Could not loa
 router.get('/session', routeHandler('session_load_failed', 'Could not load your session', async (req, res) => {
   res.set('Cache-Control', 'no-store');
   if (!req.session?.userId) {
+    const totpChallenge = isPendingTotpFresh(req) ? sessionTotpToken(req) : null;
     return res.json({
       authenticated: false,
       bootstrapAllowed: await bootstrapAllowed(),
-      pendingTotp: isPendingTotpFresh(req),
-      pendingWebAuthn: isPendingWebAuthnFresh(req)
+      pendingTotp: !!totpChallenge,
+      pendingWebAuthn: isPendingWebAuthnFresh(req),
+      ...(totpChallenge ? { totpChallenge } : {})
     });
   }
   const user = await queryOne(
@@ -232,23 +264,39 @@ router.post('/login/email', authLimiter, routeHandler('login_failed', 'Could not
 }));
 
 router.post('/login/totp', totpLimiter, routeHandler('login_totp_failed', 'Could not verify the code', async (req, res) => {
-  if (!isPendingTotpFresh(req)) return res.status(401).json({ error: '2FA challenge expired. Log in again.' });
+  const challenge = resolvePendingTotpChallenge(req);
+  if (!challenge.ok) return res.status(challenge.status).json({ error: challenge.error, code: 'challenge_expired' });
   const code = readString(req.body?.code, 64).trim();
   if (!code) return res.status(400).json({ error: 'Enter your authentication code' });
-  const user = await loadUserForTotp(req.session.pendingTotpUserId);
+  const user = await loadUserForTotp(challenge.userId);
   if (!user) return res.status(403).json({ error: 'Account unavailable' });
   const result = await verifyUserTotpOrBackup(user, code);
   if (!result.ok) {
-    req.session.pendingTotpFailures = (req.session.pendingTotpFailures || 0) + 1;
+    if (challenge.recordFailure()) {
+      return res.status(429).json({ error: 'Too many invalid codes. Log in again.', code: 'challenge_expired' });
+    }
+    logger.warn('platform_totp_failed', { ...logger.requestFields(req), userId: user.id });
     return res.status(401).json({ error: 'Invalid authentication code' });
   }
-  const remember = !!req.session.rememberDevice;
+  if (!challenge.consume()) {
+    return res.status(401).json({ error: '2FA challenge expired. Log in again.', code: 'challenge_expired' });
+  }
+  const { remember } = challenge;
   if (await userHasWebAuthnCredentials(user.id)) {
     await beginWebAuthnChallenge(req, user.id, { remember });
     return res.json({ success: true, requiresWebAuthn: true });
   }
   await startUserSession(req, user, remember);
   res.json({ success: true, user: sessionUser(user) });
+}));
+
+/** Abandon a pending second-factor step so the user can start over. */
+router.post('/login/cancel', routeHandler('login_cancel_failed', 'Could not cancel sign-in', async (req, res) => {
+  const challenge = resolvePendingTotpChallenge(req);
+  if (challenge.ok) challenge.consume();
+  clearPendingTotpSession(req);
+  if (req.session) clearWebAuthnChallenge(req);
+  res.json({ success: true });
 }));
 
 router.post('/logout', routeHandler('logout_failed', 'Could not sign out', async (req, res) => {
@@ -259,7 +307,7 @@ router.post('/logout', routeHandler('logout_failed', 'Could not sign out', async
   res.json({ success: true });
 }));
 
-router.post('/password/forgot', authLimiter, routeHandler('password_forgot_failed', 'Could not start password reset', async (req, res) => {
+router.post('/password/forgot', passwordResetLimiter, routeHandler('password_forgot_failed', 'Could not start password reset', async (req, res) => {
   const email = normalizeEmail(readString(req.body?.email, 254));
   if (!isValidEmailFormat(email)) return res.status(400).json({ error: 'Invalid email address', field: 'email' });
   let delivery = (await isSmtpConfigured()) ? 'email' : 'log';
@@ -269,6 +317,7 @@ router.post('/password/forgot', authLimiter, routeHandler('password_forgot_faile
       await sendPasswordResetForUser(user, delivery);
     } catch (err) {
       if (delivery !== 'email') throw err;
+      if (err.code === 'email_daily_limit') return res.status(429).json({ error: err.message, code: err.code });
       logger.warn('password_reset_email_failed', { message: err.message });
       delivery = 'log';
       await issuePasswordResetLogCode(user.id);
@@ -277,7 +326,7 @@ router.post('/password/forgot', authLimiter, routeHandler('password_forgot_faile
   res.json({ ...FORGOT_GENERIC, delivery });
 }));
 
-router.post('/password/reset', authLimiter, routeHandler('password_reset_failed', 'Could not reset the password', async (req, res) => {
+router.post('/password/reset', passwordResetLimiter, routeHandler('password_reset_failed', 'Could not reset the password', async (req, res) => {
   const token = readString(req.body?.token, 256).trim();
   const logCode = readString(req.body?.logCode, 16).trim();
   const email = normalizeEmail(readString(req.body?.email, 254));
@@ -307,7 +356,10 @@ router.post('/password/reset', authLimiter, routeHandler('password_reset_failed'
       return res.status(401).json({ error: 'Enter your authenticator or backup code', requiresTotp: true });
     }
     const totp = await verifyUserTotpOrBackup(user, totpCode);
-    if (!totp.ok) return res.status(401).json({ error: 'Invalid authentication code', requiresTotp: true });
+    if (!totp.ok) {
+      if (!token) await recordPasswordResetLogCodeFailure(userId);
+      return res.status(401).json({ error: 'Invalid authentication code', requiresTotp: true });
+    }
   }
 
   const consumed = token
@@ -317,6 +369,7 @@ router.post('/password/reset', authLimiter, routeHandler('password_reset_failed'
 
   const passwordHash = await hashPassword(password);
   await query('UPDATE users SET password_hash = $2, updated_at = NOW() WHERE id = $1', [userId, passwordHash]);
+  await invalidatePasswordResets(userId);
   await destroyUserSessions(userId);
   if (req.session?.userId === userId) {
     await new Promise((resolve) => req.session.destroy(() => resolve()));
@@ -340,56 +393,100 @@ router.post('/password/change', requireWritablePlatformSession, authLimiter, rou
   }
   const passwordHash = await hashPassword(newPassword);
   await query('UPDATE users SET password_hash = $2, updated_at = NOW() WHERE id = $1', [user.id, passwordHash]);
+  await invalidatePasswordResets(user.id);
   const remember = !!req.session.rememberDevice;
   await destroyUserSessions(user.id);
   await startUserSession(req, user, remember);
-  res.json({ success: true });
+  res.json({ success: true, set: !user.password_hash });
 }));
+
+const flag = (value) => value === '1' || value === 'true';
+
+async function startAccountLink(req, res, provider) {
+  const authUrl = await startOAuth(res, { provider, flow: 'link', userId: req.session.userId });
+  logger.info(`account_${provider}_link_start`, { ...logger.requestFields(req), userId: req.session.userId });
+  res.json({ authUrl });
+}
+
+router.get('/google/login', (req, res, next) => {
+  if (!flag(req.query.link)) return next();
+  if (!req.session?.userId) return res.status(401).json({ error: 'Sign in before linking Google', authenticated: false });
+  const start = routeHandler('google_link_failed', 'Could not start linking Google', (rq, rs) => startAccountLink(rq, rs, 'google'));
+  return requireWritablePlatformSession(req, res, (err) => (err ? next(err) : start(req, res, next)));
+});
 
 for (const provider of ['google', 'github']) {
   router.get(`/${provider}/login`, authLimiter, routeHandler(`${provider}_login_failed`, 'Could not start sign-in', async (req, res) => {
-    const authUrl = await startOAuth(res, { provider, flow: 'account', remember: req.query.remember === '1' });
+    const authUrl = await startOAuth(res, {
+      provider,
+      flow: 'account',
+      remember: flag(req.query.remember),
+      returnTo: readString(req.query.next, 2048)
+    });
     res.json({ authUrl });
   }));
 }
 
-async function findGoogleUser(profile) {
-  const googleId = String(profile.id || '');
-  const email = normalizeEmail(profile.email);
-  const user = googleId ? await queryOne('SELECT * FROM users WHERE google_id = $1', [googleId]) : null;
-  if (user || !email || profile.verified_email !== true) return user;
-  const match = await queryOne('SELECT * FROM users WHERE email = $1 AND google_id IS NULL', [email]);
-  if (match) await linkGoogleToUser(match.id, { googleId, googleUsername: email, googleAvatar: profile.picture || null });
-  return match;
+async function resolveGithubVerifiedEmail(headers) {
+  try {
+    const emailRes = await axios.get('https://api.github.com/user/emails', { headers, timeout: 10000 });
+    const emails = Array.isArray(emailRes.data) ? emailRes.data : [];
+    const match = emails.find((e) => e.primary && e.verified && e.email) || emails.find((e) => e.verified && e.email);
+    return match ? String(match.email) : null;
+  } catch (err) {
+    logger.warn('github_emails_fetch_failed', logger.errorFields(err));
+    return null;
+  }
 }
 
-async function findGithubUser(profile, headers) {
-  const githubId = String(profile.id || '');
-  const user = githubId ? await queryOne('SELECT * FROM users WHERE github_id = $1', [githubId]) : null;
-  if (user) return user;
-  const emailRes = await axios.get('https://api.github.com/user/emails', { headers, timeout: 10000 });
-  const primary = (emailRes.data || []).find((e) => e.primary && e.verified);
-  const email = normalizeEmail(primary?.email);
-  const match = email ? await queryOne('SELECT * FROM users WHERE email = $1 AND github_id IS NULL', [email]) : null;
-  if (match) await linkGithubToUser(match.id, { githubId, githubUsername: profile.login, githubAvatar: profile.avatar_url });
-  return match;
+async function completeAccountLink(req, res, oauth) {
+  const { provider } = oauth;
+  const panel = `${getAccountOrigin()}/settings?p=linked-services&s=${provider}`;
+  const fail = (code) => res.redirect(`${panel}&error=${code}`);
+  if (!req.session?.userId || String(req.session.userId) !== String(oauth.user_id)) {
+    return res.redirect(`${getAccountOrigin()}/login?error=${provider}_link_failed`);
+  }
+  try {
+    const user = await queryOne('SELECT banned_at FROM users WHERE id = $1', [oauth.user_id]);
+    const code = readString(req.query.code, 2048);
+    if (!user || user.banned_at || !code) return fail(`${provider}_link_failed`);
+    const result = await fetchOAuthProfile(provider, code, oauth.redirect_uri);
+    if (!result) return fail(`${provider}_link_failed`);
+    if (provider === 'google' && result.profile.verified_email !== true) return fail('google_email_unverified');
+    const linked = await linkProviderToUser(oauth.user_id, provider, accountProfile(provider, result.profile));
+    if (!linked.ok) return fail(linked.reason === 'conflict' ? `${provider}_already_linked` : `${provider}_link_failed`);
+    logger.info(`account_${provider}_linked`, { ...logger.requestFields(req), userId: oauth.user_id });
+    return res.redirect(`${panel}&linked=${provider}`);
+  } catch (err) {
+    logger.error(`account_${provider}_link_failed`, logger.errorFields(err));
+    if (!res.headersSent) return fail(`${provider}_link_failed`);
+  }
 }
 
-/** Finish account sign-in from the shared /api/oauth/{provider}/callback route. */
+/** Finish account sign-in or linking from the shared /api/oauth/{provider}/callback route. */
 async function completeAccountOAuth(req, res, oauth) {
+  if (oauth.flow === 'link') return completeAccountLink(req, res, oauth);
   const provider = oauth.provider;
-  const fail = (code) => res.redirect(`${getAccountOrigin()}/login?error=${code}`);
+  const fail = (code) => {
+    const params = loginReturnParams(oauth.return_to);
+    params.set('error', code);
+    return res.redirect(loginUrl('/login', params));
+  };
   try {
     const code = readString(req.query.code, 2048);
     if (!code) return fail(`${provider}_auth_failed`);
     const result = await fetchOAuthProfile(provider, code, oauth.redirect_uri);
     if (!result) return fail(`${provider}_auth_failed`);
-    const user = provider === 'google'
-      ? await findGoogleUser(result.profile)
-      : await findGithubUser(result.profile, result.headers);
+    const email = provider === 'google'
+      ? (result.profile.verified_email === true ? result.profile.email : null)
+      : await resolveGithubVerifiedEmail(result.headers);
+    if (!email) return fail(`${provider}_email_unverified`);
+    if (!isValidEmailFormat(email)) return fail(`${provider}_auth_failed`);
+    const profile = accountProfile(provider, result.profile);
+    const user = await queryOne(`SELECT * FROM users WHERE ${provider}_id = $1`, [profile.id]);
     if (!user) return fail('no_account');
-    req.session.rememberDevice = !!oauth.remember;
-    return await finishOAuthLogin(req, res, user);
+    await refreshProviderProfile(user.id, provider, profile);
+    return await finishOAuthLogin(req, res, user, { remember: !!oauth.remember, returnTo: oauth.return_to });
   } catch (err) {
     logger.error(`platform_${provider}_oauth_failed`, logger.errorFields(err));
     if (!res.headersSent) return fail(`${provider}_auth_failed`);
@@ -423,9 +520,14 @@ router.post('/totp/enable', requireWritablePlatformSession, totpLimiter, routeHa
 
 router.post('/totp/disable', requireWritablePlatformSession, totpLimiter, routeHandler('totp_disable_failed', 'Could not disable 2FA', async (req, res) => {
   const user = await loadUserForTotp(req.session.userId);
-  const totp = await verifyUserTotpOrBackup(user, readString(req.body?.code, 64).trim());
-  if (!totp.ok) return res.status(400).json({ error: 'Invalid authentication code' });
-  await disableUserTotp(req.session.userId);
+  if (!user?.totp_enabled_at) return res.status(400).json({ error: '2FA is not enabled' });
+  const denied = await checkReauth(user, req.body);
+  if (denied) return res.status(401).json(denied);
+  await disableUserTotp(user.id);
+  const remember = !!req.session.rememberDevice;
+  await destroyUserSessions(user.id);
+  await startUserSession(req, user, remember);
+  logger.info('totp_disabled', { ...logger.requestFields(req), userId: user.id });
   res.json({ success: true });
 }));
 
@@ -454,13 +556,13 @@ router.post('/webauthn/register/verify', requireWritablePlatformSession, routeHa
     const cred = await verifyAndStoreRegistration(user, credential, expected, readString(req.body?.name, 64));
     res.json({ success: true, credential: cred });
   } catch (err) {
-    if (err.code) throw err;
-    res.status(400).json({ error: err.message || 'Could not verify security key' });
+    logger.warn('webauthn_register_verify_failed', { ...logger.requestFields(req), ...logger.errorFields(err) });
+    res.status(err.status || 400).json({ error: err.message || 'Could not verify security key' });
   }
 }));
 
 router.post('/login/webauthn/options', totpLimiter, routeHandler('webauthn_login_options_failed', 'Could not start security key sign-in', async (req, res) => {
-  if (!isPendingWebAuthnFresh(req)) return res.status(401).json({ error: 'Security key challenge expired. Log in again.' });
+  assertWebAuthnChallengeFresh(req);
   const options = await createAuthenticationOptions(req.session.pendingWebAuthnUserId);
   req.session.pendingWebAuthnChallenge = options.challenge;
   await saveSession(req);
@@ -471,14 +573,14 @@ router.post('/login/webauthn/verify', totpLimiter, routeHandler('webauthn_login_
   assertWebAuthnChallengeFresh(req);
   const userId = req.session.pendingWebAuthnUserId;
   const expected = req.session.pendingWebAuthnChallenge;
-  if (!isPendingWebAuthnFresh(req) || !expected) return res.status(401).json({ error: 'Challenge expired' });
+  if (!expected) return res.status(400).json({ error: 'Request a security key challenge first' });
   delete req.session.pendingWebAuthnChallenge;
   const credential = req.body?.credential || req.body;
   try {
     await verifyAuthentication(userId, credential, expected);
   } catch (err) {
-    if (err.code) throw err;
     req.session.pendingWebAuthnFailures = (req.session.pendingWebAuthnFailures || 0) + 1;
+    logger.warn('platform_webauthn_failed', { ...logger.requestFields(req), userId, ...logger.errorFields(err) });
     return res.status(401).json({ error: err.message || 'Security key verification failed' });
   }
   const user = await queryOne('SELECT * FROM users WHERE id = $1', [userId]);
@@ -487,10 +589,14 @@ router.post('/login/webauthn/verify', totpLimiter, routeHandler('webauthn_login_
   res.json({ success: true, user: sessionUser(user) });
 }));
 
-router.delete('/webauthn/credentials/:id', requireWritablePlatformSession, routeHandler('webauthn_delete_failed', 'Could not remove the security key', async (req, res) => {
+router.delete('/webauthn/credentials/:id', requireWritablePlatformSession, totpLimiter, routeHandler('webauthn_delete_failed', 'Could not remove the security key', async (req, res) => {
   if (!UUID_RE.test(String(req.params.id))) return res.status(400).json({ error: 'Invalid security key id' });
-  const ok = await deleteCredential(req.session.userId, req.params.id);
-  if (!ok) return res.status(404).json({ error: 'Not found' });
+  const user = await loadUserForTotp(req.session.userId);
+  if (!user) return res.status(403).json({ error: 'Account unavailable' });
+  const denied = await checkReauth(user, req.body);
+  if (denied) return res.status(401).json(denied);
+  const ok = await deleteCredential(user.id, req.params.id);
+  if (!ok) return res.status(404).json({ error: 'Security key not found' });
   res.json({ success: true });
 }));
 
@@ -538,3 +644,5 @@ router.put('/theme', requireWritablePlatformSession, routeHandler('theme_save_fa
 
 module.exports = router;
 module.exports.completeAccountOAuth = completeAccountOAuth;
+module.exports.startAccountLink = startAccountLink;
+module.exports.reauthLimiter = totpLimiter;

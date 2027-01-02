@@ -127,7 +127,7 @@ PUBLIC_ORIGIN=https://your-domain.com
 
 ### Step 7: Update Spotify Redirect URI
 
-**IMPORTANT:** The redirect URI shown in **Account > Settings > Spotify** must exactly match one of the redirect URIs registered in your Spotify Developer Dashboard.
+**IMPORTANT:** The redirect URI shown in **System settings > Spotify** must exactly match one of the redirect URIs registered in your Spotify Developer Dashboard.
 
 In your [Spotify Developer Dashboard](https://developer.spotify.com/dashboard):
 

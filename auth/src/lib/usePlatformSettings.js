@@ -17,13 +17,13 @@ export default function usePlatformSettings(keys) {
   const fields = useFieldErrors()
   const keyList = keys.join(',')
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (keep = {}) => {
     try {
       const { data } = await api.get('/api/platform/account/settings/platform')
       const settings = data.settings || {}
       setSaved(settings)
       setRuntime(data.runtime || null)
-      setDraft(Object.fromEntries(keyList.split(',').map((k) => [k, isSecret(settings, k) ? '' : settings[k] || ''])))
+      setDraft(Object.fromEntries(keyList.split(',').map((k) => [k, k in keep ? keep[k] : isSecret(settings, k) ? '' : settings[k] || ''])))
     } catch (err) {
       setError(apiError(err, 'Could not load settings.'))
     }
@@ -47,7 +47,7 @@ export default function usePlatformSettings(keys) {
     setSaving(true)
     try {
       await api.patch('/api/platform/account/settings/platform', patch)
-      await load()
+      await load(Object.fromEntries(Object.entries(changes).filter(([k]) => !(k in patch))))
       refreshConfig()
       setMessage('Settings saved.')
     } catch (err) {

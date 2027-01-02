@@ -31,7 +31,7 @@ Copy `env.example` to `.env`. These values are required:
 
 Generate secrets with `openssl rand -hex 32`.
 
-Spotify, Google, GitHub and SMTP credentials are entered in **Account > Settings** after the first start. `env.example` lists the optional environment fallbacks.
+Spotify, Google, GitHub, Discord and SMTP credentials are entered in **System settings** after the first start. `env.example` lists the optional environment fallbacks.
 
 ## Docker Compose
 
@@ -193,7 +193,7 @@ Keep ports 3000 and 5432 closed to the internet.
    | Google | `{PUBLIC_ORIGIN}/api/oauth/google/callback` |
    | GitHub | `{PUBLIC_ORIGIN}/api/oauth/github/callback` |
 
-3. Save the credentials in **Account > Settings**, create a queue and connect Spotify.
+3. Save the credentials in **System settings**, create a queue and connect Spotify.
 
 ## Backups
 

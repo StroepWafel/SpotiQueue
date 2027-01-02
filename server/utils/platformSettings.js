@@ -5,8 +5,7 @@ const SECRET_KEYS = new Set([
   'smtp_pass',
   'google_client_secret',
   'github_client_secret',
-  'discord_client_secret',
-  'spotify_client_secret'
+  'discord_client_secret'
 ]);
 
 const ENV_FALLBACK = {
@@ -25,9 +24,6 @@ const ENV_FALLBACK = {
   discord_client_secret: 'DISCORD_CLIENT_SECRET',
   discord_redirect_uri: 'DISCORD_REDIRECT_URI',
   spotify_account_redirect_uri: 'SPOTIFY_ACCOUNT_REDIRECT_URI',
-  spotify_require_byo: 'SPOTIFY_REQUIRE_BYO',
-  spotify_client_id: 'SPOTIFY_CLIENT_ID',
-  spotify_client_secret: 'SPOTIFY_CLIENT_SECRET',
   log_level: 'LOG_LEVEL',
   session_remember_days: 'SESSION_REMEMBER_DAYS'
 };
@@ -49,10 +45,7 @@ const DEFAULTS = {
   discord_client_id: '',
   discord_client_secret: '',
   discord_redirect_uri: '',
-  spotify_account_redirect_uri: '',
-  spotify_require_byo: 'true',
-  spotify_client_id: '',
-  spotify_client_secret: ''
+  spotify_account_redirect_uri: ''
 };
 
 const ALLOWLIST = Object.keys(DEFAULTS);
@@ -61,10 +54,14 @@ function isSecretKey(key) {
   return SECRET_KEYS.has(key);
 }
 
+const RUNTIME_KEYS = ['log_level', 'session_remember_days'];
+/** The startup value of each runtime key, before a stored setting replaced it. */
+const startupEnv = {};
+
 function envFallback(key) {
   const envName = ENV_FALLBACK[key];
   if (!envName) return null;
-  const v = process.env[envName];
+  const v = key in startupEnv ? startupEnv[key] : process.env[envName];
   if (v == null || String(v).trim() === '') return null;
   return String(v);
 }
@@ -103,24 +100,6 @@ async function setResolvedPlatformSetting(key, value) {
     stored = encrypt(stored) || '';
   }
   await setPlatformSetting(key, stored);
-}
-
-function parseBool(v, defaultValue = false) {
-  if (v == null || v === '') return defaultValue;
-  const s = String(v).trim().toLowerCase();
-  if (s === '1' || s === 'true' || s === 'yes') return true;
-  if (s === '0' || s === 'false' || s === 'no') return false;
-  return defaultValue;
-}
-
-async function isSpotifyByoRequired() {
-  return parseBool(await getResolvedPlatformSetting('spotify_require_byo'), true);
-}
-
-async function getPlatformSpotifyAppCredentials() {
-  const clientId = (await getResolvedPlatformSetting('spotify_client_id')) || '';
-  const clientSecret = (await getResolvedPlatformSetting('spotify_client_secret')) || '';
-  return { clientId: clientId.trim(), clientSecret: clientSecret.trim() };
 }
 
 async function getSmtpConfig() {
@@ -213,9 +192,12 @@ function validateSetting(key, value) {
 
 /** Apply stored host settings that other modules read from process.env. */
 async function applyRuntimeHostSettings() {
-  for (const key of ['log_level', 'session_remember_days']) {
-    const stored = await getPlatformSetting(key);
-    if (stored) process.env[ENV_FALLBACK[key]] = stored;
+  for (const key of RUNTIME_KEYS) {
+    const envName = ENV_FALLBACK[key];
+    if (!(key in startupEnv)) startupEnv[key] = process.env[envName];
+    const value = (await getPlatformSetting(key)) || startupEnv[key];
+    if (value == null) delete process.env[envName];
+    else process.env[envName] = value;
   }
 }
 
@@ -240,8 +222,6 @@ module.exports = {
   ALLOWLIST,
   getResolvedPlatformSetting,
   setResolvedPlatformSetting,
-  isSpotifyByoRequired,
-  getPlatformSpotifyAppCredentials,
   getSmtpConfig,
   getGoogleOAuthConfig,
   getGithubOAuthConfig,
@@ -249,6 +229,5 @@ module.exports = {
   getAccountSettingsPayload,
   applyAccountSettingsPatch,
   applyRuntimeHostSettings,
-  validateSetting,
-  parseBool
+  validateSetting
 };

@@ -5,24 +5,26 @@ const {
   verifyAuthenticationResponse
 } = require('@simplewebauthn/server');
 const { query, queryOne } = require('../db/pool');
-const { getPublicOrigin, getAccountOrigin } = require('./domains');
+const { getPublicOrigin } = require('./domains');
 const { isHardenedRuntime } = require('./runtime');
 
 function getWebAuthnConfig() {
   const hardened = isHardenedRuntime();
   if (hardened || process.env.PUBLIC_ORIGIN) {
-    const origin = getPublicOrigin();
-    let rpID;
+    let origin = getPublicOrigin();
+    let rpID = 'localhost';
     try {
-      rpID = new URL(origin).hostname;
+      const url = new URL(origin);
+      rpID = url.hostname;
+      origin = url.origin;
     } catch {
-      rpID = 'localhost';
+      /* keep the localhost default */
     }
-    return { rpID, rpName: 'SpotiQueue', origins: [origin, getAccountOrigin()] };
+    return { rpID, rpName: 'SpotiQueue', origins: [origin] };
   }
   const port = process.env.PORT || 5000;
   const local = `http://localhost:${port}`;
-  return { rpID: 'localhost', rpName: 'SpotiQueue', origins: [local, `${local}/account`] };
+  return { rpID: 'localhost', rpName: 'SpotiQueue', origins: [local, `http://127.0.0.1:${port}`] };
 }
 
 function userIdToBytes(userId) {
@@ -39,7 +41,13 @@ async function listCredentialsForUser(userId) {
     `SELECT id, name, created_at, last_used_at, transports FROM user_webauthn_credentials WHERE user_id = $1 ORDER BY created_at ASC`,
     [userId]
   );
-  return result.rows;
+  return result.rows.map((row) => ({
+    id: row.id,
+    name: row.name,
+    createdAt: row.created_at,
+    lastUsedAt: row.last_used_at,
+    transports: row.transports || []
+  }));
 }
 
 async function userHasWebAuthnCredentials(userId) {
@@ -83,14 +91,21 @@ async function verifyAndStoreRegistration(user, response, expectedChallenge, nam
     err.status = 400;
     throw err;
   }
-  const { credential } = verification.registrationInfo;
+  const { credential, credentialDeviceType, credentialBackedUp } = verification.registrationInfo;
   const label = String(name || '').trim().slice(0, 64) || 'Security key';
   const row = await queryOne(
     `INSERT INTO user_webauthn_credentials (user_id, credential_id, public_key, counter, transports, name)
-     VALUES ($1, $2, $3, $4, $5, $6) RETURNING id, name, created_at`,
-    [user.id, credential.id, Buffer.from(credential.publicKey), credential.counter || 0, response?.response?.transports || null, label]
+     VALUES ($1, $2, $3, $4, $5, $6) RETURNING id, name, created_at, last_used_at`,
+    [user.id, credential.id, Buffer.from(credential.publicKey), credential.counter || 0, response?.response?.transports || credential.transports || null, label]
   );
-  return row;
+  return {
+    id: row.id,
+    name: row.name,
+    createdAt: row.created_at,
+    lastUsedAt: row.last_used_at,
+    deviceType: credentialDeviceType,
+    backedUp: credentialBackedUp
+  };
 }
 
 async function createAuthenticationOptions(userId) {
@@ -110,7 +125,7 @@ async function createAuthenticationOptions(userId) {
 
 async function verifyAuthentication(userId, response, expectedChallenge) {
   const { rpID, origins } = getWebAuthnConfig();
-  const row = await queryOne(
+  const row = typeof response?.id === 'string' && await queryOne(
     'SELECT id, user_id, credential_id, public_key, counter, transports FROM user_webauthn_credentials WHERE credential_id = $1',
     [response?.id]
   );

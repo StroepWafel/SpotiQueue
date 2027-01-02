@@ -33,6 +33,7 @@ New migrations in `server/db/migrations/`:
 - `007_guest_allowlist.sql`: `guest_whitelist` and `guest_whitelist_requests`. Moves existing `guest_allowlist` rows.
 - `008_song_lists.sql`: `whitelisted_tracks`, extended `banned_tracks`, playlist sources and `guest_song_requests`.
 - `009_queue_themes.sql`: moves `queue_theme_preset` to `theme_enabled` and `active_theme` and drops retired config keys.
+- `010_account_security.sql`: `link` OAuth flow, reset code attempts and `email_sends`. Moves shared Spotify credentials onto the admin account.
 
 ## Stages
 
@@ -99,7 +100,12 @@ New migrations in `server/db/migrations/`:
 
 ### 8. Account and System settings
 
-- `auth/src/pages/AccountSettingsPage.jsx` and panels, `server/routes/platform-auth.js`, `server/routes/account.js`.
+- `auth/src/pages/AccountSettingsPage.jsx`, `auth/src/lib/settingsTabs.js`, `auth/src/lib/useSettingsSection.js` and `auth/src/lib/accountPrefetch.js` for `p` and `s` routing and kept-alive panels.
+- Linked services in `auth/src/pages/account/LinkedServicesPanel.jsx`, `server/utils/userOAuthLinks.js` and `/api/platform/account/linked-services`.
+- Signed TOTP challenge in `server/utils/pendingTotpToken.js` and `auth/src/lib/totpChallenge.js`.
+- Re-authentication in `server/utils/reauth.js` and `auth/src/components/ReauthForm.jsx`.
+- Password reset limits and HTML email in `server/utils/email.js`.
+- Spotify credentials only on the admin account in `server/utils/spotifyAppCredentials.js`.
 - Theme transition in `shared/applyAccountTheme.js`.
 
 ### 9. Updater, deployment and demo
@@ -132,6 +138,6 @@ New migrations in `server/db/migrations/`:
 - [x] 5b. Spotify connect and statistics. Connect flow and each statistics range.
 - [x] 6. Guest UI in a browser on desktop and mobile, light and dark. Bigscreen layout, lyrics, aura and guest page states.
 - [x] 7. Admin shell with `p` and `s` routing in a browser on desktop and mobile, light and dark.
-- [ ] 8. Account UI in a browser on desktop and mobile, light and dark.
+- [x] 8. Account UI in a browser on desktop and mobile, light and dark.
 - [ ] 9. Updater, deployment and demo. Production build, smoke tests and demo build.
 - [ ] 10. Parity audit follow-up. Every audited gap fixed and covered by a test.

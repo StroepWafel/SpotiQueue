@@ -222,6 +222,16 @@
   }
 }
 
+.theme-transition,
+.theme-transition *,
+.theme-transition *::before,
+.theme-transition *::after {
+  transition-property: background-color, border-color, color, fill, stroke, outline-color, box-shadow !important;
+  transition-duration: 300ms !important;
+  transition-timing-function: ease !important;
+  transition-delay: 0ms !important;
+}
+
 .theme-switching,
 .theme-switching *,
 .theme-switching *::before,

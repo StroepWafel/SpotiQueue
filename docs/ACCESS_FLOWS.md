@@ -15,16 +15,31 @@ Single-origin path layout for the default self-host entry (`server/index.oss.js`
 | Reset password (log code or `?token=` email link) | `{origin}/account/reset-password` |
 | Dashboard (list queues, default queue for site root) | `{origin}/account/dashboard` |
 | Create queue | `{origin}/account/create` |
-| Account settings | `{origin}/account/settings?p=spotify\|security\|sessions\|oauth\|email\|host\|accessibility` |
+| System settings | `{origin}/account/settings?p={page}&s={section}`, defaulting to `p=spotify` |
 | Release checker / updates | `{origin}/account/updates` |
 
 Each install has one admin account. With no users in the database, `/account/` opens `/account/setup`. Once any user exists, `/account/setup` redirects to sign-in and the server rejects further account creation. Installs that already have several users keep all of them working.
 
 Passwords need at least 8 characters. Queues, Updates and Settings navigation only appears after sign-in. Signed-out visitors to a protected account page go to `/account/login?next=...` and return there after signing in.
 
-Google and GitHub sign-in buttons appear only when those apps are configured. They sign in an existing account with a matching verified email and never create a new one.
+Google and GitHub sign-in buttons appear only when those apps are configured. They sign in only an account that was linked in **System settings > Linked services**, and never create a new one. Linking returns to `/account/settings?p=linked-services&s={provider}` with `linked` or `error`.
 
-Each provider has one fixed callback, `{origin}/api/oauth/google/callback`, `{origin}/api/oauth/github/callback` and `{origin}/api/oauth/discord/callback`. Server-side state records whether the flow is account sign-in or guest sign-in for a queue, and returns the visitor to that queue or to the dashboard.
+Sign-in continues to `/account/login/totp` when 2FA is on, then `/account/login/security-key` when a security key is registered. `next` and `admin` return targets survive every step, including Google and GitHub sign-in. **Back to sign in** abandons a pending step.
+
+System settings pages and sections:
+
+| `p` | `s` |
+|-----|-----|
+| `spotify` | `credentials`, `queues` |
+| `linked-services` | `google`, `github` |
+| `security` | `password`, `totp`, `security-keys` |
+| `sessions` | none |
+| `oauth` | `google`, `github`, `discord` |
+| `email` | `smtp` |
+| `host` | `server`, `startup` |
+| `accessibility` | `display` |
+
+Each provider has one fixed callback, `{origin}/api/oauth/google/callback`, `{origin}/api/oauth/github/callback` and `{origin}/api/oauth/discord/callback`. Server-side state records whether the flow is account sign-in, account linking or guest sign-in for a queue, and returns the visitor to the matching page.
 
 Spotify connections for every queue return to `/api/platform/account/spotify/callback` on `PUBLIC_ORIGIN`. Spotify only accepts HTTPS or loopback HTTP, so a plain HTTP origin uses `127.0.0.1` as the callback host. When the browser is on a non-loopback address, Connect Spotify opens the queue admin's **Spotify** tab, where the owner can paste the loopback address Spotify redirected to.
 

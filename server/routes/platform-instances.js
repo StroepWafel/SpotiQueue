@@ -8,7 +8,6 @@ const { deleteInstanceById } = require('../utils/userAdmin');
 const { createOwnedInstance, listOwnedInstances } = require('../utils/createInstance');
 const { userHasSpotifyAppReady } = require('../utils/spotifyAppCredentials');
 const { startInstanceSpotifyAuthorize } = require('../utils/spotifyOwnerOAuth');
-const { isSpotifyByoRequired } = require('../utils/platformSettings');
 const { resolveSpotifyAppCredentials } = require('../utils/spotifyAppCredentials');
 const { getUserSetting, setUserSetting, setPlatformSetting } = require('../utils/config');
 const logger = require('../utils/logger');
@@ -149,8 +148,6 @@ router.get('/:slug/spotify/status', routeHandler('instance_route_failed', 'Could
   const instance = await loadOwnedInstance(req, res);
   if (!instance) return;
   const profile = await resolveSpotifyDisplayName(instance);
-  const requireByo = await isSpotifyByoRequired();
-  const owner = await queryOne('SELECT spotify_client_id, spotify_client_secret_enc FROM users WHERE id = $1', [instance.owner_user_id]);
   const app = await resolveSpotifyAppCredentials(instance);
   res.json({
     slug: instance.slug,
@@ -158,10 +155,7 @@ router.get('/:slug/spotify/status', routeHandler('instance_route_failed', 'Could
     connected: !!(instance.spotify_refresh_token_enc && profile.spotify_user_id),
     spotify_user_id: profile.spotify_user_id,
     spotify_display_name: profile.spotify_display_name,
-    has_client_credentials: requireByo
-      ? !!(owner?.spotify_client_id && owner?.spotify_client_secret_enc)
-      : !!(app.clientId && app.clientSecret),
-    requireByo,
+    has_client_credentials: !!(app.clientId && app.clientSecret),
     redirectUri: await getSpotifyAccountRedirectUri()
   });
 }));
