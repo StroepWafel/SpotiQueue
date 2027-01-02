@@ -8,6 +8,12 @@ auth/node_modules/
 client/build/
 admin/build/
 auth/build/
+*/build.next/
+*/build.prev/
+demo-dist/
+.deploy/
+backups/
+.maintenance
 
 # Environment variables
 .env

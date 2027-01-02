@@ -20,7 +20,7 @@ cp env.example .env
 Start a local database if you need one:
 
 ```bash
-docker compose up -d postgres
+docker run -d --name spotiqueue-db -p 127.0.0.1:5432:5432 -e POSTGRES_USER=spotiqueue -e POSTGRES_PASSWORD=spotiqueue -e POSTGRES_DB=spotiqueue postgres:16-alpine
 ```
 
 Fill in `.env`:

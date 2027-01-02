@@ -2,10 +2,12 @@ const axios = require('axios');
 const { compareVersions, normalizeTag } = require('./ossVersion');
 
 const DEFAULT_REPO = 'stroepwafel/spotiqueue';
+const RELEASE_CACHE_MS = 10 * 60 * 1000;
+const REFRESH_MIN_MS = 15 * 1000;
 
 function resolveRepo() {
-  const fromEnv = process.env.OSS_GITHUB_REPO || process.env.GITHUB_REPO;
-  return (fromEnv && String(fromEnv).trim()) || DEFAULT_REPO;
+  const fromEnv = String(process.env.OSS_GITHUB_REPO || process.env.GITHUB_REPO || '').trim();
+  return /^[\w.-]+\/[\w.-]+$/.test(fromEnv) ? fromEnv : DEFAULT_REPO;
 }
 
 function parseMockReleases() {
@@ -20,9 +22,10 @@ function parseMockReleases() {
 }
 
 function mapRelease(row) {
+  const tag = row.tag_name || row.tag || '';
   return {
-    tag: row.tag_name || row.tag || '',
-    name: row.name || row.tag_name || '',
+    tag,
+    name: row.name || tag,
     body: row.body || '',
     publishedAt: row.published_at || row.publishedAt || null,
     htmlUrl: row.html_url || row.htmlUrl || '',
@@ -30,36 +33,48 @@ function mapRelease(row) {
   };
 }
 
-const RELEASE_CACHE_MS = 10 * 60 * 1000;
-let releaseCache = { key: '', at: 0, releases: [] };
+function sortReleases(rows) {
+  return rows
+    .filter((row) => row && !row.draft)
+    .map(mapRelease)
+    .filter((r) => r.tag && !r.prerelease)
+    .sort((a, b) => compareVersions(b.tag, a.tag));
+}
 
-async function fetchGithubReleases(limit = 10) {
+function githubGet(pathname, params) {
+  const headers = { Accept: 'application/vnd.github+json', 'User-Agent': 'SpotiQueue-OSS' };
+  if (process.env.GITHUB_TOKEN) headers.Authorization = `Bearer ${process.env.GITHUB_TOKEN}`;
+  return axios.get(`https://api.github.com/repos/${resolveRepo()}${pathname}`, { params, headers, timeout: 15000 });
+}
+
+const cache = new Map();
+
+async function cached(key, refresh, load) {
+  const fullKey = `${resolveRepo()}:${key}`;
+  const hit = cache.get(fullKey);
+  if (hit && Date.now() - hit.at < (refresh ? REFRESH_MIN_MS : RELEASE_CACHE_MS)) return hit.value;
+  const value = await load();
+  cache.set(fullKey, { at: Date.now(), value });
+  return value;
+}
+
+async function fetchGithubReleases(limit = 30, { refresh = false } = {}) {
   const mock = parseMockReleases();
-  if (mock) {
-    return mock.map(mapRelease).filter((r) => r.tag);
-  }
-
-  const repo = resolveRepo();
-  const cacheKey = `${repo}:${limit}`;
-  if (releaseCache.key === cacheKey && Date.now() - releaseCache.at < RELEASE_CACHE_MS) {
-    return releaseCache.releases;
-  }
-  const url = `https://api.github.com/repos/${repo}/releases`;
-  const headers = {
-    Accept: 'application/vnd.github+json',
-    'User-Agent': 'SpotiQueue-OSS'
-  };
-  if (process.env.GITHUB_TOKEN) {
-    headers.Authorization = `Bearer ${process.env.GITHUB_TOKEN}`;
-  }
-  const res = await axios.get(url, {
-    params: { per_page: Math.min(limit, 30) },
-    headers,
-    timeout: 15000
+  if (mock) return sortReleases(mock);
+  return cached(`releases:${limit}`, refresh, async () => {
+    const res = await githubGet('/releases', { per_page: Math.min(limit, 100) });
+    return sortReleases(Array.isArray(res.data) ? res.data : []);
   });
-  const releases = (res.data || []).map(mapRelease).filter((r) => r.tag && !r.prerelease);
-  releaseCache = { key: cacheKey, at: Date.now(), releases };
-  return releases;
+}
+
+/** The newest commit on the main branch. */
+async function fetchMainCommit({ refresh = false } = {}) {
+  if (parseMockReleases()) return '';
+  return cached('main', refresh, async () => {
+    const res = await githubGet('/commits/main');
+    const sha = String(res.data?.sha || '');
+    return /^[0-9a-f]{40}$/.test(sha) ? sha : '';
+  });
 }
 
 function releasesNewerThan(releases, acknowledgedTag) {
@@ -75,6 +90,7 @@ function pickLatestRelease(releases) {
 
 module.exports = {
   fetchGithubReleases,
+  fetchMainCommit,
   releasesNewerThan,
   pickLatestRelease,
   resolveRepo

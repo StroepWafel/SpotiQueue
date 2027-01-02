@@ -40,7 +40,7 @@ One Node.js server (`server/index.oss.js`) serves every page and API on a single
 | `/{slug}/bigscreen` | Full-screen display |
 | `/{slug}/admin` | Admin for that queue |
 
-`{slug}` is the queue id you choose when you create a queue. Route maps are in [docs/ACCESS_FLOWS.md](docs/ACCESS_FLOWS.md) and [docs/API.md](docs/API.md).
+`{slug}` is the queue id you choose when you create a queue. Route maps are in [docs/ACCESS_FLOWS.md](docs/ACCESS_FLOWS.md) and [docs/API.md](docs/API.md). OAuth redirect URIs are in [docs/OAUTH.md](docs/OAUTH.md).
 
 The frontends are React apps built with Vite and Tailwind: `auth/` for the account, `client/` for guests and `admin/` for queue admin.
 
@@ -59,10 +59,10 @@ cd SpotiQueue
 cp env.example .env
 ```
 
-Start PostgreSQL. The bundled Compose file can run just the database:
+Start PostgreSQL. Docker can run a local database:
 
 ```bash
-docker compose up -d postgres
+docker run -d --name spotiqueue-db -p 127.0.0.1:5432:5432 -e POSTGRES_USER=spotiqueue -e POSTGRES_PASSWORD=spotiqueue -e POSTGRES_DB=spotiqueue postgres:16-alpine
 ```
 
 Fill in `.env`:

@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useRef } from 'react'
+import { lazy, Suspense, useState, useEffect, useCallback, useRef } from 'react'
 import axios, { authHandlers, getAccountUrl, getDashboardUrl, getLoginUrl } from '@/lib/api'
 import { Menu, X, Github, LogOut, Settings, ListMusic, LayoutDashboard } from 'lucide-react'
 import BrandMark from './components/BrandMark'
@@ -40,11 +40,13 @@ function displaySlug(slug) {
   }
 }
 
+const DemoBanner = import.meta.env.VITE_DEMO_MODE === 'true' ? lazy(() => import('@demo/DemoBanner.jsx')) : null
+
 function App() {
   const isDemoMode = import.meta.env.VITE_DEMO_MODE === 'true'
   const [authReady, setAuthReady] = useState(false)
   const [authenticated, setAuthenticated] = useState(false)
-  const { counts: pendingCounts } = useAdminPendingCounts(authReady && authenticated && !isDemoMode)
+  const { counts: pendingCounts } = useAdminPendingCounts(authReady && authenticated)
   const [authError, setAuthError] = useState('')
   const [notOwner, setNotOwner] = useState(null)
   const [confirmLogout, setConfirmLogout] = useState(false)
@@ -88,12 +90,6 @@ function App() {
     setAuthError('')
     setInstanceMissing(false)
     setNotOwner(null)
-    if (isDemoMode) {
-      setAuthenticated(true)
-      setInstanceName('Demo')
-      setAuthReady(true)
-      return
-    }
     try {
       const { data } = await axios.get('/api/admin/session')
       setAuthenticated(!!data.authenticated)
@@ -110,7 +106,7 @@ function App() {
       else setAuthError(err.response?.data?.error || 'Could not reach the SpotiQueue server.')
     }
     setAuthReady(true)
-  }, [isDemoMode])
+  }, [])
 
   usePageTitle(instanceMissing ? 'Queue not found' : `Admin - ${instanceName || slug || 'Queue'}`)
 
@@ -143,15 +139,10 @@ function App() {
   useEffect(() => {
     if (!authenticated) return undefined
     let cancelled = false
-    if (isDemoMode) {
-      axios.get('/api/auth/status')
-        .then(({ data }) => { if (!cancelled) setSpotifyConnected(!!data?.connected) })
-        .catch(() => {})
-    } else {
-      axios.get('/api/admin/client-url')
-        .then(({ data }) => { if (!cancelled) setQueueUrl((data?.url || '').trim()) })
-        .catch(() => {})
-    }
+    if (isDemoMode) return undefined
+    axios.get('/api/admin/client-url')
+      .then(({ data }) => { if (!cancelled) setQueueUrl((data?.url || '').trim()) })
+      .catch(() => {})
     return () => { cancelled = true }
   }, [authenticated, isDemoMode, settingsVersion])
 
@@ -420,13 +411,10 @@ function App() {
         </div>
       ) : (
         <>
-          {isDemoMode && (
-            <div className="relative bg-amber-500/90 text-amber-950 text-center text-xs sm:text-sm py-1.5 px-3 shrink-0">
-              Demo mode. Changes stay in this browser.{' '}
-              <a href={queueHref} className="underline font-medium">
-                Open guest app
-              </a>
-            </div>
+          {DemoBanner && (
+            <Suspense fallback={null}>
+              <DemoBanner href={queueHref} label="Open guest page" />
+            </Suspense>
           )}
           <DonationNudge />
           <header className="relative z-30 flex shrink-0 items-center justify-between gap-2 border-b border-border/80 bg-background px-4 py-3 pt-safe pl-safe pr-safe">

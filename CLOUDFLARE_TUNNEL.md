@@ -166,9 +166,59 @@ sudo systemctl restart spotiqueue
 
 This method gives you more control but requires editing config files manually.
 
-### Step 1: Install cloudflared
+### Step 1: Install cloudflared and sign in
 
-## Step 9: Verify Everything Works
+```bash
+wget https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64.deb
+sudo dpkg -i cloudflared-linux-amd64.deb
+cloudflared tunnel login
+```
+
+### Step 2: Create the tunnel
+
+```bash
+cloudflared tunnel create spotiqueue
+cloudflared tunnel list
+```
+
+Note the tunnel UUID. Its credentials are saved in `~/.cloudflared/<TUNNEL_UUID>.json`.
+
+### Step 3: Write the config file
+
+```bash
+sudo mkdir -p /etc/cloudflared
+sudo cp ~/.cloudflared/<TUNNEL_UUID>.json /etc/cloudflared/
+sudo nano /etc/cloudflared/config.yml
+```
+
+```yaml
+tunnel: <TUNNEL_UUID>
+credentials-file: /etc/cloudflared/<TUNNEL_UUID>.json
+
+ingress:
+  - hostname: your-domain.com
+    service: http://127.0.0.1:3000
+  - service: http_status:404
+```
+
+One hostname is enough. Every queue, admin and account page is a path on it.
+
+### Step 4: Add the DNS route
+
+```bash
+cloudflared tunnel route dns spotiqueue your-domain.com
+```
+
+### Step 5: Run the tunnel as a service
+
+```bash
+sudo cloudflared --config /etc/cloudflared/config.yml service install
+sudo systemctl enable --now cloudflared
+```
+
+Set `PUBLIC_ORIGIN=https://your-domain.com` in `.env` and restart SpotiQueue.
+
+## Verify Everything Works
 
 1. **Check tunnel status:**
    ```bash
@@ -183,7 +233,7 @@ This method gives you more control but requires editing config files manually.
 3. **Test Spotify connection:**
    - Go to admin panel
    - Navigate to Spotify tab
-   - Click "Connect Spotify Account"
+   - Click "Connect Spotify"
    - Should redirect to Spotify and back
 
 ## Troubleshooting

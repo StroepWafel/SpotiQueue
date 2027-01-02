@@ -1,5 +1,6 @@
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
+import { Link } from 'react-router-dom'
 
 const linkClass = 'text-primary underline underline-offset-2 hover:text-primary/80'
 
@@ -22,7 +23,15 @@ function MarkdownLink({ href, children }) {
     )
   }
 
-  if (href.startsWith('#')) {
+  if (/^\/account(\/|$|\?|#)/.test(href)) {
+    return (
+      <Link to={href.slice('/account'.length) || '/'} className={linkClass}>
+        {children}
+      </Link>
+    )
+  }
+
+  if (href.startsWith('#') || /^\/(?!\/)/.test(href)) {
     return (
       <a href={href} className={linkClass}>
         {children}

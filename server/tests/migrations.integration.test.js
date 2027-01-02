@@ -37,6 +37,18 @@ describe('migrations keep existing data', { skip: ADMIN_URL ? false : 'Set TEST_
     return { db, id: inst.id, userId: user.id, one, apply: () => apply(file) };
   }
 
+  it('011 moves the acknowledged release onto the user', async () => {
+    const m = await upTo('011_release_notes.sql');
+    try {
+      await m.db.query(`INSERT INTO user_settings (user_id, key, value) VALUES ($1, 'acknowledged_release_tag', 'v1.2.0')`, [m.userId]);
+      await m.apply();
+      assert.equal((await m.one('SELECT last_seen_release_notes_version AS v FROM users WHERE id = $1', [m.userId])).v, 'v1.2.0');
+      assert.equal((await m.one(`SELECT COUNT(*)::int AS n FROM user_settings WHERE key = 'acknowledged_release_tag'`)).n, 0);
+    } finally {
+      await m.db.end();
+    }
+  });
+
   it('010 moves shared Spotify credentials onto the admin account', async () => {
     const m = await upTo('010_account_security.sql');
     await m.db.query(`INSERT INTO platform_settings (key, value) VALUES ('spotify_client_id', 'cid'), ('spotify_client_secret', 'enc'), ('spotify_require_byo', 'false')`);

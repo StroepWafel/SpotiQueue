@@ -34,7 +34,8 @@ export default function DangerZone({ onSettingsReset, active = true }) {
         showStatus('Guest data has been cleared.')
       } else if (confirmAction === 'delete-instance') {
         await deleteOwnedInstance(instanceSlug, instanceSlug)
-        window.location.href = getDashboardUrl()
+        if (import.meta.env.VITE_DEMO_MODE === 'true') window.location.replace(import.meta.env.BASE_URL)
+        else window.location.href = getDashboardUrl()
         return
       }
       setConfirmAction(null)
@@ -163,7 +164,9 @@ export default function DangerZone({ onSettingsReset, active = true }) {
       <ConfirmDialog
         open={confirmAction === 'delete-instance'}
         title="Type the queue slug to delete"
-        body="This permanently removes the queue and all of its data. You will return to the dashboard."
+        body={import.meta.env.VITE_DEMO_MODE === 'true'
+          ? 'In the demo this resets the sample queue to its starting state.'
+          : 'This permanently removes the queue and all of its data. You will return to the dashboard.'}
         confirmLabel="Delete queue"
         danger
         busy={busy}

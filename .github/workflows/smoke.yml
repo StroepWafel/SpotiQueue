@@ -1,0 +1,99 @@
+name: Smoke
+
+on:
+  push:
+    branches: [main, saas-to-oss-migration]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: smoke-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  smoke:
+    name: smoke
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: spotiqueue
+          POSTGRES_PASSWORD: spotiqueue
+          POSTGRES_DB: spotiqueue
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U spotiqueue -d spotiqueue"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      PORT: "3000"
+      PUBLIC_ORIGIN: https://ci.example
+      DATABASE_URL: postgres://spotiqueue:spotiqueue@localhost:5432/spotiqueue
+      SESSION_SECRET: ci-session-secret-not-for-production
+      ENCRYPTION_KEY: ci-encryption-key-not-for-production
+      SMOKE_BASE_URL: http://127.0.0.1:3000
+      SMOKE_INSTANCE_SLUG: smoketest
+      OSS_RELEASE_MOCK_JSON: '[{"tag_name":"v99.0.0","name":"Smoke release","body":"Notes"}]'
+      LOG_LEVEL: warn
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            client/package-lock.json
+            admin/package-lock.json
+            auth/package-lock.json
+
+      - name: Install dependencies
+        run: npm run install:all
+
+      - name: npm audit
+        continue-on-error: true
+        run: npm run audit:ci
+
+      - name: Unit and integration tests
+        env:
+          TEST_DATABASE_URL: postgres://spotiqueue:spotiqueue@localhost:5432/spotiqueue
+        run: npm run test:unit
+
+      - name: Check deploy scripts
+        run: for f in setup.sh kill-ports.sh scripts/*.sh scripts/deploy/*.sh; do bash -n "$f"; done
+
+      - name: Build frontends
+        run: npm run build
+
+      - name: Build demo
+        run: npm run build:demo
+
+      - name: Start server
+        env:
+          NODE_ENV: production
+        run: |
+          nohup node server/index.oss.js > /tmp/spotiqueue-smoke-server.log 2>&1 &
+          echo $! > /tmp/spotiqueue-smoke-server.pid
+          node scripts/smoke/wait-for-server.mjs
+
+      - name: Smoke checks
+        env:
+          NODE_ENV: production
+        run: npm run smoke:ci
+
+      - name: Server logs on failure
+        if: failure()
+        run: cat /tmp/spotiqueue-smoke-server.log || true

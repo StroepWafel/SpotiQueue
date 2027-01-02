@@ -1,9 +1,4 @@
 #!/usr/bin/env bash
+# Kept for installs that still point OSS_UPDATE_SCRIPT here. Use npm run update:prod.
 set -euo pipefail
-ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-cd "$ROOT"
-git fetch origin
-git pull --ff-only
-npm run install:all
-npm run build
-echo "SpotiQueue sources updated; restart your Node service (systemd/compose) to load the new build."
+exec bash "$(dirname "$0")/update-prod.sh" "${OSS_UPDATE_REF:-}"

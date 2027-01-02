@@ -70,7 +70,7 @@ async function createOssApp(options = {}) {
   app.use(cors({ origin: corsOrigin, credentials: true }));
   app.post(
     '/api/platform/releases/github-webhook',
-    express.raw({ type: 'application/json' }),
+    express.raw({ type: 'application/json', limit: '25mb' }),
     ossReleasesRouter.handleGithubWebhook
   );
   app.use(express.json());
@@ -206,7 +206,11 @@ function startOssBackgroundJobs() {
     }, 2000),
     require('./utils/playlistSync').startPlaylistAutoSync()
   ];
-  return () => timers.forEach(clearInterval);
+  const stopAutoUpdate = require('./utils/ossUpdate').startAutoUpdateCheck();
+  return () => {
+    timers.forEach(clearInterval);
+    stopAutoUpdate();
+  };
 }
 
 function isReservedOrPlatformPath(segment) {
