@@ -92,7 +92,10 @@ New migrations in `server/db/migrations/`:
 
 ### 7. Admin shell
 
-- `admin/src/App.jsx` with `p` and `s` routing.
+- `admin/src/App.jsx` and `admin/src/lib/adminTabs.js` with `p` and `s` routing, the sign-in gate and pre-mounted panels.
+- The instance admin Host settings tab and `/admin/host` are removed.
+- Page routing in `server/createOssApp.js` serves every valid slug and any `/{slug}/*` guest path.
+- Shared helpers `shared/externalLink.js` and `shared/formatDate.js`, favicons in each `public/` folder.
 
 ### 8. Account and System settings
 
@@ -128,7 +131,7 @@ New migrations in `server/db/migrations/`:
 - [x] 5. Configuration, identity, themes, QR code and danger zone. Config validation, slug change, theme save and confirmed resets.
 - [x] 5b. Spotify connect and statistics. Connect flow and each statistics range.
 - [x] 6. Guest UI in a browser on desktop and mobile, light and dark. Bigscreen layout, lyrics, aura and guest page states.
-- [ ] 7. Admin shell with `p` and `s` routing in a browser on desktop and mobile, light and dark.
+- [x] 7. Admin shell with `p` and `s` routing in a browser on desktop and mobile, light and dark.
 - [ ] 8. Account UI in a browser on desktop and mobile, light and dark.
 - [ ] 9. Updater, deployment and demo. Production build, smoke tests and demo build.
 - [ ] 10. Parity audit follow-up. Every audited gap fixed and covered by a test.

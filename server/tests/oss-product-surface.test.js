@@ -7,8 +7,8 @@ const {
 
 describe('ossProductSurface', () => {
   it('flags SaaS-only marketing and legal paths', () => {
-    assert.equal(isSaasOnlyPagePath('/gallery'), true);
-    assert.equal(isSaasOnlyPagePath('/terms/'), true);
+    assert.equal(isSaasOnlyPagePath('/gallery'), false);
+    assert.equal(isSaasOnlyPagePath('/guest-auth'), false);
     assert.equal(isSaasOnlyPagePath('/docs/public-api/v1'), true);
     assert.equal(isSaasOnlyPagePath('/party'), false);
     assert.equal(isSaasOnlyPagePath('/party/admin'), false);

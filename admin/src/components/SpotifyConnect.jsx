@@ -14,7 +14,7 @@ import ConfirmDialog from './ConfirmDialog'
 const isDemoMode = import.meta.env.VITE_DEMO_MODE === 'true'
 const CREDENTIALS_URL = '/account/settings?p=spotify'
 
-function SpotifyConnect({ onStatusChange }) {
+function SpotifyConnect({ onStatusChange, active = true }) {
   const [status, setStatus] = useState(null)
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState(false)
@@ -47,8 +47,11 @@ function SpotifyConnect({ onStatusChange }) {
     if (oauthError) {
       setError('Spotify connection failed. Try connecting again.')
     }
-    load()
   }, [])
+
+  useEffect(() => {
+    if (active) load()
+  }, [active])
 
   const connect = async () => {
     setError('')

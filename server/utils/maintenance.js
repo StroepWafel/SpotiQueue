@@ -51,7 +51,7 @@ function markMaintenanceResponse(res) {
 
 /** Platform API and per-queue API paths both answer with JSON. */
 function isApiPath(pathname) {
-  return pathname.startsWith('/api') || /^\/[^/]+\/api(\/|$)/.test(pathname);
+  return /^\/api(\/|$)/.test(pathname) || /^\/[^/]+\/api(\/|$)/.test(pathname);
 }
 
 function maintenanceMiddleware(req, res, next) {

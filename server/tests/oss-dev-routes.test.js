@@ -18,7 +18,15 @@ describe('OSS unified dev route helpers', () => {
   it('detects guest client SPA paths', () => {
     assert.strictEqual(isClientPagePath('/party'), true);
     assert.strictEqual(isClientPagePath('/party/display'), true);
-    assert.strictEqual(isClientPagePath('/party/oauth/link-consent'), false);
+    assert.strictEqual(isClientPagePath('/party/anything'), true);
+    assert.strictEqual(isClientPagePath('/apiary'), true);
+    assert.strictEqual(isClientPagePath('/accounting'), true);
+    assert.strictEqual(isClientPagePath('/srcfoo'), true);
+    assert.strictEqual(isClientPagePath('/api/health'), false);
+    assert.strictEqual(isClientPagePath('/party/api/queue'), false);
+    assert.strictEqual(isClientPagePath('/logo.png'), false);
+    assert.strictEqual(isClientPagePath('/src/main.jsx'), false);
+    assert.strictEqual(isClientPagePath('/src/bigscreen'), true);
     assert.strictEqual(isClientPagePath('/party/admin'), false);
     assert.strictEqual(isClientPagePath('/account/login'), false);
     assert.strictEqual(isClientPagePath('/'), false);
@@ -26,6 +34,7 @@ describe('OSS unified dev route helpers', () => {
 
   it('detects client Vite asset paths', () => {
     assert.strictEqual(isClientViteAssetPath('/@vite/client'), true);
+    assert.strictEqual(isClientViteAssetPath('/@react-refresh'), true);
     assert.strictEqual(isClientViteAssetPath('/src/main.jsx'), true);
     assert.strictEqual(isClientViteAssetPath('/_admin/@vite/client'), false);
   });

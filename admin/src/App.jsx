@@ -1,13 +1,12 @@
 import { useState, useEffect, useCallback, useRef } from 'react'
-import axios, { authHandlers } from '@/lib/api'
+import axios, { authHandlers, getAccountUrl, getDashboardUrl, getLoginUrl } from '@/lib/api'
 import { Menu, X, Github, LogOut, Settings, ListMusic, LayoutDashboard } from 'lucide-react'
 import BrandMark from './components/BrandMark'
-import { useDialog } from './components/DialogProvider'
+import AdminGateBrand from './components/AdminGateBrand'
+import ConfirmDialog from './components/ConfirmDialog'
 import { ThemeToggle } from './components/theme-toggle'
-import AdminLogin from './components/AdminLogin'
 import DeviceManagement from './components/DeviceManagement'
 import Configuration from './components/Configuration'
-import HostSettings from './components/HostSettings'
 import PrequeueManagement from './components/PrequeueManagement'
 import QrCode from './components/QrCode'
 import Stats from './components/Stats'
@@ -21,7 +20,9 @@ import DonationNudge from './components/DonationNudge'
 import { Button, buttonVariants } from './components/ui/button'
 import { cn } from '@/lib/utils'
 import { registerAdminMainScroll } from './lib/adminMainScroll'
-import { readUrlParam, resolveUrlSection, writeUrlParams } from '@shared/urlSection'
+import { readUrlParam, writeUrlParams } from '@shared/urlSection'
+import { TABS, resolveAdminRoute } from './lib/adminTabs'
+import usePageTitle from './lib/usePageTitle'
 import useAdminPendingCounts from './lib/useAdminPendingCounts'
 import PendingCountBadge from './lib/PendingCountBadge'
 
@@ -39,39 +40,25 @@ function displaySlug(slug) {
   }
 }
 
-const TABS = [
-  { id: 'live', label: 'Live queue' },
-  { id: 'spotify', label: 'Spotify' },
-  { id: 'songs', label: 'Song rules' },
-  { id: 'allowlist', label: 'Whitelist' },
-  { id: 'theme', label: 'Theme' },
-  { id: 'qr', label: 'QR code' },
-  { id: 'prequeue', label: 'Prequeue' },
-  { id: 'devices', label: 'Devices' },
-  { id: 'config', label: 'Configuration' },
-  { id: 'host', label: 'Host settings' },
-  { id: 'stats', label: 'Statistics' },
-  { id: 'danger', label: 'Danger zone' }
-]
-const TAB_IDS = TABS.map((tab) => tab.id)
-
 function App() {
   const isDemoMode = import.meta.env.VITE_DEMO_MODE === 'true'
   const [authReady, setAuthReady] = useState(false)
   const [authenticated, setAuthenticated] = useState(false)
   const { counts: pendingCounts } = useAdminPendingCounts(authReady && authenticated && !isDemoMode)
-  const [totpRequired, setTotpRequired] = useState(false)
   const [authError, setAuthError] = useState('')
+  const [notOwner, setNotOwner] = useState(null)
+  const [confirmLogout, setConfirmLogout] = useState(false)
   const [loggingOut, setLoggingOut] = useState(false)
   const [activeTab, setActiveTab] = useState(() => {
-    return resolveUrlSection(readUrlParam('p'), TAB_IDS, 'live')
+    const route = resolveAdminRoute(readUrlParam('p'), readUrlParam('s'))
+    writeUrlParams(route)
+    return route.p
   })
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const [instanceName, setInstanceName] = useState('')
   const [spotifyConnected, setSpotifyConnected] = useState(null)
   const [instanceMissing, setInstanceMissing] = useState(false)
   const mainRef = useRef(null)
-  const dialog = useDialog()
   const slug = axios.defaults.baseURL?.replace(/^\//, '') || ''
   const [queueUrl, setQueueUrl] = useState('')
   const [configDirty, setConfigDirty] = useState(false)
@@ -95,43 +82,37 @@ function App() {
     }
   }, [])
 
-  const goToAccountSignIn = useCallback(() => {
-    const returnTo = `${window.location.pathname}${window.location.search}`
-    window.location.replace(`/account/login?admin=${encodeURIComponent(returnTo)}`)
-  }, [])
+  const loginHref = () => getLoginUrl(`${window.location.pathname}${window.location.search}`)
 
   const refreshSession = useCallback(async () => {
     setAuthError('')
     setInstanceMissing(false)
+    setNotOwner(null)
+    if (isDemoMode) {
+      setAuthenticated(true)
+      setInstanceName('Demo')
+      setAuthReady(true)
+      return
+    }
     try {
       const { data } = await axios.get('/api/admin/session')
-      if (!isDemoMode && !data.authenticated) {
-        if (!data.signedIn) {
-          goToAccountSignIn()
-          return
-        }
-        setAuthError('Your account cannot manage this queue.')
-      }
       setAuthenticated(!!data.authenticated)
-      if (data.instance?.displayName) setInstanceName(data.instance.displayName)
-      setTotpRequired(!!data.totpRequired)
+      if (!data.authenticated && (data.notInstanceOwner || data.signedIn)) {
+        setNotOwner({ email: data.user?.email || '' })
+      }
+      if (data.instance) {
+        setInstanceName(data.instance.displayName || '')
+        setSpotifyConnected(!!data.instance.spotifyConnected)
+      }
     } catch (err) {
       setAuthenticated(false)
-      setTotpRequired(false)
-      if (!isDemoMode && err.response?.status === 404) setInstanceMissing(true)
-      else if (!isDemoMode) setAuthError(err.response?.data?.error || 'Could not reach the SpotiQueue server.')
+      if (err.response?.status === 404) setInstanceMissing(true)
+      else setAuthError(err.response?.data?.error || 'Could not reach the SpotiQueue server.')
     }
     setAuthReady(true)
-  }, [goToAccountSignIn, isDemoMode])
+  }, [isDemoMode])
 
-  useEffect(() => {
-    if (!instanceMissing) return undefined
-    const previous = document.title
-    document.title = 'Queue not found · SpotiQueue'
-    return () => {
-      document.title = previous
-    }
-  }, [instanceMissing])
+  usePageTitle(instanceMissing ? 'Queue not found' : `Admin - ${instanceName || slug || 'Queue'}`)
 
   useEffect(() => {
     refreshSession()
@@ -139,13 +120,16 @@ function App() {
 
   useEffect(() => {
     authHandlers.onUnauthorized = () => {
-      if (isDemoMode) setAuthenticated(false)
-      else goToAccountSignIn()
+      if (isDemoMode) return
+      setAuthenticated(false)
+      setConfigDirty(false)
+      setLeavePrompt(null)
+      setSidebarOpen(false)
     }
     return () => {
       authHandlers.onUnauthorized = null
     }
-  }, [goToAccountSignIn, isDemoMode])
+  }, [isDemoMode])
 
   useEffect(() => {
     if (!sidebarOpen) return
@@ -159,20 +143,52 @@ function App() {
   useEffect(() => {
     if (!authenticated) return undefined
     let cancelled = false
-    if (!isDemoMode) {
+    if (isDemoMode) {
+      axios.get('/api/auth/status')
+        .then(({ data }) => { if (!cancelled) setSpotifyConnected(!!data?.connected) })
+        .catch(() => {})
+    } else {
       axios.get('/api/admin/client-url')
         .then(({ data }) => { if (!cancelled) setQueueUrl((data?.url || '').trim()) })
         .catch(() => {})
     }
-    axios.get('/api/auth/status')
-      .then(({ data }) => { if (!cancelled) setSpotifyConnected(!!data?.connected) })
-      .catch(() => {})
     return () => { cancelled = true }
-  }, [authenticated, activeTab, isDemoMode, settingsVersion])
+  }, [authenticated, isDemoMode, settingsVersion])
+
+  // Mount the other tabs in the background so switching is instant.
+  useEffect(() => {
+    if (!authenticated) return undefined
+    const others = TABS.map((t) => t.id)
+    let i = 0
+    let cancelled = false
+    let timer
+    const idle = typeof requestIdleCallback === 'function'
+    const warmNext = () => {
+      if (cancelled || i >= others.length) return
+      const id = others[i++]
+      setWarmedTabs((prev) => (prev.has(id) ? prev : new Set(prev).add(id)))
+      timer = idle ? requestIdleCallback(warmNext, { timeout: 600 }) : setTimeout(warmNext, 60)
+    }
+    timer = setTimeout(() => {
+      timer = idle ? requestIdleCallback(warmNext, { timeout: 600 }) : setTimeout(warmNext, 60)
+    }, 120)
+    return () => {
+      cancelled = true
+      clearTimeout(timer)
+      if (idle) cancelIdleCallback(timer)
+    }
+  }, [authenticated])
 
   useEffect(() => {
     mainRef.current?.scrollTo(0, 0)
   }, [activeTab])
+
+  useEffect(() => {
+    if (!leavePrompt || leaveBusy) return undefined
+    const onKey = (e) => { if (e.key === 'Escape') setLeavePrompt(null) }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [leavePrompt, leaveBusy])
 
   useEffect(() => {
     if (!sidebarOpen) return undefined
@@ -181,34 +197,25 @@ function App() {
     return () => window.removeEventListener('keydown', onKey)
   }, [sidebarOpen])
 
-  const handleLoginSuccess = () => {
-    setAuthenticated(true)
-    refreshSession()
-  }
-
   const handleLogout = async () => {
-    setSidebarOpen(false)
-    const confirmed = await dialog.confirm({
-      title: 'Log out?',
-      body: 'You will need to sign in again to manage this queue.',
-      confirmLabel: 'Log out',
-      danger: true
-    })
-    if (!confirmed) return
     setLoggingOut(true)
     try {
       await axios.post('/api/admin/logout')
     } catch {
       /* ignore */
     }
-    if (!isDemoMode) {
-      window.location.replace('/account/login')
-      return
-    }
-    setLoggingOut(false)
-    setAuthenticated(false)
+    window.location.replace(getLoginUrl())
   }
 
+  const switchAccount = async () => {
+    setLoggingOut(true)
+    try {
+      await axios.post('/api/admin/logout')
+    } catch {
+      /* ignore */
+    }
+    window.location.href = loginHref()
+  }
 
   const tabs = TABS
 
@@ -258,7 +265,8 @@ function App() {
   const keptPanel = (id, node) => {
     if (!warmedTabs.has(id)) return null
     const active = activeTab === id
-    return <div key={`${id}-${settingsVersion}`} className={active ? 'w-full' : 'hidden'} hidden={!active}>{node}</div>
+    const version = id === 'danger' ? 0 : settingsVersion
+    return <div key={`${id}-${version}`} className={active ? 'panel-enter w-full' : 'hidden'} hidden={!active} aria-hidden={!active}>{node}</div>
   }
 
   const pendingCountForTab = (tabId) => {
@@ -278,7 +286,9 @@ function App() {
         'relative min-h-[44px] shrink-0 rounded-lg px-3 py-2.5 text-left text-sm font-medium transition-colors touch-manipulation md:min-h-0 md:py-2',
         activeTab === tab.id
           ? 'bg-accent text-foreground before:absolute before:inset-y-2 before:left-0 before:w-0.5 before:rounded-full before:bg-primary'
-          : 'text-muted-foreground hover:bg-accent/60 hover:text-foreground'
+          : tab.id === 'danger'
+            ? 'text-destructive/90 hover:bg-destructive/10 hover:text-destructive'
+            : 'text-muted-foreground hover:bg-accent/60 hover:text-foreground'
       )}
     >
       <span className="flex items-center gap-2">
@@ -295,26 +305,28 @@ function App() {
     <div className="space-y-2">
       {!isDemoMode && (
         <>
-          <a href="/account/dashboard" onClick={guardedHref('/account/dashboard')} className={footerLink}>
+          <a href={getDashboardUrl()} onClick={guardedHref(getDashboardUrl())} className={footerLink}>
             <LayoutDashboard className="h-4 w-4 shrink-0" aria-hidden />
             Dashboard
           </a>
-          <a href="/account/settings" onClick={guardedHref('/account/settings')} className={footerLink}>
+          <a href={getAccountUrl()} onClick={guardedHref(getAccountUrl())} className={footerLink}>
             <Settings className="h-4 w-4 shrink-0" aria-hidden />
             System settings
           </a>
         </>
       )}
       <div className="border-t border-border/80 pt-2">
+        {!isDemoMode && (
         <button
           type="button"
-          onClick={handleLogout}
+          onClick={() => { setSidebarOpen(false); requestLeave(() => setConfirmLogout(true)) }}
           disabled={loggingOut}
           className="flex min-h-[44px] w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:opacity-50 md:min-h-0"
         >
           <LogOut className="h-4 w-4 shrink-0" aria-hidden />
           {loggingOut ? 'Signing out…' : 'Log out'}
         </button>
+        )}
         <a
           href="https://github.com/stroepwafel/spotiqueue"
           target="_blank"
@@ -331,12 +343,13 @@ function App() {
   const brand = (
     <>
       <BrandMark size="sm" />
-      <span className="shrink-0 font-display text-sm font-semibold tracking-tight text-primary max-sm:sr-only">SpotiQueue</span>
+      <span className="shrink-0 font-display text-sm font-semibold tracking-tight text-primary">SpotiQueue</span>
     </>
   )
 
   return (
     <div
+      id="admin-shell"
       className="product-shell fixed left-0 right-0 top-0 z-0 flex min-h-0 flex-col overflow-hidden"
       style={{
         height: 'var(--vh, 100dvh)',
@@ -353,7 +366,7 @@ function App() {
       ) : instanceMissing ? (
         <>
           <header className="relative flex shrink-0 items-center justify-between gap-2 border-b border-border/80 bg-background px-4 py-3 pt-safe pl-safe pr-safe">
-            <a href="/account/dashboard" title="SpotiQueue dashboard" aria-label="SpotiQueue dashboard" className="flex min-w-0 items-center gap-2.5 rounded-md">
+            <a href={getDashboardUrl()} title="SpotiQueue dashboard" aria-label="SpotiQueue dashboard" className="flex min-w-0 items-center gap-2.5 rounded-md">
               <BrandMark size="sm" />
               <span className="truncate font-display text-sm font-semibold tracking-tight text-primary">SpotiQueue</span>
             </a>
@@ -365,40 +378,51 @@ function App() {
             <p className="max-w-sm text-sm text-muted-foreground">
               There is no queue at <span className="break-all font-mono text-foreground">/{displaySlug(slug)}</span>.
             </p>
-            <a href="/account/dashboard" data-press className={cn(buttonVariants(), 'mt-2')}>Go to dashboard</a>
+            <a href={getDashboardUrl()} data-press className={cn(buttonVariants(), 'mt-2')}>Go to dashboard</a>
           </main>
         </>
-      ) : !authenticated && !isDemoMode ? (
+      ) : !authenticated ? (
         <div className="relative flex min-h-0 flex-1 flex-col items-center justify-center overflow-y-auto p-6">
-          <div className="w-full max-w-md space-y-6 text-center">
-            <div className="flex items-center justify-center gap-3">
-              <BrandMark size="hero" />
-              <span className="font-display text-3xl font-bold tracking-tight text-primary">SpotiQueue</span>
-            </div>
+          <div className="panel-enter w-full max-w-md space-y-6 text-center">
+            <AdminGateBrand />
             <div className="space-y-2">
-              <h1 className="font-display text-2xl font-semibold tracking-tight sm:text-3xl">Queue admin</h1>
-              <p role="alert" className="text-sm text-muted-foreground">{authError || 'Could not open this queue.'}</p>
+              <h1 className="font-display text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">Instance admin</h1>
+              {notOwner ? (
+                <p className="text-sm text-muted-foreground" role="alert">
+                  {notOwner.email ? (
+                    <>You're signed in as <span className="font-medium text-foreground">{notOwner.email}</span>. This account can't manage this queue.</>
+                  ) : "You're signed in, but this account can't manage this queue."}
+                </p>
+              ) : authError ? (
+                <p role="alert" className="text-sm text-muted-foreground">{authError}</p>
+              ) : (
+                <p className="text-sm text-muted-foreground">Sign in with the SpotiQueue account that owns this queue.</p>
+              )}
             </div>
             <div className="flex flex-col gap-2">
-              <a href="/account/dashboard" className={cn(buttonVariants(), 'w-full')}>Go to dashboard</a>
-              <Button type="button" variant="outline" className="w-full" onClick={() => { setAuthReady(false); refreshSession() }}>Try again</Button>
+              {notOwner ? (
+                <>
+                  <Button type="button" className="w-full" disabled={loggingOut} onClick={switchAccount}>
+                    {loggingOut ? 'Signing out…' : 'Use a different account'}
+                  </Button>
+                  <a href={getDashboardUrl()} className={cn(buttonVariants({ variant: 'outline' }), 'w-full')}>Go to dashboard</a>
+                </>
+              ) : (
+                <>
+                  {authError && (
+                    <Button type="button" variant="outline" className="w-full" onClick={() => { setAuthReady(false); refreshSession() }}>Try again</Button>
+                  )}
+                  <a href={loginHref()} data-press className={cn(buttonVariants(), 'w-full')}>Sign in</a>
+                </>
+              )}
             </div>
           </div>
-        </div>
-      ) : !authenticated ? (
-        <div className="relative flex min-h-0 flex-1 flex-col overflow-y-auto overflow-x-hidden overscroll-y-contain scroll-pb-8 [-webkit-overflow-scrolling:touch]">
-          {isDemoMode && (
-            <div className="bg-amber-500/90 text-amber-950 text-center text-xs sm:text-sm py-1.5 px-3 shrink-0">
-              Demo mode. The admin password is <strong>demo</strong> and data is stored locally in your browser.
-            </div>
-          )}
-          <AdminLogin totpRequired={totpRequired} onSuccess={handleLoginSuccess} />
         </div>
       ) : (
         <>
           {isDemoMode && (
             <div className="relative bg-amber-500/90 text-amber-950 text-center text-xs sm:text-sm py-1.5 px-3 shrink-0">
-              Demo mode. The guest UI uses browser storage and the admin password is <strong>demo</strong>.{' '}
+              Demo mode. Changes stay in this browser.{' '}
               <a href={queueHref} className="underline font-medium">
                 Open guest app
               </a>
@@ -420,7 +444,7 @@ function App() {
                 {isDemoMode ? (
                   <div className="flex shrink-0 items-center gap-2.5">{brand}</div>
                 ) : (
-                  <a href="/account/dashboard" onClick={guardedHref('/account/dashboard')} title="SpotiQueue dashboard" aria-label="SpotiQueue dashboard" className="flex shrink-0 items-center gap-2.5 rounded-md">
+                  <a href={getDashboardUrl()} onClick={guardedHref(getDashboardUrl())} title="SpotiQueue dashboard" aria-label="SpotiQueue dashboard" className="flex shrink-0 items-center gap-2.5 rounded-md">
                     {brand}
                   </a>
                 )}
@@ -434,14 +458,14 @@ function App() {
               {spotifyConnected != null && (
                 <span
                   className={cn(
-                    'hidden rounded-full border px-2 py-0.5 text-xs font-medium lg:inline',
+                    'hidden whitespace-nowrap rounded-full border px-2 py-0.5 text-[11px] font-medium sm:inline',
                     spotifyConnected
                       ? 'border-primary/30 bg-primary/10 text-primary'
                       : 'border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-200'
                   )}
-                  title="Spotify account for this queue"
+                  title="Spotify user account for this queue"
                 >
-                  {spotifyConnected ? 'Spotify connected' : 'Spotify not connected'}
+                  {spotifyConnected ? 'Spotify signed in' : 'Spotify not signed in'}
                 </span>
               )}
               <a
@@ -497,6 +521,13 @@ function App() {
                 'min-h-0 min-w-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-y-contain p-3 pb-safe sm:p-4 lg:p-5 [-webkit-overflow-scrolling:touch]',
                 activeTab === 'config' && configDirty && 'scroll-pb-[calc(9rem+env(safe-area-inset-bottom,0px))] pb-[calc(9rem+env(safe-area-inset-bottom,0px))]'
               )}>
+              {keptPanel('spotify', <SpotifyConnect active={activeTab === 'spotify'} onStatusChange={setSpotifyConnected} />)}
+              {keptPanel('queue', <LiveQueue active={activeTab === 'queue'} />)}
+              {keptPanel('qr', <QrCode onUrlChange={isDemoMode ? undefined : setQueueUrl} />)}
+              {keptPanel('prequeue', <PrequeueManagement active={activeTab === 'prequeue'} />)}
+              {keptPanel('devices', <DeviceManagement active={activeTab === 'devices'} />)}
+              {keptPanel('allowlist', <GuestAllowlist active={activeTab === 'allowlist'} />)}
+              {keptPanel('songs', <SongLists active={activeTab === 'songs'} />)}
               {keptPanel('theme', <Theming active={activeTab === 'theme'} />)}
               {keptPanel('config', (
                 <Configuration
@@ -506,20 +537,21 @@ function App() {
                   onIdentityChange={setInstanceName}
                 />
               ))}
-              <div key={activeTab} className="panel-enter w-full">
-                {activeTab === 'live' && <LiveQueue />}
-                {activeTab === 'spotify' && <SpotifyConnect onStatusChange={setSpotifyConnected} />}
-                {activeTab === 'songs' && <SongLists />}
-                {activeTab === 'allowlist' && <GuestAllowlist />}
-                {activeTab === 'qr' && <QrCode onUrlChange={isDemoMode ? undefined : setQueueUrl} />}
-                {activeTab === 'prequeue' && <PrequeueManagement />}
-                {activeTab === 'devices' && <DeviceManagement />}
-                {activeTab === 'host' && <HostSettings />}
-                {activeTab === 'stats' && <Stats />}
-                {activeTab === 'danger' && <DangerZone onSettingsReset={() => setSettingsVersion((v) => v + 1)} />}
-              </div>
+              {keptPanel('stats', <Stats active={activeTab === 'stats'} />)}
+              {keptPanel('danger', <DangerZone active={activeTab === 'danger'} onSettingsReset={() => setSettingsVersion((v) => v + 1)} />)}
             </main>
           </div>
+
+          <ConfirmDialog
+            open={confirmLogout}
+            title="Log out?"
+            body="You'll need to sign in again to manage this queue."
+            confirmLabel="Log out"
+            danger
+            busy={loggingOut}
+            onConfirm={handleLogout}
+            onClose={() => setConfirmLogout(false)}
+          />
 
           {leavePrompt && (
             <div className="fixed inset-0 z-[70] flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="unsaved-config-title">

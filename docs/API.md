@@ -75,7 +75,6 @@ The guest device comes only from the `fingerprint_id` cookie. Ids in the request
 |--------|------|---------|
 | POST | `/admin/logout` | End the account session |
 | GET | `/admin/session` | Admin session state |
-| GET/PUT | `/admin/host` | Install-wide host settings and integration status |
 | GET | `/admin/devices`, `/admin/devices/:id` | Devices with `status`, `sort` and `order`, and one device with its queue history |
 | POST | `/admin/devices/:id/block`, `/admin/devices/:id/unblock` | Block or unblock a device |
 | POST | `/admin/devices/:id/reset-cooldown`, `/admin/devices/reset-all-cooldowns` | Reset cooldowns |

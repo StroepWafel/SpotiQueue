@@ -4,11 +4,7 @@ const { getConfig } = require('../utils/config');
 const { requireAdminSession, resolveAdminAuth } = require('../middleware/adminSession');
 const { clearSessionCookie } = require('../utils/sessionCookies');
 const { routeHandler, readString } = require('../utils/routeHandler');
-const { buildInstanceQueueUrl, getPublicOrigin, getSpotifyAccountRedirectUri } = require('../utils/domains');
-const { getResolvedPlatformSetting, applyAccountSettingsPatch } = require('../utils/platformSettings');
-const { resolveSpotifyAppCredentials } = require('../utils/spotifyAppCredentials');
-const { isGithubOAuthConfigured, isGoogleOAuthConfigured } = require('../utils/guest-auth');
-const { isSmtpConfigured } = require('../utils/email');
+const { buildInstanceQueueUrl } = require('../utils/domains');
 const { buildInstanceStats } = require('../utils/instanceStats');
 const logger = require('../utils/logger');
 
@@ -46,6 +42,15 @@ router.get('/session', routeHandler('admin_session_failed', 'Could not load your
   res.set('Cache-Control', 'no-store');
   const auth = await resolveAdminAuth(req);
   const payload = { authenticated: auth.authenticated, authMethod: auth.authMethod, signedIn: auth.signedIn };
+  if (auth.signedIn) {
+    const user = await queryOne('SELECT email, role, theme, compact_mode FROM users WHERE id = $1', [req.session.userId]);
+    if (auth.authenticated && user) {
+      payload.user = { email: user.email, role: user.role, theme: user.theme || 'system', compactMode: !!user.compact_mode };
+    } else if (!auth.authenticated) {
+      payload.notInstanceOwner = true;
+      payload.user = user ? { email: user.email } : null;
+    }
+  }
   if (auth.authenticated && req.instance) {
     payload.instance = {
       slug: req.instance.slug,
@@ -65,60 +70,6 @@ const guestAllowlistRouter = require('./guest-allowlist');
 router.use('/songs', songListsAdmin);
 router.use('/', adminLiveQueue);
 router.use(guestAllowlistRouter);
-
-const HOST_SETTING_KEYS = ['log_level', 'session_remember_days', 'spotify_account_redirect_uri'];
-
-async function hostSettingsPayload(instance) {
-  const settings = {};
-  for (const key of HOST_SETTING_KEYS) settings[key] = (await getResolvedPlatformSetting(key)) || '';
-  const [spotify, google, github, smtp, spotifyRedirectUri] = await Promise.all([
-    resolveSpotifyAppCredentials(instance),
-    isGoogleOAuthConfigured(),
-    isGithubOAuthConfigured(),
-    isSmtpConfigured(),
-    getSpotifyAccountRedirectUri()
-  ]);
-  return {
-    settings,
-    spotifyRedirectUri,
-    integrations: { spotify: !!(spotify.clientId && spotify.clientSecret), google, github, smtp },
-    runtime: {
-      publicOrigin: getPublicOrigin(),
-      port: process.env.PORT || '5000',
-      nodeEnv: process.env.NODE_ENV || 'development',
-      databaseConfigured: !!process.env.DATABASE_URL,
-      sessionSecretConfigured: !!process.env.SESSION_SECRET,
-      encryptionKeyConfigured: !!process.env.ENCRYPTION_KEY
-    }
-  };
-}
-
-router.get('/host', routeHandler('admin_host_load_failed', 'Could not load host settings', async (req, res) => {
-  res.set('Cache-Control', 'no-store');
-  res.json(await hostSettingsPayload(req.instance));
-}));
-
-router.put('/host', routeHandler('admin_host_save_failed', 'Could not save host settings', async (req, res) => {
-  const body = req.body;
-  if (!body || typeof body !== 'object' || Array.isArray(body)) {
-    return res.status(400).json({ error: 'Settings object required' });
-  }
-  const unknown = Object.keys(body).filter((key) => !HOST_SETTING_KEYS.includes(key));
-  if (unknown.length) return res.status(400).json({ error: `Unknown host setting: ${unknown[0]}` });
-  for (const key of ['log_level', 'session_remember_days']) {
-    if (body[key] !== undefined && String(body[key] ?? '').trim() === '') {
-      return res.status(400).json({ error: 'Enter a value for this setting', field: key });
-    }
-  }
-  try {
-    const changed = await applyAccountSettingsPatch(body);
-    logger.info('admin_host_settings_updated', { userId: req.session.userId, changed });
-  } catch (err) {
-    if (err.status === 400) return res.status(400).json({ error: err.message, field: err.field });
-    throw err;
-  }
-  res.json({ success: true, ...(await hostSettingsPayload(req.instance)) });
-}));
 
 router.get('/devices', routeHandler('instance_devices_failed', 'Could not complete the device request', async (req, res) => {
   const instanceId = req.instanceId;

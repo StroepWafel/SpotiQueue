@@ -61,6 +61,15 @@ describe('admin configuration, identity and danger zone', { skip }, () => {
     assert.deepEqual(session.body.instance, { slug: 'renamed', displayName: q.slug, spotifyConnected: true });
     assert.equal((await app.owner('/renamed/api/admin/client-url')).body.url, 'http://localhost:3000/renamed');
     assert.equal((await app.client()('/renamed/api/admin/session')).body.instance, undefined);
+    assert.ok(session.body.user.email);
+    assert.equal(typeof session.body.user.compactMode, 'boolean');
+    const stranger = await app.db.queryOne(
+      `INSERT INTO users (email, password_hash, role) VALUES ('stranger@example.com', 'x', 'user') RETURNING id`
+    );
+    await app.db.query('UPDATE instances SET owner_user_id = $1 WHERE slug = $2', [stranger.id, 'renamed']);
+    const denied = await app.owner('/renamed/api/admin/session');
+    assert.equal(denied.body.notInstanceOwner, true);
+    assert.deepEqual(denied.body.user, { email: session.body.user.email });
   });
 
   it('requires the slug for danger zone resets', async () => {

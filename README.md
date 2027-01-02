@@ -144,15 +144,15 @@ Install-wide settings live in **Account > Settings**:
 
 Queue settings live in `/{slug}/admin`:
 
-- **Live queue**: Skip tracks, pause playback and clear the queue
 - **Spotify**: Connect or disconnect the Spotify account for this queue
-- **Song rules**: Manage the whitelist, the blacklist and guest song requests
-- **Allow / block guests**: Invite-only access
-- **Theme** and **QR Code**: Built-in and custom guest page themes, and a scannable link
+- **Live queue**: Skip tracks, pause playback and clear the queue
+- **QR Code**: A scannable link to the guest page
 - **Prequeue**: Approve or decline requests
 - **Devices**: Block devices and reset cooldowns
+- **Whitelist**: Invite-only access for approved guests
+- **Song rules**: Manage the whitelist, the blacklist and guest song requests
+- **Theme**: Built-in and custom guest page themes
 - **Configuration**: Queue name and URL, cooldowns, voting, guest sign-in, filtering and display options
-- **Host settings**: The install-wide host settings and integration status
 - **Statistics**: Queue attempts, guest activity, top tracks, votes and queue depth over 24 hours, 7 days or 30 days
 - **Danger zone**: Reset settings, clear guest data or delete the queue
 

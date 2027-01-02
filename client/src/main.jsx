@@ -66,9 +66,9 @@ function RootSlugGuard({ children }) {
 function routeKind() {
   if (typeof window === 'undefined') return 'queue'
   const parts = window.location.pathname.split('/').filter(Boolean)
-  const last = parts.length > 1 || import.meta.env.VITE_DEMO_MODE === 'true' ? parts[parts.length - 1] : ''
-  if (last === 'display' || last === 'bigscreen') return 'bigscreen'
-  if (last === 'songs') return 'songs'
+  const page = import.meta.env.VITE_DEMO_MODE === 'true' ? parts[parts.length - 1] : parts.length === 2 ? parts[1] : ''
+  if (page === 'display' || page === 'bigscreen') return 'bigscreen'
+  if (page === 'songs') return 'songs'
   return 'queue'
 }
 

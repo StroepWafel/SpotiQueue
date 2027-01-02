@@ -14,7 +14,7 @@ import {
 } from 'react'
 import { createPortal } from 'react-dom'
 import axios, { getInstanceSlug } from '@/lib/api'
-import useUrlSection from '@/lib/useUrlSection'
+import useUrlSection, { useSectionChoice } from '@/lib/useUrlSection'
 import { Card, CardContent } from './ui/card'
 import { Button } from './ui/button'
 import { Input } from './ui/input'
@@ -540,6 +540,7 @@ const Configuration = forwardRef(function Configuration({ onDirtyChange, onIdent
 
   const [urlSection, setUrlSection] = useUrlSection(SECTION_KEYS, '', active)
   const initialSectionRef = useRef(urlSection)
+  useSectionChoice(SECTION_KEYS, 'config-', setUrlSection, active)
 
   const toggleSection = useCallback((sectionId) => {
     if (openSections[sectionId] === false) setUrlSection(sectionId.replace('config-', ''))
@@ -619,9 +620,10 @@ const Configuration = forwardRef(function Configuration({ onDirtyChange, onIdent
     loadConfig()
   }, [loadConfig])
 
+  // Other tabs change some of the same settings, so reload on each visit.
   useEffect(() => {
-    loadConfig()
-  }, [loadConfig])
+    if (active) loadConfig()
+  }, [active, loadConfig])
 
   useEffect(() => {
     const section = initialSectionRef.current
@@ -893,7 +895,7 @@ const Configuration = forwardRef(function Configuration({ onDirtyChange, onIdent
                 settingKey="guest_whitelist_enabled"
                 dirty={isKeyDirty('guest_whitelist_enabled')}
                 label="Invite-only allowlist"
-                help="Only guests on the Allowlist tab can queue or vote."
+                help="Only guests on the Whitelist tab can queue or vote."
               >
                 <Switch
                   checked={draft.guest_whitelist_enabled === 'true'}
@@ -1259,7 +1261,7 @@ const Configuration = forwardRef(function Configuration({ onDirtyChange, onIdent
             </div>
           </div>
         </footer>,
-        document.body
+        document.getElementById('admin-shell') || document.body
       )}
     </ConfigCollapseContext.Provider>
   )
