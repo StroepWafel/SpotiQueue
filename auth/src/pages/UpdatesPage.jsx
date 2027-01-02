@@ -3,6 +3,7 @@ import api, { apiError } from '@/lib/api'
 import usePageTitle from '@/lib/usePageTitle'
 import { useSession } from '@/lib/session'
 import { useUpdates } from '@/lib/updates'
+import { isTestUpdateRun, updateRunningNotice } from '@/lib/updateRunningNotice'
 import { externalLinkProps } from '@/lib/externalLink'
 import { formatDisplayDate } from '@/lib/display'
 import { SettingsRow, SettingsSection } from '@/lib/settingsPanel'
@@ -32,7 +33,7 @@ function Command({ children }) {
 function LastRun({ run }) {
   if (!run || run.status === 'running') return null
   const when = formatDisplayDate(run.finishedAt || run.startedAt)
-  const test = run.fake || run.ref === 'test'
+  const test = isTestUpdateRun(run)
   if (run.status === 'succeeded') {
     return (
       <p className="text-sm text-muted-foreground">
@@ -136,6 +137,7 @@ export default function UpdatesPage() {
     try {
       await api.post('/api/platform/releases/trigger-update', {})
       setUpdating(true)
+      await load({ quiet: true })
     } finally {
       setConfirmUpdate(false)
     }
@@ -205,9 +207,7 @@ export default function UpdatesPage() {
 
                 {updating ? (
                   <Notice tone="warning">
-                    {testUpdate || updater.lastRun?.fake || updater.lastRun?.ref === 'test'
-                      ? 'Running a test update. This page reloads when it finishes. The current version stays installed.'
-                      : 'Updating SpotiQueue. This page reloads when the update finishes.'}
+                    {updateRunningNotice({ testUpdate, lastRun: updater.lastRun })}
                   </Notice>
                 ) : (
                   <>
@@ -225,7 +225,7 @@ export default function UpdatesPage() {
                         {testUpdate ? 'Install test update' : `Update to ${targetLabel}`}
                       </button>
                     ) : null}
-                    <LastRun run={testUpdate || !(updater.lastRun?.fake || updater.lastRun?.ref === 'test') ? updater.lastRun : null} />
+                    <LastRun run={testUpdate || !isTestUpdateRun(updater.lastRun) ? updater.lastRun : null} />
                   </>
                 )}
               </section>
