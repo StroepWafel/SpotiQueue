@@ -29,8 +29,7 @@ const TOGGLE_KEYS = {
 const TOGGLES = {
   uiUpdateEnabled: { env: 'OSS_UI_UPDATE_ENABLED', fallback: true },
   autoUpdateEnabled: { env: 'OSS_AUTO_UPDATE_ENABLED', fallback: false },
-  trackMainEnabled: { env: 'OSS_TRACK_MAIN_ENABLED', fallback: false },
-  fakeUpdateEnabled: { env: 'OSS_FAKE_UPDATE_ENABLED', fallback: false }
+  trackMainEnabled: { env: 'OSS_TRACK_MAIN_ENABLED', fallback: false }
 };
 
 function fail(status, message, code) {
@@ -54,7 +53,14 @@ async function getOssUpdateSettings() {
     out[name] = resolveToggle(await getPlatformSetting(TOGGLE_KEYS[name]), process.env[env], fallback);
   }
   out.webhookSecretConfigured = !!(await getWebhookSecret());
+  out.fakeUpdateEnabled = (await getPlatformSetting(TOGGLE_KEYS.fakeUpdateEnabled)) === 'true';
   return out;
+}
+
+/** Turn the hidden test update on or off. Only the checkout commands call this. */
+async function setFakeUpdateEnabled(enabled) {
+  await setPlatformSetting(TOGGLE_KEYS.fakeUpdateEnabled, enabled ? 'true' : 'false');
+  return !!enabled;
 }
 
 async function applyOssUpdateSettings(patch) {
@@ -401,6 +407,7 @@ function startAutoUpdateCheck() {
 
 module.exports = {
   getOssUpdateSettings,
+  setFakeUpdateEnabled,
   applyOssUpdateSettings,
   getWebhookSecret,
   verifyWebhookSignature,

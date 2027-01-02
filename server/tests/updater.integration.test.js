@@ -234,7 +234,8 @@ describe('release notes and updater', { skip }, () => {
     const beforeUsers = (await app.db.queryOne('SELECT count(*)::int AS n FROM users')).n;
     const beforeMigrations = (await app.db.query('SELECT name FROM schema_migrations ORDER BY name')).rows.map((r) => r.name);
 
-    assert.equal((await settings({ fakeUpdateEnabled: true })).status, 200);
+    assert.equal((await settings({ fakeUpdateEnabled: true })).status, 400);
+    await updater.setFakeUpdateEnabled(true);
     const status = (await api('/status')).body;
     assert.equal(status.settings.fakeUpdateEnabled, true);
     assert.equal(status.updateAvailable, true);
@@ -272,14 +273,33 @@ describe('release notes and updater', { skip }, () => {
   });
 
   it('does not auto-update or follow a webhook while the fake update setting is on', async () => {
-    await settings({ fakeUpdateEnabled: true, autoUpdateEnabled: true, trackMainEnabled: true, webhookSecret: 'hook' });
+    await updater.setFakeUpdateEnabled(true);
+    await settings({ autoUpdateEnabled: true, trackMainEnabled: true, webhookSecret: 'hook' });
     assert.equal(await updater.checkForAutoUpdate(), false);
     assert.equal((await webhook({ ref: 'refs/heads/main' })).body.reason, 'fake_update');
     assert.equal(fs.existsSync(path.join(dir, 'update-state.json')), false);
   });
 
   it('still respects the update button while pretending', async () => {
-    await settings({ fakeUpdateEnabled: true, uiUpdateEnabled: false });
+    await updater.setFakeUpdateEnabled(true);
+    await settings({ uiUpdateEnabled: false });
     assert.equal((await api('/trigger-update', { body: {} })).status, 403);
+  });
+
+  it('turns the test update on and off from the checkout commands', async () => {
+    const { execFileSync } = require('child_process');
+    const root = path.join(__dirname, '../..');
+    const run = (mode) => execFileSync(process.execPath, ['scripts/fake-update.mjs', mode], {
+      cwd: root,
+      env: { ...process.env, DATABASE_URL: process.env.DATABASE_URL },
+      encoding: 'utf8'
+    });
+    assert.match(run('on'), /Test update is on/);
+    assert.equal((await api('/status')).body.settings.fakeUpdateEnabled, true);
+    assert.equal((await api('/status')).body.updateTarget.kind, 'test');
+    assert.match(run('off'), /Test update is off/);
+    const off = (await api('/status')).body;
+    assert.equal(off.settings.fakeUpdateEnabled, false);
+    assert.notEqual(off.updateTarget?.kind, 'test');
   });
 });

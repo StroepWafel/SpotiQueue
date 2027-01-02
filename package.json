@@ -19,6 +19,8 @@
     "smoke": "node scripts/smoke/run.mjs",
     "smoke:ci": "node scripts/smoke/ci.mjs",
     "update:prod": "bash scripts/update-prod.sh",
+    "fake-update:on": "node scripts/fake-update.mjs on",
+    "fake-update:off": "node scripts/fake-update.mjs off",
     "migrate": "node scripts/run-migrations.mjs"
   },
   "keywords": [

@@ -78,7 +78,10 @@ router.post('/acknowledge', requireWritablePlatformSession, routeHandler('oss_re
 router.patch('/settings', requireWritablePlatformSession, routeHandler('oss_update_settings_save_failed', 'Could not save update settings', async (req, res) => {
   const body = req.body || {};
   const patch = {};
-  for (const key of ['uiUpdateEnabled', 'autoUpdateEnabled', 'trackMainEnabled', 'fakeUpdateEnabled']) {
+  if (body.fakeUpdateEnabled !== undefined) {
+    return res.status(400).json({ error: 'The test update can only be turned on or off from the checkout.' });
+  }
+  for (const key of ['uiUpdateEnabled', 'autoUpdateEnabled', 'trackMainEnabled']) {
     if (body[key] === undefined) continue;
     if (typeof body[key] !== 'boolean') return res.status(400).json({ error: `${key} must be true or false` });
     patch[key] = body[key];

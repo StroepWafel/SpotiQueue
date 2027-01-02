@@ -146,7 +146,7 @@ export default function UpdatesPage() {
   const repoUrl = status ? `https://github.com/${status.repo}` : ''
   const updater = status?.updater || {}
   const target = status?.updateTarget
-  const testUpdate = target?.kind === 'test' || !!settings.fakeUpdateEnabled
+  const testUpdate = target?.kind === 'test'
   const targetLabel = testUpdate ? 'test update' : target?.kind === 'branch' ? 'main' : target?.ref
   const canUpdate = !!settings.uiUpdateEnabled && (!!updater.supported || testUpdate)
 
@@ -226,7 +226,7 @@ export default function UpdatesPage() {
                         {testUpdate ? 'Install test update' : `Update to ${targetLabel}`}
                       </button>
                     ) : null}
-                    <LastRun run={updater.lastRun} />
+                    <LastRun run={testUpdate || !(updater.lastRun?.fake || updater.lastRun?.ref === 'test') ? updater.lastRun : null} />
                   </>
                 )}
               </section>
@@ -266,17 +266,6 @@ export default function UpdatesPage() {
                     />
                   </SettingsRow>
                 ))}
-                <SettingsRow
-                  label="Pretend an update is available"
-                  help="Developer setting. Shows a test update on this page. Installing it runs through the usual progress and restart, then leaves the current version in place."
-                >
-                  <Switch
-                    checked={!!settings.fakeUpdateEnabled}
-                    onCheckedChange={(v) => toggle('fakeUpdateEnabled', v)}
-                    disabled={readOnly || !!busy}
-                    aria-label="Pretend an update is available"
-                  />
-                </SettingsRow>
                 {settings.trackMainEnabled && updater.supported ? (
                   <form
                     onSubmit={(e) => {
