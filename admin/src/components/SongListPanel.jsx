@@ -34,6 +34,31 @@ function sourceBadges({ manual, request, playlists }) {
   return badges
 }
 
+function SongSourceMarks({ entry, list }) {
+  return (
+    <div className="flex flex-wrap items-center gap-1.5">
+      {sourceBadges(entry).map((b) => (
+        <span key={b.label} className={cn('rounded-full px-2 py-0.5 text-xs font-medium', b.className)}>
+          {b.label}
+        </span>
+      ))}
+      {entry.in_other_list && (
+        <span className={cn('rounded-full px-2 py-0.5 text-xs font-medium',
+          list === 'allow'
+            ? 'bg-destructive/15 text-destructive'
+            : 'bg-primary/15 text-primary')}>
+          {list === 'allow' ? 'Also in blacklist' : 'Also in whitelist'}
+        </span>
+      )}
+      {entry.playlists ? (
+        <span className="text-xs text-muted-foreground" title={entry.playlists}>
+          {entry.playlists.length > 40 ? `${entry.playlists.slice(0, 40)}…` : entry.playlists}
+        </span>
+      ) : null}
+    </div>
+  )
+}
+
 /**
  * Whitelist / banlist manager. mode='allow' → whitelist, mode='deny' → banlist.
  * Mirrors the exact same UI for both lists.
@@ -388,23 +413,24 @@ export default function SongListPanel({ mode, active = true, layoutResetKey = ''
                     <img src={track.album_art} alt="" className="h-10 w-10 shrink-0 rounded-md object-cover" />
                   )}
                   <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-2 min-w-0">
-                      <div className="min-w-0 flex-1 truncate text-sm font-medium">
-                        {track.name}
-                        {track.explicit && <span className="ml-1 rounded bg-muted px-1 text-xs">E</span>}
-                      </div>
-                      <CopyTrackIdButton trackId={track.id} compact />
+                    <div className="truncate text-sm font-medium">
+                      {track.name}
+                      {track.explicit && <span className="ml-1 rounded bg-muted px-1 text-xs">E</span>}
                     </div>
                     <div className="truncate text-xs text-muted-foreground">{track.artists}</div>
                   </div>
-                  <Button
-                    size="sm"
-                    variant={list === 'deny' ? 'destructive' : 'default'}
-                    disabled={busyId === track.id}
-                    onClick={() => addTrackById(track.id)}
-                  >
-                    {list === 'deny' ? 'Ban' : 'Allow'}
-                  </Button>
+                  <div className="flex shrink-0 items-center gap-1.5">
+                    <CopyTrackIdButton trackId={track.id} compact />
+                    <Button
+                      size="sm"
+                      variant={list === 'deny' ? 'destructive' : 'default'}
+                      className="h-9 sm:h-9"
+                      disabled={busyId === track.id}
+                      onClick={() => addTrackById(track.id)}
+                    >
+                      {list === 'deny' ? 'Ban' : 'Allow'}
+                    </Button>
+                  </div>
                 </div>
               ))}
             </div>
@@ -415,7 +441,7 @@ export default function SongListPanel({ mode, active = true, layoutResetKey = ''
               <span className="h-px flex-1 bg-border" />
             </div>
 
-            <div className="flex gap-2">
+            <div className="flex items-center gap-2">
               <Input
                 value={trackIdInput}
                 onChange={(e) => setTrackIdInput(e.target.value)}
@@ -440,7 +466,7 @@ export default function SongListPanel({ mode, active = true, layoutResetKey = ''
             <p className="mb-4 text-sm text-muted-foreground">
               See whether a track ID or URL is whitelisted or banned anywhere.
             </p>
-            <form onSubmit={runCheck} className="flex gap-2">
+            <form onSubmit={runCheck} className="flex items-center gap-2">
               <Input
                 value={checkTrackId}
                 onChange={(e) => setCheckTrackId(e.target.value)}
@@ -610,64 +636,51 @@ export default function SongListPanel({ mode, active = true, layoutResetKey = ''
                 <table className="block w-full table-fixed text-sm sm:table">
                   <thead className="hidden sm:table-header-group">
                     <tr className="border-b">
-                      <th className="py-2 text-left font-medium w-[38%]">Song</th>
-                      <th className="py-2 text-left font-medium w-[30%]">Source</th>
-                      <th className="py-2 text-left font-medium w-[20%]">Added</th>
-                      <th className="py-2 text-left font-medium w-[12%]">Actions</th>
+                      <th className="py-2 text-left font-medium w-[32%]">Song</th>
+                      <th className="py-2 text-left font-medium w-[22%]">Source</th>
+                      <th className="py-2 text-left font-medium w-[24%]">Added</th>
+                      <th className="py-2 text-left font-medium w-[22%]">Actions</th>
                     </tr>
                   </thead>
                   <tbody className="block sm:table-row-group">
                     {entries.map((entry) => (
-                      <tr key={entry.track_id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 border-b py-3 align-top sm:table-row sm:py-0">
-                        <td className="col-span-2 min-w-0 sm:py-2">
+                      <tr key={entry.track_id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1.5 border-b py-3 align-middle sm:table-row sm:py-0">
+                        <td className="col-start-1 row-start-1 min-w-0 align-middle sm:py-2">
                           <div className="flex items-center gap-2.5">
                             {entry.album_art && (
                               <img src={entry.album_art} alt="" className="h-10 w-10 shrink-0 rounded-md object-cover" />
                             )}
                             <div className="min-w-0 flex-1">
-                              <div className="flex items-center gap-2 min-w-0">
-                                <div className="truncate font-medium flex-1">
-                                  {entry.track_name || entry.track_id}
-                                </div>
-                                <CopyTrackIdButton trackId={entry.track_id} compact />
+                              <div className="truncate font-medium">
+                                {entry.track_name || entry.track_id}
                               </div>
                               <div className="truncate text-xs text-muted-foreground">{entry.artist_name || '-'}</div>
                             </div>
                           </div>
                         </td>
-                        <td className="min-w-0 sm:py-2">
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            {sourceBadges(entry).map((b) => (
-                              <span key={b.label} className={cn('rounded-full px-2 py-0.5 text-xs font-medium', b.className)}>
-                                {b.label}
-                              </span>
-                            ))}
-                            {entry.in_other_list && (
-                              <span className={cn('rounded-full px-2 py-0.5 text-xs font-medium',
-                                list === 'allow'
-                                  ? 'bg-destructive/15 text-destructive'
-                                  : 'bg-primary/15 text-primary')}>
-                                {list === 'allow' ? 'Also in blacklist' : 'Also in whitelist'}
-                              </span>
-                            )}
-                            {entry.playlists ? (
-                              <span className="text-xs text-muted-foreground" title={entry.playlists}>
-                                {entry.playlists.length > 40 ? `${entry.playlists.slice(0, 40)}…` : entry.playlists}
-                              </span>
-                            ) : null}
+                        <td className="hidden min-w-0 align-middle sm:table-cell sm:py-2">
+                          <SongSourceMarks entry={entry} list={list} />
+                        </td>
+                        <td className="hidden align-middle text-xs text-muted-foreground whitespace-nowrap sm:table-cell sm:py-2">{formatTime(entry.last_added)}</td>
+                        <td className="col-start-2 row-start-1 self-center align-middle sm:py-2">
+                          <div className="flex items-center justify-end gap-1.5 sm:justify-start">
+                            <CopyTrackIdButton trackId={entry.track_id} compact />
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              className={cn('h-9 sm:h-9', list === 'deny' ? 'text-destructive' : '')}
+                              onClick={(e) => removeEntry(entry.track_id, e.shiftKey)}
+                              aria-label="Remove song (hold Shift to skip confirm)"
+                            >
+                              Remove
+                            </Button>
                           </div>
                         </td>
-                        <td className="col-start-1 text-xs text-muted-foreground sm:py-2">{formatTime(entry.last_added)}</td>
-                        <td className="col-start-2 row-span-2 row-start-2 sm:py-2">
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            className={list === 'deny' ? 'text-destructive' : ''}
-                            onClick={(e) => removeEntry(entry.track_id, e.shiftKey)}
-                            aria-label="Remove song (hold Shift to skip confirm)"
-                          >
-                            Remove
-                          </Button>
+                        <td className="col-span-2 row-start-2 min-w-0 sm:hidden">
+                          <div className={cn('flex min-w-0 flex-col gap-1', entry.album_art && 'pl-[3.125rem]')}>
+                            <SongSourceMarks entry={entry} list={list} />
+                            <div className="whitespace-nowrap text-xs tabular-nums text-muted-foreground">{formatTime(entry.last_added)}</div>
+                          </div>
                         </td>
                       </tr>
                     ))}
@@ -708,15 +721,15 @@ export default function SongListPanel({ mode, active = true, layoutResetKey = ''
                     <img src={entry.album_art} alt="" className="h-9 w-9 shrink-0 rounded-md object-cover" />
                   )}
                   <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-2 min-w-0">
-                      <div className="truncate text-sm flex-1">{entry.track_name || entry.track_id}</div>
-                      <CopyTrackIdButton trackId={entry.track_id} compact />
-                    </div>
+                    <div className="truncate text-sm">{entry.track_name || entry.track_id}</div>
                     <div className="truncate text-xs text-muted-foreground">{entry.artist_name || '-'}</div>
                   </div>
-                  <Button size="sm" variant="ghost" className="text-destructive" onClick={(e) => removePlaylistEntry(entry.track_id, e.shiftKey)} aria-label="Remove from playlist (hold Shift to skip confirm)">
-                    Remove
-                  </Button>
+                  <div className="flex shrink-0 items-center gap-1.5">
+                    <CopyTrackIdButton trackId={entry.track_id} compact />
+                    <Button size="sm" variant="ghost" className="h-9 text-destructive sm:h-9" onClick={(e) => removePlaylistEntry(entry.track_id, e.shiftKey)} aria-label="Remove from playlist (hold Shift to skip confirm)">
+                      Remove
+                    </Button>
+                  </div>
                 </div>
               ))
             )}

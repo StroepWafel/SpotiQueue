@@ -261,17 +261,15 @@ function RankedList({ items, empty, primary, secondary, value, trackId }) {
       {items.map((item, i) => {
         const id = trackId?.(item)
         return (
-          <li key={`${primary(item)}-${i}`} className="flex items-baseline gap-3 py-2">
+          <li key={`${primary(item)}-${i}`} className="flex items-center gap-3 py-2">
             <span className="w-5 tabular-nums text-sm text-muted-foreground">{i + 1}</span>
             <div className="min-w-0 flex-1">
-              <div className="flex items-center gap-2 min-w-0">
-                <p className="truncate text-sm font-medium flex-1">{primary(item)}</p>
-                {id ? <CopyTrackIdButton trackId={id} compact /> : null}
-              </div>
+              <p className="truncate text-sm font-medium">{primary(item)}</p>
               {secondary && (
                 <p className="truncate text-xs text-muted-foreground">{secondary(item)}</p>
               )}
             </div>
+            {id ? <CopyTrackIdButton trackId={id} compact /> : null}
             <span className="tabular-nums text-sm text-muted-foreground">{value(item)}</span>
           </li>
         )

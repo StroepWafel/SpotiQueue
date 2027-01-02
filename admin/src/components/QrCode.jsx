@@ -200,7 +200,7 @@ function QrCode({ onUrlChange }) {
             <div className="w-full flex-1 min-w-0 space-y-4">
               <div>
                 <label htmlFor="qr-url" className="block text-sm font-medium mb-1">Queue URL</label>
-                <div className="flex flex-col sm:flex-row gap-2">
+                <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
                   <Input
                     ref={urlInputRef}
                     id="qr-url"
@@ -214,7 +214,7 @@ function QrCode({ onUrlChange }) {
                     maxLength={MAX_QUEUE_URL_LENGTH + 1}
                     className="font-mono text-sm w-full"
                   />
-                  <Button variant="outline" size="sm" onClick={handleCopy} disabled={!displayUrl || tooLong} className="sm:shrink-0">
+                  <Button variant="outline" size="sm" onClick={handleCopy} disabled={!displayUrl || tooLong} className="h-11 shrink-0 sm:h-9">
                     {copyStatus === 'copied' ? 'Copied!' : 'Copy'}
                   </Button>
                 </div>

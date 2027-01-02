@@ -97,13 +97,13 @@ export default function RowActionsMenu({
       : null
 
   return (
-    <div className="inline-block text-left">
+    <div className="inline-flex items-center text-left">
       <Button
         ref={buttonRef}
         type="button"
         variant="outline"
         size="sm"
-        className="h-9 min-w-9 px-2"
+        className="h-9 min-w-9 px-2 sm:h-9"
         aria-label={label}
         aria-expanded={open}
         aria-haspopup="menu"

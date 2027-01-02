@@ -154,7 +154,7 @@ export default function UpdatesPage() {
       <ProductHeader section="Updates" />
       <main className={`${PAGE_SHELL} flex-1 py-8 sm:py-10`}>
         <div className="panel-enter space-y-6">
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <h1 className="font-display text-3xl font-semibold text-foreground">Updates</h1>
               <p className="mt-1 text-sm text-muted-foreground">Release notes and update options for this install.</p>

@@ -92,7 +92,7 @@ export default function LinkedServicesPanel({ readOnly, active = true }) {
             const canUnlink = data.has_password || !!data[provider.other]?.linked
             return (
               <section key={provider.id} id={`linked-services-${provider.id}`} className="scroll-mt-4 rounded-xl border border-border bg-card p-4 sm:p-5">
-                <div className="flex flex-wrap items-start justify-between gap-3">
+                <div className="flex flex-wrap items-center justify-between gap-3">
                   <div className="flex min-w-0 items-center gap-3">
                     <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-border bg-muted">
                       {provider.icon}

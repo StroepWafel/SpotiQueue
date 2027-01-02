@@ -70,7 +70,7 @@ export default function DangerZone({ onSettingsReset, active = true }) {
 
       <>
           <section id="danger-reset-settings" className="scroll-mt-4 rounded-xl border border-destructive/40 bg-card p-5 shadow-sm">
-            <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+            <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
               <div className="min-w-0 flex-1">
                 <h3 className="font-medium text-foreground">Reset settings to defaults</h3>
                 <p className="mt-1 text-sm text-muted-foreground">
@@ -80,7 +80,7 @@ export default function DangerZone({ onSettingsReset, active = true }) {
               </div>
               <Button
                 variant="destructive"
-                className="shrink-0 self-end sm:self-start"
+                className="shrink-0 self-end sm:self-center"
                 disabled={!instanceSlug}
                 onClick={() => setConfirmAction('reset-settings')}
               >
@@ -90,7 +90,7 @@ export default function DangerZone({ onSettingsReset, active = true }) {
           </section>
 
           <section id="danger-clear-data" className="scroll-mt-4 rounded-xl border border-destructive/40 bg-card p-5 shadow-sm">
-            <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+            <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
               <div className="min-w-0 flex-1">
                 <h3 className="font-medium text-foreground">Clear guest data</h3>
                 <p className="mt-1 text-sm text-muted-foreground">
@@ -100,7 +100,7 @@ export default function DangerZone({ onSettingsReset, active = true }) {
               </div>
               <Button
                 variant="destructive"
-                className="shrink-0 self-end sm:self-start"
+                className="shrink-0 self-end sm:self-center"
                 disabled={!instanceSlug}
                 onClick={() => setConfirmAction('reset-all-data')}
               >
@@ -111,7 +111,7 @@ export default function DangerZone({ onSettingsReset, active = true }) {
       </>
 
       <section id="danger-delete" className="scroll-mt-4 rounded-xl border border-destructive bg-destructive/5 p-5 shadow-sm">
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div className="min-w-0 flex-1">
             <h3 className="font-medium text-destructive">Delete this queue</h3>
             <p className="mt-1 text-sm text-muted-foreground">
@@ -121,7 +121,7 @@ export default function DangerZone({ onSettingsReset, active = true }) {
           </div>
           <Button
             variant="destructive"
-            className="shrink-0 self-end sm:self-start"
+            className="shrink-0 self-end sm:self-center"
             disabled={!instanceSlug}
             onClick={() => setConfirmAction('delete-instance-warn')}
           >

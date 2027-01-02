@@ -73,25 +73,26 @@ export default function SongRequests({ onResolved }) {
           ) : (
             <ul className="space-y-2">
               {requests.map((req) => (
-                <li key={req.id} className="flex flex-wrap items-center gap-3 rounded-xl border p-3 sm:flex-nowrap">
-                  {req.album_art && (
-                    <img src={req.album_art} alt="" className="h-12 w-12 shrink-0 rounded-lg object-cover" />
-                  )}
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-2 min-w-0">
-                      <div className="truncate font-medium flex-1">{req.track_name || req.track_id}</div>
-                      <CopyTrackIdButton trackId={req.track_id} compact />
+                <li key={req.id} className="flex flex-col gap-3 rounded-xl border p-3 sm:flex-row sm:items-center">
+                  <div className="flex min-w-0 flex-1 items-center gap-3">
+                    {req.album_art && (
+                      <img src={req.album_art} alt="" className="h-12 w-12 shrink-0 rounded-lg object-cover" />
+                    )}
+                    <div className="min-w-0 flex-1">
+                      <div className="truncate font-medium">{req.track_name || req.track_id}</div>
+                      <div className="truncate text-xs text-muted-foreground">
+                        {req.artist_name || '-'}
+                        {req.requested_by ? ` · requested by ${req.requested_by}` : ''}
+                        {req.fingerprint_id ? ' · guest device' : ''}
+                      </div>
+                      <div className="text-xs text-muted-foreground">Requested {formatTime(req.created_at)}</div>
                     </div>
-                    <div className="truncate text-xs text-muted-foreground">
-                      {req.artist_name || '-'}
-                      {req.requested_by ? ` · requested by ${req.requested_by}` : ''}
-                      {req.fingerprint_id ? ' · guest device' : ''}
-                    </div>
-                    <div className="text-xs text-muted-foreground">Requested {formatTime(req.created_at)}</div>
                   </div>
-                  <div className="flex w-full shrink-0 items-center justify-end gap-2 sm:w-auto">
+                  <div className="flex shrink-0 items-center justify-end gap-1.5">
+                    <CopyTrackIdButton trackId={req.track_id} compact />
                     <Button
                       size="sm"
+                      className="h-9 sm:h-9"
                       disabled={busyId === req.id}
                       onClick={() => resolve(req.id, 'approve')}
                     >
@@ -100,7 +101,7 @@ export default function SongRequests({ onResolved }) {
                     <Button
                       size="sm"
                       variant="outline"
-                      className="text-destructive"
+                      className="h-9 text-destructive sm:h-9"
                       disabled={busyId === req.id}
                       onClick={() => resolve(req.id, 'deny')}
                     >

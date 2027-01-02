@@ -347,7 +347,7 @@ function QueueForm({ isOwner = false, adminHref = '', songListNotice = null }) {
 
         {inputMethod === 'search' && (
           <div className="space-y-4">
-            <form onSubmit={onSearchFormSubmit} className="flex flex-col sm:flex-row gap-2">
+            <form onSubmit={onSearchFormSubmit} className="flex flex-col gap-2 sm:flex-row sm:items-center">
               <Input
                 type="search"
                 value={searchQuery}
@@ -355,7 +355,7 @@ function QueueForm({ isOwner = false, adminHref = '', songListNotice = null }) {
                 placeholder="Search for a song..."
                 aria-label="Search for a song"
                 disabled={inputsDisabled}
-                className="flex-1 min-h-[44px] text-base sm:text-sm"
+                className="h-11 w-full text-base sm:h-9 sm:min-w-0 sm:flex-1 sm:text-sm"
                 autoComplete="off"
               />
               <Button
@@ -366,7 +366,7 @@ function QueueForm({ isOwner = false, adminHref = '', songListNotice = null }) {
                     ? inputsDisabled
                     : inputsDisabled || !searchQuery.trim()
                 }
-                className="min-h-[44px] touch-manipulation shrink-0"
+                className="h-11 shrink-0 touch-manipulation sm:h-9"
                 onClick={(e) => {
                   if (!showClearSearchResults) return
                   e.preventDefault()

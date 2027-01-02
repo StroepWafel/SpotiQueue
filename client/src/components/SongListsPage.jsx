@@ -369,13 +369,13 @@ export default function SongListsPage() {
             <p className="mb-4 text-sm text-muted-foreground">
               Not on the list? Ask the host to add it to the whitelist.
             </p>
-            <form onSubmit={onReqSearchSubmit} className="flex flex-col gap-2 sm:flex-row">
+            <form onSubmit={onReqSearchSubmit} className="flex flex-col gap-2 sm:flex-row sm:items-center">
               <input
                 type="search"
                 value={reqQuery}
                 onChange={(e) => setReqQuery(e.target.value)}
                 placeholder="Search Spotify..."
-                className="flex-1 min-h-[44px] rounded-md border border-input bg-transparent px-3 py-2 text-base focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                className="h-11 w-full rounded-md border border-input bg-transparent px-3 py-2 text-base focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:h-9 sm:min-w-0 sm:flex-1"
                 autoComplete="off"
               />
               {(() => {
@@ -389,7 +389,7 @@ export default function SongListsPage() {
                     type={showClearReq ? 'button' : 'submit'}
                     disabled={showClearReq ? reqSearching : reqSearching || !reqQuery.trim()}
                     className={cn(
-                      'inline-flex shrink-0 min-h-[44px] items-center justify-center rounded-md px-4 py-2 text-sm font-medium touch-manipulation disabled:opacity-50',
+                      'inline-flex h-11 shrink-0 items-center justify-center rounded-md px-4 py-2 text-sm font-medium touch-manipulation disabled:opacity-50 sm:h-9',
                       showClearReq
                         ? 'border border-input bg-background hover:bg-accent'
                         : 'bg-primary text-primary-foreground hover:bg-primary/90'

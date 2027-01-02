@@ -80,7 +80,7 @@ function InstanceCard({ instance, locked, onUpdated, onDeleted }) {
 
   return (
     <article className="card">
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div className="min-w-0">
           <h2 className="truncate font-display text-lg font-semibold text-foreground">{name}</h2>
           <p className="mt-0.5 truncate text-sm text-muted-foreground">/{instance.slug}</p>

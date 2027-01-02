@@ -34,8 +34,8 @@ export default function CopyTrackIdButton({ trackId, compact = false, className,
       size="sm"
       className={cn(
         compact
-          ? 'h-9 shrink-0 gap-1 px-2 text-xs touch-manipulation'
-          : 'h-8 shrink-0 gap-1 px-2 text-xs touch-manipulation',
+          ? 'h-9 shrink-0 gap-1 px-2 text-xs touch-manipulation sm:h-9'
+          : 'h-8 shrink-0 gap-1 px-2 text-xs touch-manipulation sm:h-8',
         className
       )}
       aria-label={copied ? 'Track ID copied' : copyFailed ? 'Copy failed' : 'Copy track ID'}
