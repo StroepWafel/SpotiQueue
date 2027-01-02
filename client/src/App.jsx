@@ -221,7 +221,7 @@ function AppContent({ slug }) {
 
   if (loading) {
     return (
-      <div className="min-h-[100dvh] flex items-center justify-center bg-background">
+      <div className="product-shell min-h-[100dvh] flex items-center justify-center bg-background">
         <div className="text-muted-foreground animate-pulse">Loading...</div>
       </div>
     )
@@ -272,7 +272,7 @@ function AppContent({ slug }) {
 
   if (requiresAuth) {
     return (
-      <div className="flex min-h-[100dvh] items-start justify-center overflow-y-auto bg-background p-4 py-8 pt-[max(2rem,env(safe-area-inset-top))] sm:items-center sm:py-6">
+      <div className="product-shell flex min-h-[100dvh] items-start justify-center overflow-y-auto bg-background p-4 py-8 pt-[max(2rem,env(safe-area-inset-top))] sm:items-center sm:py-6">
         <div className="w-full max-w-md rounded-xl border bg-card p-6 sm:p-8 shadow">
           <h1 className="font-display text-xl sm:text-2xl font-bold mb-2">Sign in to continue</h1>
           <p className="text-muted-foreground mb-6">
@@ -338,7 +338,7 @@ function AppContent({ slug }) {
 
   if (guestInviteOnly) {
     return (
-      <div className="flex min-h-[100dvh] items-start justify-center overflow-y-auto bg-background p-4 py-8 pt-[max(2rem,env(safe-area-inset-top))] sm:items-center sm:py-6">
+      <div className="product-shell flex min-h-[100dvh] items-start justify-center overflow-y-auto bg-background p-4 py-8 pt-[max(2rem,env(safe-area-inset-top))] sm:items-center sm:py-6">
         <div className="w-full max-w-md rounded-xl border bg-card p-6 sm:p-8 shadow">
           <h1 className="font-display text-xl sm:text-2xl font-bold mb-2">Invite only</h1>
           <p className="text-muted-foreground mb-4">
@@ -390,7 +390,7 @@ function AppContent({ slug }) {
 
   if (requiresUsername && !requiresAuth && !guestInviteOnly) {
     return (
-      <div className="flex min-h-[100dvh] items-start justify-center overflow-y-auto bg-background p-4 py-8 pt-[max(2rem,env(safe-area-inset-top))] sm:items-center sm:py-6">
+      <div className="product-shell flex min-h-[100dvh] items-start justify-center overflow-y-auto bg-background p-4 py-8 pt-[max(2rem,env(safe-area-inset-top))] sm:items-center sm:py-6">
         <div className="w-full max-w-md rounded-xl border bg-card p-6 sm:p-8 shadow">
           <h1 className="font-display text-xl sm:text-2xl font-bold mb-2">What should we call you?</h1>
           <p className="text-muted-foreground mb-6">Enter a display name to continue.</p>
@@ -434,7 +434,7 @@ function AppContent({ slug }) {
   }
 
   return (
-    <div className="flex min-h-[100dvh] flex-col overflow-x-hidden bg-background">
+    <div className="product-shell flex min-h-[100dvh] flex-col overflow-x-hidden bg-background">
       <header className="flex justify-between items-center px-4 py-3 gap-2 pt-[max(0.75rem,env(safe-area-inset-top,0px))] border-b border-border/60 shrink-0">
         <div className="flex items-center gap-2 min-w-0">
           {isOwner && !isDemoMode ? (

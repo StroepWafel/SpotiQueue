@@ -10,6 +10,7 @@ const { getVoteBumpSettings, buildVoteBumpPreview } = require('../utils/localQue
 
 const router = express.Router({ mergeParams: true });
 
+const { isSongListVisibleToGuests, isAnySongListVisibleToGuests } = require('../utils/songLists');
 const { GUEST_AUTH_CONFIG_KEYS, validateGuestAuthModeValue } = require('../../shared/guestAuthModes.cjs');
 
 function validateConfigValue(key, value) {
@@ -81,9 +82,9 @@ router.get('/public', async (req, res) => {
       guest_show_song_time_until: (await getConfig(instanceId, 'guest_show_song_time_until')) === 'true',
       bigscreen_show_queue_length_estimate: (await getConfig(instanceId, 'bigscreen_show_queue_length_estimate')) === 'true',
       bigscreen_show_song_time_until: (await getConfig(instanceId, 'bigscreen_show_song_time_until')) === 'true',
-      song_lists_visible: (await getConfig(instanceId, 'song_lists_visible')) === 'true',
-      song_whitelist_visible: (await getConfig(instanceId, 'song_whitelist_visible')) === 'true',
-      song_blacklist_visible: (await getConfig(instanceId, 'song_blacklist_visible')) === 'true',
+      song_lists_visible: await isAnySongListVisibleToGuests(instanceId),
+      song_whitelist_visible: await isSongListVisibleToGuests(instanceId, 'allow'),
+      song_blacklist_visible: await isSongListVisibleToGuests(instanceId, 'deny'),
       song_requests_enabled: (await getConfig(instanceId, 'song_requests_enabled')) === 'true',
       queue_theme_preset: (await getConfig(instanceId, 'queue_theme_preset')) || 'default',
       queue_theme_presets: listQueueThemePresets(),

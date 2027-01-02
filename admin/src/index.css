@@ -106,3 +106,23 @@
     transition: none;
   }
 }
+
+/* Song rules: scroll inside column chrome, not on the center gutter */
+.panel-scroll-column {
+  scrollbar-gutter: stable;
+}
+.panel-scroll-column--left {
+  padding-right: 0.625rem;
+}
+@media (min-width: 1024px) {
+  .panel-scroll-column--left:not(:hover):not(:focus-within) {
+    scrollbar-width: none;
+  }
+  .panel-scroll-column--left:not(:hover):not(:focus-within)::-webkit-scrollbar {
+    width: 0;
+    height: 0;
+  }
+}
+.panel-scroll-column--right {
+  padding-right: 0.25rem;
+}

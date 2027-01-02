@@ -32,7 +32,7 @@ const platformAuthRouter = require('./routes/platform-auth');
 const platformInstancesRouter = require('./routes/platform-instances');
 const accountRouter = require('./routes/account');
 const statusRouter = require('./routes/status');
-const songListsRouter = require('./routes/song-lists');
+const songListsRouter = require('./routes/songLists');
 const ossReleasesRouter = require('./routes/oss-releases');
 const { registerRootRedirectRoutes } = require('./utils/defaultQueueRedirect');
 
@@ -104,7 +104,7 @@ async function createOssApp(options = {}) {
   instanceApi.use('/google', googleAuthRouter);
   instanceApi.use('/discord', discordAuthRouter);
   instanceApi.use('/prequeue', prequeueRouter);
-  instanceApi.use('/song-lists', songListsRouter);
+  instanceApi.use('/songs', songListsRouter);
   app.use('/:instanceSlug/api', instanceApi);
 
   app.use('/api/v1', (req, res) => {
@@ -204,7 +204,8 @@ function startOssBackgroundJobs() {
       processAllPlaybackAdvances().catch((err) => {
         logger.error('playback_advance_tick_failed', logger.errorFields(err));
       });
-    }, 2000)
+    }, 2000),
+    require('./utils/playlistSync').startPlaylistAutoSync()
   ];
   return () => timers.forEach(clearInterval);
 }

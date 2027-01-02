@@ -64,9 +64,11 @@ New migrations in `server/db/migrations/`:
 
 ### 4. Song lists
 
-- `server/utils/songLists.js`, `server/utils/playlistSync.js` and the song list routes.
-- Admin song rules page with whitelist, blacklist and requests subpages.
-- Guest songs page in client.
+- `server/utils/songLists.js`, `server/utils/playlistSync.js`, `server/routes/songLists.js` (`/{slug}/api/songs`) and `server/routes/songListsAdmin.js` (`/{slug}/api/admin/songs`).
+- Admin Song rules page in `admin/src/components/SongLists.jsx`, `SongListPanel.jsx`, `SongListTabSettings.jsx` and `SongRequests.jsx`, addressed with `?p=songs&s=whitelist|blacklist|requests`.
+- `shared/urlSection.js` and `admin/src/lib/useUrlSection.js` keep `p` and `s` in the URL.
+- Guest songs page in `client/src/components/SongListsPage.jsx`.
+- Configuration keeps only `ban_explicit` in its Content section.
 
 ### 5. Admin server and configuration
 
@@ -109,7 +111,7 @@ New migrations in `server/db/migrations/`:
 - [x] 1. Server foundations. `npm run test:unit`, `/api/health`, `/api/status`, maintenance page.
 - [x] 2. Local queue engine. Add, undo, vote, bump and handoff.
 - [x] 3. Guest identity, OAuth, allowlist and devices. Fingerprint generate, each provider gate, access requests and device actions.
-- [ ] 4. Song lists. Whitelist, blacklist, playlist sources and requests.
+- [x] 4. Song lists. Whitelist, blacklist, playlist sources and requests.
 - [ ] 5. Admin server and configuration. Each admin route with and without a session.
 - [ ] 6. Guest UI in a browser on desktop and mobile, light and dark.
 - [ ] 7. Admin shell with `p` and `s` routing in a browser on desktop and mobile, light and dark.

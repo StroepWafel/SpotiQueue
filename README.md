@@ -23,7 +23,7 @@ Artificial Intelligence (AI) assisted in commenting and cleaning the code and in
 - **Local queue**: Songs wait in SpotiQueue and go to Spotify shortly before they play, so guests can undo and hosts can reorder or remove them
 - **Song voting**: Optional up and down voting on queued tracks, with vote bump to move popular songs up
 - **Prequeue**: Optional approval before tracks reach Spotify
-- **Song lists**: Allow and block lists, with playlist and album import
+- **Song rules**: A whitelist and a blacklist with playlist and album sync and guest song requests
 - **Guest sign-in**: Optional Google, GitHub or Discord sign-in, and an invite-only allowlist with access requests
 - **Anti-spam**: Device fingerprinting, cooldowns, banned tracks and explicit content filtering
 - **Queue admin**: Live queue control, devices, configuration and statistics for each queue
@@ -146,7 +146,7 @@ Queue settings live in `/{slug}/admin`:
 
 - **Live queue**: Skip tracks, pause playback and clear the queue
 - **Spotify**: Connect or disconnect the Spotify account for this queue
-- **Song lists** and **Banned Tracks**: Control which songs can be queued
+- **Song rules**: Manage the whitelist, the blacklist and guest song requests
 - **Allow / block guests**: Invite-only access
 - **Theme** and **QR Code**: Guest page look and a scannable link
 - **Prequeue**: Approve or decline requests

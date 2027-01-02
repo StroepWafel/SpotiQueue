@@ -3,7 +3,7 @@ const { query, queryOne, queryMany } = require('../db/pool');
 const { getConfig } = require('../utils/config');
 const { requireAdminSession, resolveAdminAuth } = require('../middleware/adminSession');
 const { clearSessionCookie } = require('../utils/sessionCookies');
-const { routeHandler } = require('../utils/routeHandler');
+const { routeHandler, readString } = require('../utils/routeHandler');
 const { buildInstanceQueueUrl, getInstanceAdminUrl, getPublicOrigin, getSpotifyAccountRedirectUri } = require('../utils/domains');
 const { getResolvedPlatformSetting, applyAccountSettingsPatch } = require('../utils/platformSettings');
 const { resolveSpotifyAppCredentials } = require('../utils/spotifyAppCredentials');
@@ -49,11 +49,11 @@ router.get('/session', routeHandler('admin_session_failed', 'Could not load your
 
 router.use(requireAdminSession);
 
-const songListsAdmin = require('./song-lists').adminRouter;
+const songListsAdmin = require('./songListsAdmin');
 const adminLiveQueue = require('./admin-live-queue');
 const guestAllowlistRouter = require('./guest-allowlist');
 
-router.use('/song-lists', songListsAdmin);
+router.use('/songs', songListsAdmin);
 router.use('/', adminLiveQueue);
 router.use(guestAllowlistRouter);
 
@@ -245,64 +245,46 @@ router.post('/devices/reset-all-cooldowns', routeHandler('instance_devices_faile
 
 router.get('/pending-counts', routeHandler('admin_pending_counts_error', 'Failed to load pending counts.', async (req, res) => {
   const { countPending } = require('../utils/guestWhitelistRequests');
-  const [prequeueRow, whitelistPending] = await Promise.all([
+  const [songRow, prequeueRow, whitelistPending] = await Promise.all([
+    queryOne(`SELECT COUNT(*)::int AS c FROM guest_song_requests WHERE instance_id = $1 AND status = 'pending'`, [req.instanceId]),
     queryOne(`SELECT COUNT(*)::int AS c FROM prequeue WHERE instance_id = $1 AND status = 'pending'`, [req.instanceId]),
     countPending(req.instanceId)
   ]);
   res.json({
-    guest_song_requests: 0,
+    guest_song_requests: songRow?.c || 0,
     prequeue: prequeueRow?.c || 0,
     guest_whitelist_requests: whitelistPending || 0
   });
 }));
 
-router.get('/banned-tracks', async (req, res) => {
-  try {
-    const tracks = await queryMany(
-      'SELECT * FROM banned_tracks WHERE instance_id = $1 ORDER BY created_at DESC',
-      [req.instanceId]
-    );
-    res.json({ tracks });
-  } catch (err) {
-    res.status(500).json({ error: err.message });
-  }
-});
+router.get('/banned-tracks', routeHandler('instance_banned_tracks_failed', 'Failed to load banned tracks', async (req, res) => {
+  const tracks = await queryMany('SELECT * FROM banned_tracks WHERE instance_id = $1 ORDER BY created_at DESC', [req.instanceId]);
+  res.json({ tracks });
+}));
 
-router.post('/banned-tracks', async (req, res) => {
-  try {
-    const instanceId = req.instanceId;
-    const { track_id, artist_id, reason } = req.body;
-    if (!track_id) return res.status(400).json({ error: 'Track ID required' });
+router.post('/banned-tracks', routeHandler('instance_track_ban_failed', 'Failed to ban track', async (req, res) => {
+  const trackId = readString(req.body?.track_id, 128).trim();
+  if (!trackId) return res.status(400).json({ error: 'Track ID required' });
+  const result = await query(
+    `INSERT INTO banned_tracks (instance_id, track_id, artist_id, reason, source)
+     SELECT $1, $2, $3, $4, 'manual'
+     WHERE NOT EXISTS (
+       SELECT 1 FROM banned_tracks
+       WHERE instance_id = $1 AND track_id = $2 AND source = 'manual'
+     )`,
+    [req.instanceId, trackId, readString(req.body?.artist_id, 128) || null, readString(req.body?.reason, 500) || null]
+  );
+  if (result.rowCount === 0) return res.status(400).json({ error: 'Track already banned' });
+  logger.info('instance_track_banned', { ...logger.requestFields(req), trackId });
+  res.json({ success: true, message: 'Track banned' });
+}));
 
-    await query(
-      `INSERT INTO banned_tracks (instance_id, track_id, artist_id, reason) VALUES ($1, $2, $3, $4)`,
-      [instanceId, track_id, artist_id || null, reason || null]
-    );
-    res.json({ success: true, message: 'Track banned' });
-  } catch (error) {
-    if (error.code === '23505') {
-      return res.status(400).json({ error: 'Track already banned' });
-    }
-    res.status(500).json({ error: error.message });
-  }
-});
-
-router.delete('/banned-tracks/:trackId', async (req, res) => {
-  try {
-    const instanceId = req.instanceId;
-    const { trackId } = req.params;
-    const result = await query('DELETE FROM banned_tracks WHERE instance_id = $1 AND track_id = $2', [
-      instanceId,
-      trackId
-    ]);
-    if (result.rowCount === 0) {
-      return res.status(404).json({ error: 'Banned track not found' });
-    }
-    res.json({ success: true, message: 'Track unbanned' });
-  } catch (err) {
-    res.status(500).json({ error: err.message });
-  }
-});
+router.delete('/banned-tracks/:trackId', routeHandler('instance_track_unban_failed', 'Failed to unban track', async (req, res) => {
+  const result = await query('DELETE FROM banned_tracks WHERE instance_id = $1 AND track_id = $2', [req.instanceId, req.params.trackId]);
+  if (result.rowCount === 0) return res.status(404).json({ error: 'Banned track not found' });
+  logger.info('instance_track_unbanned', { ...logger.requestFields(req), trackId: req.params.trackId });
+  res.json({ success: true, message: 'Track unbanned' });
+}));
 
 router.get('/client-url', async (req, res) => {
   try {

@@ -54,7 +54,9 @@ When Spotify is not set up, not connected or rejecting its credentials, the gues
 
 Guest footer in the default OSS build shows GitHub only. Terms, privacy, and contact mailto links are not shipped (`OSS_GUEST_LEGAL_FOOTER` is off by default).
 
-The guest header links to `{origin}/{slug}/display` and, when song lists are visible, `{origin}/{slug}/songs`.
+The guest header links to `{origin}/{slug}/bigscreen`. When the whitelist or blacklist is visible to guests, the queue form links to `{origin}/{slug}/songs`.
+
+Admin pages open with `?p=`. Song rules subpages use `?p=songs&s=whitelist`, `blacklist` or `requests`.
 
 When this device has an authenticated **host session** for `{slug}`, the guest header also links to `{origin}/{slug}/admin`, `{origin}/account/dashboard` and `{origin}/account/settings`. Otherwise those links stay hidden.
 
