@@ -37,6 +37,12 @@ router.get('/spotify/credentials', routeHandler('spotify_credentials_load_failed
   });
 }));
 
+async function resetOwnedSpotifyConnections(userId) {
+  const { resetSpotifyConnection } = require('../utils/localQueue');
+  const { rows } = await query('SELECT id FROM instances WHERE owner_user_id = $1', [userId]);
+  for (const row of rows) resetSpotifyConnection(row.id);
+}
+
 router.put('/spotify/credentials', routeHandler('spotify_credentials_save_failed', 'Could not save Spotify credentials', async (req, res) => {
   const clientId = readString(req.body?.clientId, 256).trim();
   const clientSecret = readString(req.body?.clientSecret, 256).trim();
@@ -45,6 +51,7 @@ router.put('/spotify/credentials', routeHandler('spotify_credentials_save_failed
     `UPDATE users SET spotify_client_id = $1, spotify_client_secret_enc = $2, updated_at = NOW() WHERE id = $3`,
     [clientId, encrypt(clientSecret), req.session.userId]
   );
+  await resetOwnedSpotifyConnections(req.session.userId);
   res.json({ success: true });
 }));
 
@@ -53,6 +60,7 @@ router.delete('/spotify/credentials', routeHandler('spotify_credentials_clear_fa
     `UPDATE users SET spotify_client_id = NULL, spotify_client_secret_enc = NULL, updated_at = NOW() WHERE id = $1`,
     [req.session.userId]
   );
+  await resetOwnedSpotifyConnections(req.session.userId);
   res.json({ success: true });
 }));
 
@@ -66,7 +74,7 @@ router.get('/settings/platform', routeHandler('platform_settings_load_failed', '
         github: await getOAuthRedirectUri('github'),
         discord: await getOAuthRedirectUri('discord')
       },
-      port: process.env.PORT || '5000',
+      port: process.env.PORT || '3000',
       nodeEnv: process.env.NODE_ENV || 'development',
       sessionSecretConfigured: !!process.env.SESSION_SECRET,
       encryptionKeyConfigured: !!process.env.ENCRYPTION_KEY,

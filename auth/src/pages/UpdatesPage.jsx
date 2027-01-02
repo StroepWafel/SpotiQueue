@@ -14,31 +14,35 @@ import { ReleaseNotesList } from '@/components/ReleaseNotes'
 import ProductHeader, { PAGE_SHELL } from '@/components/ProductHeader'
 
 const OPTIONS = [
-  { key: 'uiUpdateEnabled', label: 'Show update button', help: 'Allow installing updates from this page.' },
   { key: 'trackMainEnabled', label: 'Track main branch', help: 'Install the newest commit on main instead of the latest release.' },
-  { key: 'autoUpdateEnabled', label: 'Auto-update', help: 'Check every hour and install new updates automatically.' }
+  { key: 'autoUpdateEnabled', label: 'Auto-update', help: 'Check every hour and install new updates automatically.', needsUpdater: true }
 ]
 
 const INSTALL_NOTICES = {
   docker: 'This install runs in Docker. Run this command in the SpotiQueue folder on the host to update.',
-  git: 'Updates from this page need SpotiQueue to run as a systemd service. You can update from the command line.',
+  git: 'Updates from this page need SpotiQueue to run as a systemd service. To update by hand, run this command in the SpotiQueue folder and then restart SpotiQueue.',
   systemd: 'The update service is not installed yet. Run this command in the SpotiQueue folder on the host.',
   manual: 'Updates from this page need a git checkout run by systemd.'
 }
 
 function Command({ children }) {
-  return <code className="mt-2 block overflow-x-auto whitespace-nowrap rounded-md border border-border bg-muted px-3 py-2 font-mono text-xs text-foreground">{children}</code>
+  return <code className="mt-2 block break-words rounded-md border border-border bg-muted px-3 py-2 font-mono text-xs text-foreground">{children}</code>
 }
 
 function LastRun({ run }) {
   if (!run || run.status === 'running') return null
   const when = formatDisplayDate(run.finishedAt || run.startedAt)
+  const test = run.fake || run.ref === 'test'
   if (run.status === 'succeeded') {
-    return <p className="text-sm text-muted-foreground">Last update to {run.ref} finished on {when}.</p>
+    return (
+      <p className="text-sm text-muted-foreground">
+        {test ? `Last test update finished on ${when}. The current version is still installed.` : `Last update to ${run.ref} finished on ${when}.`}
+      </p>
+    )
   }
   return (
     <Notice>
-      The update to {run.ref} on {when} failed. {run.message || 'Check .deploy/update.log on the host.'}
+      {test ? `The test update on ${when} failed.` : `The update to ${run.ref} on ${when} failed.`} {run.message || 'Check .deploy/update.log on the host.'}
     </Notice>
   )
 }
@@ -141,8 +145,9 @@ export default function UpdatesPage() {
   const repoUrl = status ? `https://github.com/${status.repo}` : ''
   const updater = status?.updater || {}
   const target = status?.updateTarget
-  const targetLabel = target?.kind === 'branch' ? 'main' : target?.ref
-  const canUpdate = !!updater.supported && !!settings.uiUpdateEnabled
+  const testUpdate = target?.kind === 'test'
+  const targetLabel = testUpdate ? 'test update' : target?.kind === 'branch' ? 'main' : target?.ref
+  const canUpdate = !!updater.supported || testUpdate
 
   return (
     <div className="product-shell flex min-h-dvh flex-col">
@@ -174,15 +179,19 @@ export default function UpdatesPage() {
                     {status.runningCommit ? <dd className="font-mono text-xs text-muted-foreground">{status.runningCommit}</dd> : null}
                   </div>
                   <div>
-                    <dt className="text-xs text-muted-foreground">{settings.trackMainEnabled ? 'Main branch' : 'Latest release'}</dt>
+                    <dt className="text-xs text-muted-foreground">{testUpdate ? 'Test update' : settings.trackMainEnabled ? 'Main branch' : 'Latest release'}</dt>
                     <dd className="mt-1 font-display text-lg font-semibold">
-                      {settings.trackMainEnabled
-                        ? (target?.commit ? target.commit.slice(0, 7) : 'Unknown')
-                        : (status.latestRelease?.tag || 'None found')}
+                      {testUpdate
+                        ? 'Available'
+                        : settings.trackMainEnabled
+                          ? (target?.commit ? target.commit.slice(0, 7) : 'Unknown')
+                          : (status.latestRelease?.tag || 'None found')}
                     </dd>
-                    {target && (target.kind === 'tag' || target.commit) ? (
+                    {testUpdate ? (
+                      <dd className="text-xs text-primary">Test update available</dd>
+                    ) : target && (target.kind === 'tag' || target.commit) ? (
                       <dd className={`text-xs ${status.updateAvailable ? 'text-primary' : 'text-muted-foreground'}`}>
-                        {status.updateAvailable ? 'Update available' : 'Up to date'}
+                        {target.known === false ? 'Running commit unknown' : status.updateAvailable ? 'Update available' : 'Up to date'}
                       </dd>
                     ) : null}
                   </div>
@@ -195,10 +204,17 @@ export default function UpdatesPage() {
                 </dl>
 
                 {updating ? (
-                  <Notice tone="warning">Updating SpotiQueue. This page reloads when the update finishes.</Notice>
+                  <Notice tone="warning">
+                    {testUpdate || updater.lastRun?.fake || updater.lastRun?.ref === 'test'
+                      ? 'Running a test update. This page reloads when it finishes. The current version stays installed.'
+                      : 'Updating SpotiQueue. This page reloads when the update finishes.'}
+                  </Notice>
                 ) : (
                   <>
-                    {updater.supported ? null : (
+                    {testUpdate ? (
+                      <Notice tone="warning">This is a test update. Installing it does not change the version, the branch or the database.</Notice>
+                    ) : null}
+                    {updater.supported || testUpdate ? null : (
                       <div className="rounded-lg border border-border bg-background/40 px-4 py-3 text-sm text-muted-foreground">
                         <p>{INSTALL_NOTICES[updater.kind] || INSTALL_NOTICES.manual}</p>
                         {updater.command ? <Command>{updater.command}</Command> : null}
@@ -206,10 +222,10 @@ export default function UpdatesPage() {
                     )}
                     {canUpdate && status.updateAvailable ? (
                       <button type="button" disabled={readOnly || !!busy} onClick={() => setConfirmUpdate(true)} className="btn-primary">
-                        Update to {targetLabel}
+                        {testUpdate ? 'Install test update' : `Update to ${targetLabel}`}
                       </button>
                     ) : null}
-                    <LastRun run={updater.lastRun} />
+                    <LastRun run={testUpdate || !(updater.lastRun?.fake || updater.lastRun?.ref === 'test') ? updater.lastRun : null} />
                   </>
                 )}
               </section>
@@ -235,8 +251,12 @@ export default function UpdatesPage() {
                   </>
                 }
               >
-                {OPTIONS.map((o) => (
-                  <SettingsRow key={o.key} label={o.label} help={o.help}>
+                {OPTIONS.filter((o) => updater.supported || !o.needsUpdater).map((o) => (
+                  <SettingsRow
+                    key={o.key}
+                    label={o.label}
+                    help={o.key === 'trackMainEnabled' && !updater.supported ? 'Look for new commits on main instead of new releases.' : o.help}
+                  >
                     <Switch
                       checked={!!settings[o.key]}
                       onCheckedChange={(v) => toggle(o.key, v)}
@@ -245,7 +265,7 @@ export default function UpdatesPage() {
                     />
                   </SettingsRow>
                 ))}
-                {settings.trackMainEnabled ? (
+                {settings.trackMainEnabled && updater.supported ? (
                   <form
                     onSubmit={(e) => {
                       e.preventDefault()
@@ -290,9 +310,11 @@ export default function UpdatesPage() {
       </main>
       <ConfirmDialog
         open={confirmUpdate}
-        title={`Update to ${targetLabel}?`}
-        body="SpotiQueue backs up the database, builds the update and restarts. Queues are unavailable for a short time."
-        confirmLabel="Update"
+        title={testUpdate ? 'Install the test update?' : `Update to ${targetLabel}?`}
+        body={testUpdate
+          ? 'This is a test update. SpotiQueue goes through the usual progress and restart, then keeps the current version. The checkout, branch and database stay as they are.'
+          : 'SpotiQueue backs up the database, builds the update and restarts. Queues are unavailable for a short time.'}
+        confirmLabel={testUpdate ? 'Install test update' : 'Update'}
         busy={busy === 'update'}
         onConfirm={triggerUpdate}
         onClose={() => setConfirmUpdate(false)}

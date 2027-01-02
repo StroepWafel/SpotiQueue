@@ -140,10 +140,13 @@ async function getAccountSettingsPayload() {
       const val = await getResolvedPlatformSetting(key);
       out[key] = val ? '********' : '';
       out[`${key}_configured`] = !!val;
+      out[`${key}_stored`] = !!(await getPlatformSetting(key));
     } else {
       out[key] = await getResolvedPlatformSetting(key);
     }
   }
+  out.log_level_stored = !!(await getPlatformSetting('log_level'));
+  out.log_level_default = envFallback('log_level') ?? DEFAULTS.log_level;
   return out;
 }
 

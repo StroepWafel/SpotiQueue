@@ -1,14 +1,14 @@
 const { query } = require('../db/pool');
 const { fetchCurrentUserProfile } = require('./spotify');
 const logger = require('./logger');
+const { hasSpotifyConnection } = require('./spotifyAppCredentials');
 
 /**
  * Return stored Spotify identity, backfilling display_name via /v1/me when missing.
  * Spotify has no separate public username; display_name is the profile name (may be null).
  */
 async function resolveSpotifyDisplayName(instance) {
-  const connected = !!(instance.spotify_refresh_token_enc && instance.spotify_user_id);
-  if (!connected) {
+  if (!hasSpotifyConnection(instance)) {
     return { spotify_user_id: null, spotify_display_name: null };
   }
 

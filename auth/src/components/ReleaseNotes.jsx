@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react'
 import { Link } from 'react-router-dom'
 import ReleaseNoteMarkdown from './ReleaseNoteMarkdown'
 import { formatDisplayDate } from '@/lib/display'
-import { externalLinkProps } from '@/lib/externalLink'
+import { externalLinkProps, followsLocalLink } from '@/lib/externalLink'
 
 const version = (tag) => `v${String(tag || '').replace(/^v/i, '')}`
 
@@ -86,7 +86,7 @@ export function ReleaseNotesModal({ releases, onClose }) {
               Close
             </button>
           </div>
-          <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-5 py-4 sm:px-6 sm:py-5">
+          <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-5 py-4 sm:px-6 sm:py-5" onClick={(e) => { if (followsLocalLink(e)) onClose() }}>
             {releases.map((r, idx) => (
               <article key={r.tag}>
                 <div className="flex flex-col gap-0.5 sm:flex-row sm:items-baseline sm:justify-between sm:gap-3">

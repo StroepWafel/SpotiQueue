@@ -71,15 +71,15 @@ Check **System settings > Spotify** and connect Spotify for the queue.
 **Forgot password**
 Use Forgot password on the sign-in page. Without SMTP, the server log prints a six-digit reset code valid for 2 minutes.
 
-## Optional Google and GitHub sign-in
+## Optional Google, GitHub and Discord sign-in
 
-Add the apps in **System settings > OAuth apps**, using the redirect URIs shown there, then enable them in the queue admin under **Configuration > Guest Authentication**.
+Add the apps in **System settings > OAuth apps**, using the redirect URIs shown there, then enable them for guests in the queue admin under **Configuration > Guests**. To sign in to your own account with Google or GitHub, link it in **System settings > Linked services**. See [docs/OAUTH.md](docs/OAUTH.md).
 
 ## Next steps
 
 - Turn on 2FA in **System settings > Security**
-- Adjust the cooldown in the queue admin's **Configuration** tab
-- Ban unwanted tracks
-- Try song voting, prequeue or song lists
+- Adjust the cooldown in the queue admin's **Configuration > Limits** section
+- Ban unwanted tracks in **Song rules**
+- Try song voting or prequeue
 - Open `/{slug}/bigscreen` for a full-screen party view
 - Read [DEPLOYMENT.md](DEPLOYMENT.md) before hosting for others

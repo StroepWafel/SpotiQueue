@@ -106,7 +106,14 @@ function resolvePendingTotpChallenge(req) {
   };
 }
 
+function endPendingTotpChallenges(userId) {
+  for (const [id, entry] of challenges) {
+    if (entry.userId === String(userId)) challenges.delete(id);
+  }
+}
+
 module.exports = {
+  endPendingTotpChallenges,
   createPendingTotpToken,
   verifyPendingTotpToken,
   resolvePendingTotpChallenge,

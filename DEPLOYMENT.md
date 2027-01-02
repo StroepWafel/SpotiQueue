@@ -210,10 +210,11 @@ npm run update:prod -- main    # newest commit on main
 
 The update backs up the database, builds in the background, switches over in a short maintenance window and rolls back if the new version does not start. [oss-migration/UPDATING.md](oss-migration/UPDATING.md) covers auto-updates, webhooks and the other options.
 
-With PM2:
+With PM2 or another process manager, the Updates page shows the command for the next release. For example:
 
 ```bash
-git pull
+git fetch origin --tags
+git checkout --detach refs/tags/vX.Y.Z
 npm run install:all
 npm run build
 pm2 restart spotiqueue
@@ -263,8 +264,7 @@ npm run preview:demo
 **Dev with demo mocks:**
 
 ```bash
-cd client && npm run dev:demo   # port 3000
-cd admin && npm run dev:demo    # port 3002
+npm run dev:demo   # guest at http://localhost:3000/SpotiQueue/ and admin at http://localhost:3000/SpotiQueue/admin/
 ```
 
 ## Tests

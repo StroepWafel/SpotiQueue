@@ -123,8 +123,20 @@ function saveSession(req) {
   });
 }
 
+/** End sign-ins that are still waiting for a second factor. */
+async function destroyPendingChallenges(userId) {
+  const { query } = require('../db/pool');
+  require('./pendingTotpToken').endPendingTotpChallenges(userId);
+  await query(
+    `DELETE FROM sessions WHERE sess::jsonb->>'userId' IS NULL
+     AND (sess::jsonb->>'pendingTotpUserId' = $1 OR sess::jsonb->>'pendingWebAuthnUserId' = $1)`,
+    [String(userId)]
+  );
+}
+
 async function destroyUserSessions(userId) {
   const { query } = require('../db/pool');
+  await destroyPendingChallenges(userId);
   await query(`DELETE FROM sessions WHERE sess::jsonb->>'userId' = $1`, [String(userId)]);
 }
 
@@ -155,6 +167,7 @@ async function destroyOtherUserSessions(userId, keepSid) {
   const { query } = require('../db/pool');
   const id = String(userId);
   if (keepSid) {
+    await destroyPendingChallenges(id);
     await query(
       `DELETE FROM sessions WHERE sess::jsonb->>'userId' = $1 AND sid <> $2`,
       [id, String(keepSid)]

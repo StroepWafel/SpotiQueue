@@ -19,10 +19,7 @@ export default defineConfig({
   },
   server: {
     port: 3003,
-    fs: { allow: [root, path.resolve(root, '../shared')] },
-    proxy: {
-      '/api': { target: 'http://localhost:5000', changeOrigin: true }
-    }
+    fs: { allow: [root, path.resolve(root, '../shared')] }
   },
   build: {
     outDir: 'build'

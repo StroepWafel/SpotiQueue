@@ -166,6 +166,67 @@ describe('account security and System settings', { skip }, () => {
     assert.equal((await other('/api/platform/session')).body.authenticated, false);
   });
 
+  it('registers a security key and signs in with it', async () => {
+    const { generateKeyPairSync, createHash, randomBytes, sign } = require('crypto');
+    const { publicKey, privateKey } = generateKeyPairSync('ec', { namedCurve: 'P-256' });
+    const jwk = publicKey.export({ format: 'jwk' });
+    const b64 = (buf) => Buffer.from(buf).toString('base64url');
+    const sha = (data) => createHash('sha256').update(data).digest();
+    const credId = randomBytes(16);
+    const id = b64(credId);
+    const authData = (flags, count, extra = Buffer.alloc(0)) => {
+      const counter = Buffer.alloc(4);
+      counter.writeUInt32BE(count);
+      return Buffer.concat([sha('localhost'), Buffer.from([flags]), counter, extra]);
+    };
+    const clientData = (type, challenge) => Buffer.from(JSON.stringify({ type, challenge, origin: 'http://localhost:3000' }));
+    const credential = (response) => ({ id, rawId: id, type: 'public-key', clientExtensionResults: {}, response });
+
+    const reg = (await app.owner('/api/platform/webauthn/register/options', { body: {} })).body;
+    const cose = Buffer.concat([
+      Buffer.from([0xa5, 0x01, 0x02, 0x03, 0x26, 0x20, 0x01, 0x21, 0x58, 0x20]), Buffer.from(jwk.x, 'base64url'),
+      Buffer.from([0x22, 0x58, 0x20]), Buffer.from(jwk.y, 'base64url')
+    ]);
+    const attested = authData(0x45, 0, Buffer.concat([Buffer.alloc(16), Buffer.from([0, credId.length]), credId, cose]));
+    const attestation = Buffer.concat([
+      Buffer.from([0xa3, 0x63]), Buffer.from('fmt'), Buffer.from([0x64]), Buffer.from('none'),
+      Buffer.from([0x67]), Buffer.from('attStmt'), Buffer.from([0xa0, 0x68]), Buffer.from('authData'),
+      Buffer.from([0x58, attested.length]), attested
+    ]);
+    const added = await app.owner('/api/platform/webauthn/register/verify', {
+      body: {
+        name: 'Test key',
+        credential: credential({
+          clientDataJSON: b64(clientData('webauthn.create', reg.challenge)),
+          attestationObject: b64(attestation),
+          transports: ['usb']
+        })
+      }
+    });
+    assert.equal(added.status, 200, added.text);
+    assert.equal(added.body.credential.name, 'Test key');
+
+    const c = app.client();
+    assert.equal((await login(c)).body.requiresWebAuthn, true);
+    const options = (await c('/api/platform/login/webauthn/options', { body: {} })).body;
+    assert.equal(options.allowCredentials[0].id, id);
+    const data = authData(0x05, 1);
+    const client = clientData('webauthn.get', options.challenge);
+    const done = await c('/api/platform/login/webauthn/verify', {
+      body: {
+        credential: credential({
+          clientDataJSON: b64(client),
+          authenticatorData: b64(data),
+          signature: b64(sign('sha256', Buffer.concat([data, sha(client)]), privateKey))
+        })
+      }
+    });
+    assert.equal(done.status, 200, done.text);
+    assert.equal((await c('/api/platform/session')).body.authenticated, true);
+    assert.equal(Number((await app.db.queryOne('SELECT counter FROM user_webauthn_credentials')).counter), 1);
+    await app.db.query('DELETE FROM user_webauthn_credentials');
+  });
+
   it('ends an exhausted security key challenge with 429', async () => {
     await app.db.query(`INSERT INTO user_webauthn_credentials (user_id, credential_id, public_key) VALUES ($1, 'cred2', 'x')`, [userId]);
     const c = app.client();
@@ -214,6 +275,8 @@ describe('account security and System settings', { skip }, () => {
     const r = await c('/api/platform/password/forgot', { body: { email: ADMIN.email } });
     assert.equal(r.body.delivery, 'log');
     assert.equal((await app.db.queryOne('SELECT COUNT(*)::int AS n FROM email_tokens WHERE used_at IS NULL')).n, 0);
+    const retry = await c('/api/platform/password/forgot', { body: { email: ADMIN.email } });
+    assert.equal(retry.body.delivery, 'log');
 
     await app.db.query('DELETE FROM email_tokens');
     await app.db.query(`INSERT INTO email_sends (recipient_email, user_id) SELECT $1, $2 FROM generate_series(1, $3)`, [ADMIN.email, userId, email.EMAIL_DAILY_LIMIT]);
@@ -221,6 +284,60 @@ describe('account security and System settings', { skip }, () => {
     assert.equal(limited.status, 429);
     assert.equal(limited.body.code, 'email_daily_limit');
     await setResolvedPlatformSetting('smtp_host', '');
+  });
+
+  it('keeps one live reset code under parallel requests and reports the hourly limit', async () => {
+    await app.db.query('DELETE FROM password_reset_log_codes');
+    const c = app.client();
+    const forgot = () => c('/api/platform/password/forgot', { body: { email: ADMIN.email } });
+    const results = await Promise.all([forgot(), forgot(), forgot()]);
+    for (const r of results) assert.equal(r.body.delivery, 'log');
+    assert.equal((await app.db.queryOne('SELECT COUNT(*)::int AS n FROM password_reset_log_codes WHERE used_at IS NULL')).n, 1);
+    for (let i = 3; i < 10; i += 1) await email.issuePasswordResetLogCode(userId);
+    const limited = await forgot();
+    assert.equal(limited.status, 429);
+    assert.equal(limited.body.code, 'reset_code_limit');
+    await app.db.query('DELETE FROM password_reset_log_codes');
+  });
+
+  it('ends pending second-factor challenges when the password changes', async () => {
+    const codes = await enableTotp();
+    const pending = app.client();
+    const totpChallenge = (await login(pending)).body.totpChallenge;
+    const { code } = await email.issuePasswordResetLogCode(userId);
+    const r = await app.client()('/api/platform/password/reset', { body: { email: ADMIN.email, logCode: code, password: ADMIN.password, totpCode: codes[1] } });
+    assert.equal(r.status, 200, r.text);
+    assert.equal((await pending('/api/platform/login/totp', { body: { code: codes[0], totpChallenge } })).status, 401);
+    await totp.disableUserTotp(userId);
+
+    await app.db.query(`INSERT INTO user_webauthn_credentials (user_id, credential_id, public_key) VALUES ($1, 'cred3', 'x')`, [userId]);
+    const key = app.client();
+    assert.equal((await login(key)).body.requiresWebAuthn, true);
+    await require('../utils/sessionCookies').destroyUserSessions(userId);
+    assert.equal((await key('/api/platform/login/webauthn/options', { body: {} })).status, 401);
+    await app.db.query('DELETE FROM user_webauthn_credentials');
+    await login(app.owner);
+  });
+
+  it('tells saved settings apart from environment fallbacks', async () => {
+    const { getAccountSettingsPayload, applyAccountSettingsPatch } = require('../utils/platformSettings');
+    process.env.DISCORD_CLIENT_SECRET = 'from-env';
+    try {
+      let s = await getAccountSettingsPayload();
+      assert.equal(s.discord_client_secret_configured, true);
+      assert.equal(s.discord_client_secret_stored, false);
+      await applyAccountSettingsPatch({ discord_client_secret: 'saved', log_level: 'warn' });
+      s = await getAccountSettingsPayload();
+      assert.equal(s.discord_client_secret_stored, true);
+      assert.equal(s.log_level_stored, true);
+      await applyAccountSettingsPatch({ discord_client_secret: '', log_level: '' });
+      s = await getAccountSettingsPayload();
+      assert.equal(s.discord_client_secret_stored, false);
+      assert.equal(s.log_level_stored, false);
+      assert.equal(s.log_level, s.log_level_default);
+    } finally {
+      delete process.env.DISCORD_CLIENT_SECRET;
+    }
   });
 
   it('restores the default remembered lifetime when cleared', async () => {

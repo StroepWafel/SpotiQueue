@@ -110,9 +110,9 @@ function createApi(s) {
   const publicConfig = () => {
     const raw = parseFloat(c.lyrics_delay_seconds || '0')
     const delay = Number.isFinite(raw) ? Number((clamp(Math.round(raw / 0.2), -12, 12) * 0.2).toFixed(1)) : 0
-    const theme = on('theme_enabled')
-      ? builtInThemeById(c.active_theme) || parseCustomThemes(c.custom_themes).find((t) => t.id === c.active_theme)
-      : null
+    const theme = c.active_theme === 'spotiqueue'
+      ? null
+      : builtInThemeById(c.active_theme) || parseCustomThemes(c.custom_themes).find((t) => t.id === c.active_theme)
     return {
       prequeue_enabled: on('prequeue_enabled'),
       search_ui_enabled: notOff('search_ui_enabled'),
@@ -136,7 +136,7 @@ function createApi(s) {
       song_requests_enabled: on('song_requests_enabled'),
       instance_slug: s.slug,
       instance_name: s.displayName || s.slug,
-      theme: { enabled: on('theme_enabled'), colors: theme?.colors || null },
+      theme: { enabled: !!theme, colors: theme?.colors || null },
       guest_show_queue_length_estimate: on('guest_show_queue_length_estimate'),
       guest_show_song_time_until: on('guest_show_song_time_until'),
       bigscreen_show_queue_length_estimate: on('bigscreen_show_queue_length_estimate'),
@@ -436,6 +436,7 @@ function createApi(s) {
       id: e.id, fingerprint_id: e.fingerprint_id, guest_identity_id: d?.guest_identity_id || null,
       allowed_email: e.allowed_email || null, note: e.note || null, created_at: e.created_at,
       allowed_google_id: d?.google_id || null, allowed_github_id: d?.github_id || null, allowed_discord_id: d?.discord_id || null,
+      provider_account: d?.github_id ? `GitHub ID ${d.github_id}` : d?.google_id ? `Google ID ${d.google_id}` : d?.discord_id ? `Discord ID ${d.discord_id}` : null,
       fingerprint_username: d?.username || null,
       google_username: d?.google_username || null, github_username: d?.github_username || null, discord_username: d?.discord_username || null,
       verified_email: d?.guest_identity_id ? DEMO_EMAIL : null,

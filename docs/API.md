@@ -22,7 +22,7 @@ Prefix legend:
 | POST | `/api/platform/login/totp` | TOTP step-up with `code` and `totpChallenge` |
 | POST | `/api/platform/login/cancel` | Abandon a pending second-factor step |
 | POST | `/api/platform/logout` | End platform session |
-| POST | `/api/platform/password/forgot` | Email reset link with SMTP, otherwise a logged reset code |
+| POST | `/api/platform/password/forgot` | Email reset link with SMTP, otherwise a logged reset code. Returns 429 when the daily email or hourly code limit is reached |
 | POST | `/api/platform/password/reset` | Complete reset |
 | POST | `/api/platform/password/change` | Change password |
 | GET | `/api/platform/google/login` | Google OAuth start with `remember` and `next`. `link=1` links Google to the signed-in account |
@@ -39,15 +39,15 @@ Prefix legend:
 | GET/PUT | `/api/platform/instances/preferences/default-queue` | Default queue for the site root |
 | GET/PUT/DELETE | `/api/platform/account/spotify/credentials` | Spotify app credentials for the account |
 | GET | `/api/platform/account/spotify/callback` | Spotify OAuth callback for every queue |
-| GET/PATCH | `/api/platform/account/settings/platform` | OAuth apps, SMTP and host settings |
+| GET/PATCH | `/api/platform/account/settings/platform` | OAuth apps, SMTP and host settings. An empty value clears a saved override |
 | GET | `/api/platform/account/linked-services` | Linked Google and GitHub accounts |
 | GET | `/api/platform/account/github/link` | Start linking GitHub |
 | DELETE | `/api/platform/account/google`, `/api/platform/account/github` | Unlink a provider with `password` and, with 2FA, `code` |
 | GET | `/api/platform/releases/status` | Running version, GitHub releases, unread notes and updater state. `refresh=1` bypasses the cache |
 | GET | `/api/platform/releases/updater` | Updater state and the last update run |
 | POST | `/api/platform/releases/acknowledge` | Mark release notes up to `tag` as read |
-| PATCH | `/api/platform/releases/settings` | `uiUpdateEnabled`, `autoUpdateEnabled`, `trackMainEnabled` and `webhookSecret` |
-| POST | `/api/platform/releases/trigger-update` | Install the latest release, or `main` when tracking it |
+| PATCH | `/api/platform/releases/settings` | `autoUpdateEnabled`, `trackMainEnabled` and `webhookSecret` |
+| POST | `/api/platform/releases/trigger-update` | Install the latest release, or `main` when tracking it. After `npm run fake-update:on`, run a test update that leaves the current version installed |
 | POST | `/api/platform/releases/github-webhook` | GitHub push webhook for `main` (raw body, signed with the webhook secret) |
 
 ## Instance (guest + admin)
@@ -63,7 +63,7 @@ The guest device comes only from the `fingerprint_id` cookie. Ids in the request
 | POST | `/fingerprint/generate` | Set the `fingerprint_id` cookie and return guest gate state |
 | POST | `/fingerprint/validate` | Check the cookie device, cooldown and display name |
 | POST | `/fingerprint/whitelist-request` | Ask the host for access to an invite-only queue. Body `{ message? }` |
-| GET | `/config/public` | Public config, queue name (`instance_name`) and `theme { enabled, colors }`. Cached for 2 seconds with an ETag |
+| GET | `/config/public` | Public config, queue name (`instance_name`) and `theme { enabled, colors }`, which is off for the default `spotiqueue` theme. Cached for 2 seconds with an ETag |
 | GET | `/queue/current` | Queue snapshot. SpotiQueue rows (`source: spotiqueue`) come before Spotify's own queue. `spotify.available` is false with a `state` and `message` when Spotify is not usable |
 | POST | `/queue/search` | Spotify search. Needs the `fingerprint_id` cookie |
 | POST | `/queue/add` | Add a track to the local queue. Returns `queue_item_id`, or 409 when the track is already queued |
@@ -117,7 +117,7 @@ The guest device comes only from the `fingerprint_id` cookie. Ids in the request
 | DELETE | `/admin/guest-whitelist/:id` | Remove an allowlist entry |
 | GET | `/admin/guest-whitelist/requests` | Access requests by `status` |
 | POST | `/admin/guest-whitelist/requests/:id/approve`, `/admin/guest-whitelist/requests/:id/deny` | Resolve an access request |
-| GET/PUT | `/config`, `/config/:key` | Instance configuration. `GET /config` includes `vote_bump_preview`. `require_{provider}_auth` takes `off`, `required` or `supplementary`. Unknown keys return 400 `unknown_config_key` |
+| GET/PUT | `/config`, `/config/:key` | Instance configuration. `GET /config` includes `vote_bump_preview`. `require_{provider}_auth` takes `off`, `required` or `supplementary`. `active_theme` selects the queue theme. Unknown keys return 400 `unknown_config_key` |
 | GET | `/auth/authorize`, `/auth/status` | Spotify connect through the account callback |
 | GET | `/auth/callback` | Legacy alias of `/api/platform/account/spotify/callback` |
 | PUT/DELETE | `/auth/credentials` | 410 `byok_account_scoped`. Credentials live in System settings |
@@ -133,4 +133,4 @@ The guest device comes only from the `fingerprint_id` cookie. Ids in the request
 | Integrator guest-auth handoff | `/{slug}/guest-auth` |
 | Billing webhooks | Removed |
 
-Returns **404** from `index.oss.js` for `/api/v1` and SaaS-only marketing/legal page paths (see [ACCESS_FLOWS.md](./ACCESS_FLOWS.md)).
+The server returns **404** for `/api/v1`, `/docs/public-api` and `/{slug}/guest-auth`. Marketing and legal pages are not served, and paths such as `/gallery` or `/terms` are ordinary queue URLs (see [ACCESS_FLOWS.md](./ACCESS_FLOWS.md)).

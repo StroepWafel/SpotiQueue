@@ -208,7 +208,11 @@ export default function DashboardPage() {
           {readOnly ? <Notice tone="warning">This account is disabled. You can view your queues but cannot change them.</Notice> : null}
           {updates?.updateAvailable ? (
             <Notice tone="success">
-              {updates.updateTarget?.kind === 'branch' ? 'A newer commit on main is available.' : `SpotiQueue ${updates.updateTarget?.ref} is available.`}{' '}
+              {updates.updateTarget?.kind === 'test'
+                ? 'A test update is available.'
+                : updates.updateTarget?.kind === 'branch'
+                  ? 'A newer commit on main is available.'
+                  : `SpotiQueue ${updates.updateTarget?.ref} is available.`}{' '}
               <Link to="/updates" className="link">Open updates</Link>
             </Notice>
           ) : null}
@@ -248,7 +252,7 @@ export default function DashboardPage() {
           {instances.length > 0 ? <DefaultQueueSetting instances={instances} readOnly={readOnly} /> : null}
 
           <p className="text-sm text-muted-foreground">
-            Security and Spotify credentials live in <Link to="/settings" className="link">account settings</Link>.
+            Security and Spotify credentials live in <Link to="/settings" className="link">System settings</Link>.
           </p>
         </div>
       </main>

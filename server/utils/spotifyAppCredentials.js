@@ -34,4 +34,9 @@ async function userHasSpotifyAppReady(user) {
   return !!readCredentials(user);
 }
 
-module.exports = { resolveSpotifyAppCredentials, userHasSpotifyAppReady };
+/** Whether the queue has a Spotify connection that can still be read. */
+function hasSpotifyConnection(instance) {
+  return !!(instance?.spotify_user_id && instance.spotify_refresh_token_enc && decrypt(instance.spotify_refresh_token_enc));
+}
+
+module.exports = { resolveSpotifyAppCredentials, userHasSpotifyAppReady, hasSpotifyConnection };

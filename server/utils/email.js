@@ -158,6 +158,11 @@ async function invalidateEmailTokens(userId, purpose) {
   await query('UPDATE email_tokens SET used_at = NOW() WHERE user_id = $1 AND purpose = $2 AND used_at IS NULL', [userId, purpose]);
 }
 
+/** Forget a token whose email was never sent, so the next request can try again. */
+async function discardEmailToken(rawToken) {
+  await query('DELETE FROM email_tokens WHERE token_hash = $1', [hashToken(rawToken)]);
+}
+
 async function createEmailToken(userId, purpose, { ttlMs = TOKEN_TTL_MS, cooldownMs = null } = {}) {
   if (cooldownMs != null) {
     const recent = await queryOne(
@@ -374,6 +379,7 @@ module.exports = {
   isSmtpConfigured,
   verifySmtpConnection,
   createEmailToken,
+  discardEmailToken,
   consumeEmailToken,
   findEmailToken,
   sendMail,

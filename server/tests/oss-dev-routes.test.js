@@ -38,4 +38,17 @@ describe('OSS unified dev route helpers', () => {
     assert.strictEqual(isClientViteAssetPath('/src/main.jsx'), true);
     assert.strictEqual(isClientViteAssetPath('/_admin/@vite/client'), false);
   });
+
+  it('serves every app from one port without Vite proxies', () => {
+    const fs = require('fs');
+    const path = require('path');
+    const root = path.join(__dirname, '../..');
+    for (const app of ['client', 'admin', 'auth']) {
+      assert.doesNotMatch(fs.readFileSync(path.join(root, app, 'vite.config.js'), 'utf8'), /proxy/);
+    }
+    const { scripts } = require('../../package.json');
+    assert.equal(scripts['dev:split'], undefined);
+    assert.equal(scripts['start:legacy'], undefined);
+    assert.strictEqual(isClientPagePath('/party/apix'), true);
+  });
 });

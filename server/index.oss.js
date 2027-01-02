@@ -8,7 +8,7 @@ const { getPublicOrigin } = require('./utils/domains');
 const logger = require('./utils/logger');
 const { isHardenedRuntime } = require('./utils/runtime');
 
-const PORT = parseInt(process.env.PORT, 10) || 5000;
+const PORT = parseInt(process.env.PORT, 10) || 3000;
 
 async function bootstrap() {
   const app = await createOssApp({ unifiedDev: false });

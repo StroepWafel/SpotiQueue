@@ -186,3 +186,4 @@ $RECYCLE.BIN/
 .maintenance
 .deploy/
 backups/
+.build-commit

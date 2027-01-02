@@ -5,20 +5,12 @@
   "main": "server/index.oss.js",
   "scripts": {
     "dev": "nodemon --watch server --watch shared --ext js,cjs,json,sql server/dev.oss.js",
-    "dev:split": "concurrently \"npm run dev:server\" \"npm run dev:client\" \"npm run dev:admin\" \"npm run dev:auth\"",
-    "dev:legacy": "npm run dev:split",
-    "dev:auth": "cd auth && npm run dev",
-    "dev:server": "nodemon server/index.oss.js",
-    "dev:client": "cd client && npm run dev",
-    "dev:admin": "cd admin && npm run dev",
     "build": "node scripts/build-production.mjs",
     "build:demo": "node scripts/build-demo.mjs",
     "build:demo:local": "node scripts/build-demo.mjs --local",
     "preview:demo": "node scripts/serve-demo.mjs",
-    "dev:demo:client": "cd client && npm run dev:demo",
-    "dev:demo:admin": "cd admin && npm run dev:demo",
+    "dev:demo": "node scripts/dev-demo.mjs",
     "start": "node server/index.oss.js",
-    "start:legacy": "node server/index.js",
     "test:unit": "node scripts/run-unit-tests.cjs",
     "install:all": "npm ci --include=dev --no-audit --no-fund && npm ci --include=dev --no-audit --no-fund --legacy-peer-deps --prefix client && npm ci --include=dev --no-audit --no-fund --legacy-peer-deps --prefix admin && npm ci --include=dev --no-audit --no-fund --legacy-peer-deps --prefix auth",
     "test": "node scripts/run-unit-tests.cjs",
@@ -27,6 +19,8 @@
     "smoke": "node scripts/smoke/run.mjs",
     "smoke:ci": "node scripts/smoke/ci.mjs",
     "update:prod": "bash scripts/update-prod.sh",
+    "fake-update:on": "node scripts/fake-update.mjs on",
+    "fake-update:off": "node scripts/fake-update.mjs off",
     "migrate": "node scripts/run-migrations.mjs"
   },
   "keywords": [
@@ -37,9 +31,9 @@
   "author": "",
   "license": "MIT",
   "dependencies": {
-    "@simplewebauthn/server": "^11.0.0",
+    "@simplewebauthn/server": "^13.3.3",
     "axios": "^1.6.2",
-    "bcrypt": "^5.1.1",
+    "bcrypt": "^6.0.0",
     "connect-pg-simple": "^9.0.1",
     "cookie-parser": "^1.4.6",
     "cors": "^2.8.5",
@@ -52,7 +46,6 @@
     "pg": "^8.11.3"
   },
   "devDependencies": {
-    "concurrently": "^8.2.2",
     "nodemon": "^3.0.2"
   }
 }

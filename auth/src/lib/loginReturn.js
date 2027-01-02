@@ -9,6 +9,6 @@ export function safeAdminReturn(value) {
 /** Only allow in-app account routes as a post-login destination. */
 export function safeNext(next) {
   if (!next || typeof next !== 'string') return '/dashboard'
-  if (!/^\/(dashboard|create|settings|updates)(\?|$)/.test(next)) return '/dashboard'
+  if (!/^\/(dashboard|create|settings|updates)\/?(\?|$)/.test(next)) return '/dashboard'
   return next
 }

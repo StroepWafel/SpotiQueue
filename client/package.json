@@ -22,7 +22,7 @@
     "build": "vite build",
     "build:demo": "vite build --mode demo",
     "build:demo:local": "vite build --mode demo-local",
-    "dev:demo": "vite --mode demo",
+    "dev:demo": "node ../scripts/dev-demo.mjs",
     "preview": "vite preview"
   },
   "devDependencies": {

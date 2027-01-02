@@ -1,28 +1,8 @@
 import { Github, Heart } from 'lucide-react'
 import { SPONSOR_URL } from '../../../shared/donation.js'
 
-const legalEnabled =
-  import.meta.env.VITE_GUEST_LEGAL_FOOTER === '1' ||
-  import.meta.env.VITE_GUEST_LEGAL_FOOTER === 'true'
-
-/**
- * Guest queue footer with a compact donation row + project link (OSS default).
- * Set VITE_GUEST_LEGAL_FOOTER=true at build time to restore legal/contact links.
- */
+/** Guest queue footer. */
 export function GuestFooter() {
-  const legalLinks = legalEnabled
-    ? [
-        { href: '/terms', label: 'Terms' },
-        { href: '/privacy', label: 'Privacy' },
-        {
-          href: import.meta.env.VITE_GUEST_CONTACT_EMAIL
-            ? `mailto:${import.meta.env.VITE_GUEST_CONTACT_EMAIL}`
-            : null,
-          label: 'Contact'
-        }
-      ].filter((link) => link.href)
-    : []
-
   const link = 'inline-flex items-center gap-1.5 text-primary underline-offset-2 hover:underline'
   const dot = <span className="text-muted-foreground/60" aria-hidden>·</span>
 
@@ -38,12 +18,6 @@ export function GuestFooter() {
         <a href={SPONSOR_URL} target="_blank" rel="noopener noreferrer" className={link}>
           Support this project
         </a>
-        {legalLinks.map((item) => (
-          <span key={item.href} className="contents">
-            {dot}
-            <a href={item.href} className={link}>{item.label}</a>
-          </span>
-        ))}
         {dot}
         <a href="https://github.com/stroepwafel/spotiqueue" target="_blank" rel="noopener noreferrer" className={link}>
           <Github className="h-3.5 w-3.5" aria-hidden />

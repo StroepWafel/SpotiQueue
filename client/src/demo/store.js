@@ -1,6 +1,6 @@
 import { createInitialState } from './fixtures.js'
 
-const STORAGE_KEY = 'spotiqueue.demo.v2'
+const STORAGE_KEY = 'spotiqueue.demo.v3'
 let memory = null
 let blocked = false
 

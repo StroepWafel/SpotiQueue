@@ -5,8 +5,8 @@ const path = require('path');
 const { getPlatformSetting, setPlatformSetting } = require('./config');
 const logger = require('./logger');
 const { encrypt, decrypt } = require('./encryption');
-const { fetchGithubReleases, fetchMainCommit, pickLatestRelease } = require('./githubReleases');
-const { getRunningVersion, getRunningCommit, compareVersions } = require('./ossVersion');
+const { fetchGithubReleases, fetchMainCommit, pickLatestRelease, resolveRunningVersion } = require('./githubReleases');
+const { getRunningCommit, compareVersions } = require('./ossVersion');
 
 const ROOT = path.join(__dirname, '../..');
 const DEPLOY_DIR = process.env.SPOTIQUEUE_DEPLOY_DIR || path.join(ROOT, '.deploy');
@@ -15,15 +15,17 @@ const TAG_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
 const DOCKER_UPDATE_COMMAND = 'git pull && docker compose up -d --build';
 const AUTO_UPDATE_INTERVAL_MS = 60 * 60 * 1000;
 
+const FAKE_UPDATE_REF = 'test';
+const FAKE_UPDATE_PHASE_MS = 1500;
+
 const TOGGLE_KEYS = {
-  uiUpdateEnabled: 'oss_ui_update_enabled',
   autoUpdateEnabled: 'oss_auto_update_enabled',
   trackMainEnabled: 'oss_track_main_enabled',
+  fakeUpdateEnabled: 'oss_fake_update_enabled',
   webhookSecret: 'oss_update_webhook_secret'
 };
 
 const TOGGLES = {
-  uiUpdateEnabled: { env: 'OSS_UI_UPDATE_ENABLED', fallback: true },
   autoUpdateEnabled: { env: 'OSS_AUTO_UPDATE_ENABLED', fallback: false },
   trackMainEnabled: { env: 'OSS_TRACK_MAIN_ENABLED', fallback: false }
 };
@@ -49,7 +51,14 @@ async function getOssUpdateSettings() {
     out[name] = resolveToggle(await getPlatformSetting(TOGGLE_KEYS[name]), process.env[env], fallback);
   }
   out.webhookSecretConfigured = !!(await getWebhookSecret());
+  out.fakeUpdateEnabled = (await getPlatformSetting(TOGGLE_KEYS.fakeUpdateEnabled)) === 'true';
   return out;
+}
+
+/** Turn the hidden test update on or off. Only the checkout commands call this. */
+async function setFakeUpdateEnabled(enabled) {
+  await setPlatformSetting(TOGGLE_KEYS.fakeUpdateEnabled, enabled ? 'true' : 'false');
+  return !!enabled;
 }
 
 async function applyOssUpdateSettings(patch) {
@@ -105,9 +114,27 @@ function systemdUnit() {
   return match ? match[1] : 'spotiqueue';
 }
 
-function unitFileExists(unit) {
+function unitFile(unit) {
   return ['/etc/systemd/system', '/lib/systemd/system', '/usr/lib/systemd/system', '/run/systemd/system']
-    .some((dir) => fs.existsSync(path.join(dir, `${unit}.service`)));
+    .map((dir) => path.join(dir, `${unit}.service`))
+    .find((file) => fs.existsSync(file)) || '';
+}
+
+/** Whether a unit file runs from this checkout. */
+function unitRunsCheckout(file, root = ROOT) {
+  const text = file && readText(file);
+  if (!text) return false;
+  const roots = new Set([root]);
+  try { roots.add(fs.realpathSync(root)); } catch { /* keep the given path */ }
+  return [...roots].some((r) => text.includes(`${r}/`) || text.split('\n').some((line) => line.trim().replace(/\/$/, '').endsWith(`=${r}`)));
+}
+
+/** Commands that update a git checkout outside systemd. */
+function manualUpdateCommand(ref) {
+  const checkout = ref !== 'main' && TAG_RE.test(ref || '')
+    ? `git checkout --detach refs/tags/${ref}`
+    : 'git checkout main && git pull --ff-only origin main';
+  return `git fetch origin --tags && ${checkout} && npm run install:all && npm run build`;
 }
 
 /** How this install can be updated. */
@@ -118,14 +145,15 @@ function detectInstall() {
     return { kind: 'docker', supported: false, command: DOCKER_UPDATE_COMMAND };
   }
   if (!fs.existsSync(path.join(ROOT, '.git'))) return { kind: 'manual', supported: false };
+  const manual = { kind: 'git', supported: false, command: manualUpdateCommand('main') };
+  if (!process.env.INVOCATION_ID || !fs.existsSync('/run/systemd/system')) return manual;
   const unit = systemdUnit();
-  if (!process.env.INVOCATION_ID || !fs.existsSync('/run/systemd/system')) {
-    return { kind: 'git', supported: false, command: 'npm run update:prod' };
-  }
-  if (!unitFileExists(`${unit}-update`)) {
-    return { kind: 'systemd', supported: false, unit, command: 'sudo bash scripts/deploy/install-systemd.sh' };
-  }
-  return { kind: 'systemd', supported: true, unit };
+  const updateUnit = unitFile(`${unit}-update`);
+  if (updateUnit && (process.env.SPOTIQUEUE_SYSTEMD_UNIT || unitRunsCheckout(updateUnit))) return { kind: 'systemd', supported: true, unit };
+  // Other services, such as PM2 started by systemd, also pass down INVOCATION_ID.
+  if (updateUnit || !(process.env.SPOTIQUEUE_SYSTEMD_UNIT || unitRunsCheckout(unitFile(unit)))) return manual;
+  const prefix = unit === 'spotiqueue' ? '' : `SPOTIQUEUE_SYSTEMD_UNIT=${unit} `;
+  return { kind: 'systemd', supported: false, unit, command: `sudo ${prefix}bash scripts/deploy/install-systemd.sh` };
 }
 
 function readUpdateState() {
@@ -146,8 +174,9 @@ function isUpdateRunning(state = readUpdateState()) {
   return Date.now() - Date.parse(state.startedAt) < 60 * 60 * 1000;
 }
 
-function getUpdaterStatus() {
+function getUpdaterStatus(target) {
   const install = detectInstall();
+  if (install.kind === 'git' && target?.ref) install.command = manualUpdateCommand(target.ref);
   const state = readUpdateState();
   return {
     ...install,
@@ -157,20 +186,28 @@ function getUpdaterStatus() {
   };
 }
 
+/** Pretend a newer version exists so the Updates page can be tested. */
+function fakeUpdateTarget() {
+  return { ref: FAKE_UPDATE_REF, kind: 'test', commit: null, known: true, available: true };
+}
+
 /** The ref an update would install, and whether it is newer than this install. */
 async function resolveUpdateTarget(settings, { refresh = false, releases } = {}) {
+  if (settings.fakeUpdateEnabled) return fakeUpdateTarget();
   if (settings.trackMainEnabled) {
     const sha = await fetchMainCommit({ refresh });
     const current = getRunningCommit();
-    return { ref: 'main', kind: 'branch', commit: sha || null, available: !!sha && sha !== current };
+    return { ref: 'main', kind: 'branch', commit: sha || null, known: !!current, available: !!sha && !!current && sha !== current };
   }
-  const latest = pickLatestRelease(releases || await fetchGithubReleases(30, { refresh }));
+  const list = releases || await fetchGithubReleases(30, { refresh });
+  const latest = pickLatestRelease(list);
   if (!latest) return null;
   return {
     ref: latest.tag,
     kind: 'tag',
     commit: null,
-    available: compareVersions(latest.tag, getRunningVersion()) > 0
+    known: true,
+    available: compareVersions(latest.tag, await resolveRunningVersion(list)) > 0
   };
 }
 
@@ -210,6 +247,98 @@ function startCustomScript(script, trigger, ref) {
 
 let starting = false;
 
+function maintenanceFlagPath() {
+  return path.join(ROOT, '.maintenance');
+}
+
+/** Drop a leftover test-update maintenance flag after a restart. */
+function clearStaleFakeMaintenance() {
+  try {
+    if (fs.readFileSync(maintenanceFlagPath(), 'utf8').trim() === 'test update') {
+      fs.rmSync(maintenanceFlagPath(), { force: true });
+    }
+  } catch {
+    /* no leftover flag */
+  }
+}
+
+async function defaultFakeUpdateRestart() {
+  const install = detectInstall();
+  if (install.kind === 'systemd' && install.supported && install.unit) {
+    const args = ['restart', install.unit];
+    try {
+      if (process.getuid?.() === 0) await run('systemctl', args);
+      else await run('sudo', ['-n', 'systemctl', ...args]);
+      return;
+    } catch (err) {
+      logger.warn('oss_fake_update_systemctl_restart_failed', { ...logger.errorFields(err), stderr: err.stderr });
+    }
+  }
+  process.kill(process.pid, 'SIGTERM');
+}
+
+let restartAfterFakeUpdate = defaultFakeUpdateRestart;
+
+/** Tests replace the restart so the process stays up. */
+function setFakeUpdateRestart(fn) {
+  restartAfterFakeUpdate = typeof fn === 'function' ? fn : defaultFakeUpdateRestart;
+}
+
+function fakeUpdateDelayMs() {
+  const n = parseInt(process.env.OSS_FAKE_UPDATE_DELAY_MS || '', 10);
+  return Number.isFinite(n) && n >= 0 ? n : FAKE_UPDATE_PHASE_MS;
+}
+
+function appendUpdateLog(line) {
+  fs.mkdirSync(DEPLOY_DIR, { recursive: true });
+  fs.appendFileSync(path.join(DEPLOY_DIR, 'update.log'), `${line}\n`);
+}
+
+/**
+ * Walk through progress, maintenance and a restart without checking out a tag,
+ * switching branches, installing packages or changing the database.
+ */
+async function startFakeUpdate(trigger) {
+  if (starting || isUpdateRunning()) throw fail(409, 'An update is already running.', 'update_running');
+  starting = true;
+  try {
+    fs.mkdirSync(DEPLOY_DIR, { recursive: true });
+    fs.writeFileSync(path.join(DEPLOY_DIR, 'update.log'), '');
+    const startedAt = new Date().toISOString();
+    const state = { status: 'running', trigger, ref: FAKE_UPDATE_REF, startedAt, fake: true };
+    writeUpdateState(state);
+    appendUpdateLog('==> test update');
+    appendUpdateLog('This is a test update. The checkout, branch and database stay as they are.');
+    const delay = fakeUpdateDelayMs();
+    setTimeout(() => {
+      appendUpdateLog('==> enable maintenance');
+      try {
+        fs.writeFileSync(maintenanceFlagPath(), 'test update\n');
+      } catch (err) {
+        logger.warn('oss_fake_update_maintenance_failed', logger.errorFields(err));
+      }
+      setTimeout(() => {
+        try {
+          fs.rmSync(maintenanceFlagPath(), { force: true });
+        } catch (err) {
+          logger.warn('oss_fake_update_maintenance_clear_failed', logger.errorFields(err));
+        }
+        appendUpdateLog('==> restart');
+        writeUpdateState({ ...state, status: 'succeeded', finishedAt: new Date().toISOString() });
+        try {
+          restartAfterFakeUpdate();
+        } catch (err) {
+          logger.error('oss_fake_update_restart_failed', logger.errorFields(err));
+        }
+      }, delay).unref?.();
+    }, delay).unref?.();
+    logger.info('oss_fake_update_started', { trigger });
+    return { started: true, ref: FAKE_UPDATE_REF, fake: true };
+  } finally {
+    starting = false;
+  }
+}
+
 /** Start installing `ref`, a release tag or `main`. */
 async function startUpdate(trigger, ref) {
   const install = detectInstall();
@@ -219,6 +348,7 @@ async function startUpdate(trigger, ref) {
       : 'Automatic updates need a git checkout run by systemd.', 'update_unsupported');
   }
   if (!TAG_RE.test(ref || '')) throw fail(400, 'Invalid update target');
+  if (ref === FAKE_UPDATE_REF) throw fail(400, 'Invalid update target');
   if (starting || isUpdateRunning()) throw fail(409, 'An update is already running.', 'update_running');
   starting = true;
   try {
@@ -250,8 +380,8 @@ async function startUpdate(trigger, ref) {
 /** Install a newer release or main commit when auto-update is on. */
 async function checkForAutoUpdate() {
   const settings = await getOssUpdateSettings();
-  if (!settings.autoUpdateEnabled || !detectInstall().supported || isUpdateRunning()) return false;
-  const target = await resolveUpdateTarget(settings, { refresh: true });
+  if (!settings.autoUpdateEnabled || settings.fakeUpdateEnabled || !detectInstall().supported || isUpdateRunning()) return false;
+  const target = await resolveUpdateTarget({ ...settings, fakeUpdateEnabled: false }, { refresh: true });
   if (!target?.available) return false;
   const last = readUpdateState();
   const attempt = target.commit || target.ref;
@@ -275,15 +405,23 @@ function startAutoUpdateCheck() {
 
 module.exports = {
   getOssUpdateSettings,
+  setFakeUpdateEnabled,
   applyOssUpdateSettings,
   getWebhookSecret,
   verifyWebhookSignature,
   detectInstall,
+  manualUpdateCommand,
+  unitRunsCheckout,
   getUpdaterStatus,
   resolveUpdateTarget,
+  fakeUpdateTarget,
   resolveToggle,
   startUpdate,
+  startFakeUpdate,
+  setFakeUpdateRestart,
+  clearStaleFakeMaintenance,
   checkForAutoUpdate,
   startAutoUpdateCheck,
+  FAKE_UPDATE_REF,
   TOGGLE_KEYS
 };

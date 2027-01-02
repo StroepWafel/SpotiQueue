@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import axios from '@/lib/api'
 import BrandMark from './BrandMark'
 import { ThemeToggle } from './theme-toggle'
+import usePageTitle from '@/lib/usePageTitle'
 
 const isDemoMode = import.meta.env.VITE_DEMO_MODE === 'true'
 
@@ -17,13 +18,7 @@ function QueueMissingPage({ slug, disabled, surface }) {
   const title = disabled ? 'Queue unavailable' : 'Queue not found'
   const address = <span className="break-all font-mono text-foreground">/{displaySlug(slug)}</span>
 
-  useEffect(() => {
-    const previous = document.title
-    document.title = `${title} · SpotiQueue`
-    return () => {
-      document.title = previous
-    }
-  }, [title])
+  usePageTitle(title)
 
   if (surface === 'bigscreen') {
     return (

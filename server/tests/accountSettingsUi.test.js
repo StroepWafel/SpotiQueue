@@ -19,6 +19,7 @@ test('admin return paths keep case and query strings', async () => {
     assert.equal(safeAdminReturn(bad), null, bad);
   }
   assert.equal(safeNext('/settings?p=host&s=server'), '/settings?p=host&s=server');
+  assert.equal(safeNext('/settings/?p=oauth&s=github'), '/settings/?p=oauth&s=github');
   assert.equal(safeNext('//evil.com'), '/dashboard');
 });
 

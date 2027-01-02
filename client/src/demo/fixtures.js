@@ -163,7 +163,6 @@ export function createDefaultConfig() {
     guest_show_song_time_until: 'true',
     bigscreen_show_queue_length_estimate: 'true',
     bigscreen_show_song_time_until: 'true',
-    theme_enabled: 'false',
     active_theme: 'spotiqueue',
     custom_themes: '[]'
   }

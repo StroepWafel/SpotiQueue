@@ -72,7 +72,7 @@ The guest page checks access in this order:
 
 When Spotify is not set up, not connected or rejecting its credentials, the guest page explains that the queue is not ready. The host also sees a link to fix it.
 
-Guest footer in the default OSS build shows GitHub only. Terms, privacy, and contact mailto links are not shipped (`OSS_GUEST_LEGAL_FOOTER` is off by default).
+The guest footer links to the GitHub repository.
 
 The guest header links to `{origin}/{slug}/bigscreen`. When the whitelist or blacklist is visible to guests, the queue form links to `{origin}/{slug}/songs`.
 
@@ -109,8 +109,6 @@ An unknown `p` falls back to the default page and an unknown `s` is dropped. Swi
 
 Theme and compact mode are shared by `/account`, the guest queue, bigscreen and instance admin.
 
-Dev: Vite admin on port 3002 with the same `/{slug}/admin` path prefix.
-
 ## Excluded from default OSS (locked)
 
 Not mounted and not linked in the default UI:
@@ -119,7 +117,7 @@ Not mounted and not linked in the default UI:
 - Marketing SPA routes (`/gallery`, `/what-is`, landing funnel pages)
 - Host legal policy pages (`/terms`, `/privacy`, `/data-retention`, `/hosting-policy`)
 
-Production server returns 404 for those page paths. Use `npm run start:legacy` only for the historical single-queue SQLite layout; it is not the multi-instance OSS product.
+The public API paths and `/{slug}/guest-auth` return 404. Paths such as `/gallery` or `/terms` are ordinary queue URLs.
 
 ## Demo (GitHub Pages only)
 

@@ -250,9 +250,9 @@ function DisplayHelpDialog({ open, onClose }) {
   )
 }
 
+const DISPLAY_BRAND = 'var(--display-brand, 29, 185, 84)'
+
 function ProgressBar({ progress, auraColor, immersive, isLight }) {
-  const brandColor = '29, 185, 84'
-  const effectiveColor = auraColor || (immersive ? brandColor : null)
   const trackClass = immersive ? 'bg-transparent' : isLight ? 'bg-black/20' : 'bg-white/15'
   return (
     <div className={cn('h-1.5 w-full overflow-hidden rounded-full', trackClass)}>
@@ -260,7 +260,7 @@ function ProgressBar({ progress, auraColor, immersive, isLight }) {
         className="h-full rounded-full"
         style={{
           width: `${Math.min(Math.max(progress, 0), 100)}%`,
-          backgroundColor: effectiveColor ? `rgb(${effectiveColor})` : '#1DB954',
+          backgroundColor: `rgb(${auraColor || DISPLAY_BRAND})`,
           transition: 'width 500ms'
         }}
       />
@@ -324,9 +324,7 @@ function AlbumArt({ src, alt, size = 'lg', auraColor, immersive = false }) {
     )
   }
 
-  const brandColor = '29, 185, 84'
-
-  const effectiveColor = auraColor || (immersive ? brandColor : null)
+  const effectiveColor = auraColor || (immersive ? DISPLAY_BRAND : null)
 
   return (
     // Padding keeps the halo inside this box so ancestor overflow does not chop hard edges

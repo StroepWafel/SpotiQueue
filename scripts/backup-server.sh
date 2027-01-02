@@ -20,7 +20,7 @@ trap 'rm -rf "$DEST"' ERR
 
 {
   echo "created_utc=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
-  echo "git_rev=$(git -C "$ROOT" rev-parse HEAD 2>/dev/null || echo unknown)"
+  echo "git_rev=${SPOTIQUEUE_BACKUP_REV:-$(git -C "$ROOT" rev-parse HEAD 2>/dev/null || echo unknown)}"
   echo "host=$(hostname)"
 } > "$DEST/manifest.txt"
 

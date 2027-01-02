@@ -43,9 +43,8 @@ function corsOrigin(origin, callback) {
   if (!origin) return callback(null, true);
   const allowed = [getPublicOrigin()];
   if (!isHardenedRuntime()) {
-    for (const port of [3000, 3002, 3003]) {
-      allowed.push(`http://localhost:${port}`, `http://127.0.0.1:${port}`);
-    }
+    const port = process.env.PORT || 3000;
+    allowed.push(`http://localhost:${port}`, `http://127.0.0.1:${port}`);
   }
   if (allowed.includes(origin)) return callback(null, true);
   if (!isHardenedRuntime() && allowInsecureDev()) return callback(null, true);
@@ -132,7 +131,7 @@ async function createOssApp(options = {}) {
   if (unifiedDev || process.env.NODE_ENV === 'production') {
     registerRootRedirectRoutes(app);
   } else if (process.env.NODE_ENV !== 'production') {
-    const port = parseInt(process.env.PORT, 10) || 5000;
+    const port = parseInt(process.env.PORT, 10) || 3000;
     app.get('/', (req, res) => {
       res.type('html').send(`<!DOCTYPE html>
 <html><head><title>SpotiQueue OSS</title></head>
@@ -140,7 +139,7 @@ async function createOssApp(options = {}) {
 <h1>SpotiQueue OSS (API-only dev)</h1>
 <p>API: <code>http://localhost:${port}/api/health</code></p>
 <p>Instance API: <code>http://localhost:${port}/&lt;slug&gt;/api/...</code></p>
-<p>Use <code>npm run dev</code> for unified UI on one port, or <code>npm run dev:split</code> for separate Vite ports.</p>
+<p>Use <code>npm run dev</code> for unified UI on one port.</p>
 </body></html>`);
     });
   }
@@ -206,6 +205,7 @@ function startOssBackgroundJobs() {
     }, 2000),
     require('./utils/playlistSync').startPlaylistAutoSync()
   ];
+  require('./utils/ossUpdate').clearStaleFakeMaintenance();
   const stopAutoUpdate = require('./utils/ossUpdate').startAutoUpdateCheck();
   return () => {
     timers.forEach(clearInterval);

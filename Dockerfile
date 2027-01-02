@@ -11,6 +11,12 @@ COPY auth ./auth
 COPY scripts/build-production.mjs ./scripts/
 RUN node scripts/build-production.mjs
 
+FROM node:20-alpine AS revision
+WORKDIR /src
+COPY server/utils/ossVersion.js ./server/utils/
+COPY package.json .gi[t] ./.git/
+RUN node -e "require('fs').writeFileSync('/build-commit', require('./server/utils/ossVersion').getRunningCommit('/src'))"
+
 FROM node:20-alpine
 WORKDIR /app
 ENV NODE_ENV=production
@@ -21,6 +27,7 @@ RUN npm ci --omit=dev --no-audit --no-fund
 COPY shared ./shared
 COPY server ./server
 COPY scripts/run-migrations.mjs ./scripts/
+COPY --from=revision /build-commit ./.build-commit
 COPY --from=build /app/client/build ./client/build
 COPY --from=build /app/admin/build ./admin/build
 COPY --from=build /app/auth/build ./auth/build

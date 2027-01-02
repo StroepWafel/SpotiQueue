@@ -22,7 +22,7 @@ function getWebAuthnConfig() {
     }
     return { rpID, rpName: 'SpotiQueue', origins: [origin] };
   }
-  const port = process.env.PORT || 5000;
+  const port = process.env.PORT || 3000;
   const local = `http://localhost:${port}`;
   return { rpID: 'localhost', rpName: 'SpotiQueue', origins: [local, `http://127.0.0.1:${port}`] };
 }

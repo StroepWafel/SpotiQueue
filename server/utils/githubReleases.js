@@ -1,5 +1,5 @@
 const axios = require('axios');
-const { compareVersions, normalizeTag } = require('./ossVersion');
+const { compareVersions, normalizeTag, getRecordedVersion, getCheckoutRelease, getRunningCommit, readPackageVersion } = require('./ossVersion');
 
 const DEFAULT_REPO = 'stroepwafel/spotiqueue';
 const RELEASE_CACHE_MS = 10 * 60 * 1000;
@@ -77,6 +77,58 @@ async function fetchMainCommit({ refresh = false } = {}) {
   });
 }
 
+const containedCache = new Map();
+
+/** Whether `commit` contains the release `tag`. Null when GitHub does not know the commit. */
+async function commitContainsTag(commit, tag) {
+  const key = `${resolveRepo()}:${commit}:${tag}`;
+  if (containedCache.has(key)) return containedCache.get(key);
+  let contained;
+  try {
+    const res = await githubGet(`/compare/${encodeURIComponent(tag)}...${commit}`, { per_page: 1 });
+    contained = res.data?.status === 'identical' || res.data?.status === 'ahead';
+  } catch (err) {
+    if (err.response?.status !== 404) throw err;
+    contained = null;
+  }
+  containedCache.set(key, contained);
+  return contained;
+}
+
+/** The newest published release contained in `commit`, found by binary search. */
+async function findContainedRelease(commit, releases) {
+  const newest = await commitContainsTag(commit, releases[0].tag);
+  if (newest === null) return '';
+  if (newest) return releases[0].tag;
+  let lo = 1;
+  let hi = releases.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    const contained = await commitContainsTag(commit, releases[mid].tag);
+    if (contained === null) return '';
+    if (contained) hi = mid;
+    else lo = mid + 1;
+  }
+  return releases[lo]?.tag || '';
+}
+
+/** The running version, taken from the newest release this commit contains when that is known. */
+async function resolveRunningVersion(releases = []) {
+  const recorded = getRecordedVersion();
+  if (recorded) return recorded;
+  const commit = getRunningCommit();
+  if (commit && releases.length && !parseMockReleases()) {
+    const sorted = [...releases].sort((a, b) => compareVersions(b.tag, a.tag));
+    try {
+      const tag = await findContainedRelease(commit, sorted);
+      if (tag) return normalizeTag(tag);
+    } catch {
+      // Fall back to the local checkout.
+    }
+  }
+  return normalizeTag(getCheckoutRelease()) || readPackageVersion();
+}
+
 function releasesNewerThan(releases, acknowledgedTag) {
   const ack = normalizeTag(acknowledgedTag);
   if (!ack) return [...releases];
@@ -91,6 +143,7 @@ function pickLatestRelease(releases) {
 module.exports = {
   fetchGithubReleases,
   fetchMainCommit,
+  resolveRunningVersion,
   releasesNewerThan,
   pickLatestRelease,
   resolveRepo

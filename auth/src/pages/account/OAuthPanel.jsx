@@ -29,7 +29,7 @@ function Provider({ form, provider, title, hint }) {
         <Field label="Client ID" {...form.field(`${provider}_client_id`)} />
         <div>
           <Field label="Client secret" {...form.field(secretKey)} />
-          {form.saved[`${secretKey}_configured`] ? (
+          {form.saved[`${secretKey}_stored`] ? (
             <button type="button" disabled={form.saving} onClick={() => form.save({ [secretKey]: '' })} className="mt-2 text-sm text-red-600 hover:underline dark:text-red-400">
               Remove saved secret
             </button>

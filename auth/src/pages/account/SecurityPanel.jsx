@@ -68,7 +68,7 @@ export default function SecurityPanel({ readOnly, active = true }) {
     const s = active ? new URLSearchParams(window.location.search).get('s') : null
     return ['password', 'totp', 'security-keys'].includes(s) ? s : 'password'
   })
-  const [, setSection] = useSettingsSection('security', { active, onSection: setOpen })
+  const [, setSection] = useSettingsSection('security', { active, onSection: setOpen, track: false })
   const [message, setMessage] = useState('')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(null)
@@ -108,8 +108,9 @@ export default function SecurityPanel({ readOnly, active = true }) {
     id: `security-${id}`,
     open: open === id,
     onToggle: () => {
-      setOpen((prev) => (prev === id ? null : id))
-      setSection(id)
+      const next = open === id ? null : id
+      setOpen(next)
+      setSection(next || '')
       setRemoveKey(null)
       setCode('')
       fields.reset()

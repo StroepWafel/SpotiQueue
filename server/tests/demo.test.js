@@ -65,6 +65,15 @@ describe('demo backend', () => {
     assert.equal(post(`/api/prequeue/approve/${pending.data.prequeue_id}`).status, 200);
   });
 
+  it('applies every queue theme except SpotiQueue', () => {
+    assert.deepEqual(get('/api/config/public').data.theme, { enabled: false, colors: null });
+    config({ active_theme: 'sunset' });
+    assert.equal(get('/api/config/public').data.theme.enabled, true);
+    assert.equal(get('/api/config/public').data.theme.colors.dark.primary, '#ff8c42');
+    config({ active_theme: 'spotiqueue' });
+    assert.deepEqual(get('/api/config/public').data.theme, { enabled: false, colors: null });
+  });
+
   it('simulates guest sign-in and the allowlist', () => {
     config({ require_google_auth: 'required', guest_whitelist_enabled: 'true' });
     assert.equal(post('/api/fingerprint/generate').data.requires_google_auth, true);
@@ -75,6 +84,7 @@ describe('demo backend', () => {
     assert.equal(post('/api/fingerprint/whitelist-request', { message: 'hi' }).status, 200);
     const request = get('/api/admin/guest-whitelist/requests').data.requests.find((r) => r.message === 'hi');
     assert.equal(post(`/api/admin/guest-whitelist/requests/${request.id}/approve`).status, 200);
+    assert.ok(get('/api/admin/guest-whitelist').data.entries.every((e) => 'provider_account' in e));
     assert.equal(post('/api/fingerprint/generate').data.guest_allowlisted, true);
   });
 

@@ -1,10 +1,10 @@
 const express = require('express');
 const { requirePlatformSession, requireWritablePlatformSession } = require('../middleware/auth');
 const { query, queryOne } = require('../db/pool');
-const { fetchGithubReleases, releasesNewerThan, pickLatestRelease, resolveRepo } = require('../utils/githubReleases');
-const { getRunningVersion, getRunningCommit, compareVersions } = require('../utils/ossVersion');
-const { getOssUpdateSettings, applyOssUpdateSettings, startUpdate, getWebhookSecret, verifyWebhookSignature,
-  getUpdaterStatus, resolveUpdateTarget } = require('../utils/ossUpdate');
+const { fetchGithubReleases, releasesNewerThan, pickLatestRelease, resolveRepo, resolveRunningVersion } = require('../utils/githubReleases');
+const { getRunningCommit, compareVersions } = require('../utils/ossVersion');
+const { getOssUpdateSettings, applyOssUpdateSettings, startUpdate, startFakeUpdate, getWebhookSecret, verifyWebhookSignature,
+  getUpdaterStatus, resolveUpdateTarget, detectInstall } = require('../utils/ossUpdate');
 const { routeHandler, readString } = require('../utils/routeHandler');
 const logger = require('../utils/logger');
 
@@ -31,7 +31,7 @@ router.get('/status', requirePlatformSession, routeHandler('oss_release_status_f
   }
   const latest = pickLatestRelease(releases);
   let acknowledgedTag = await getAcknowledgedTag(req.session.userId);
-  const runningVersion = getRunningVersion();
+  const runningVersion = await resolveRunningVersion(releases);
   if (!acknowledgedTag && latest) {
     // A new install has already seen everything up to the version it runs.
     acknowledgedTag = releases.find((r) => compareVersions(r.tag, runningVersion) <= 0)?.tag || '';
@@ -60,7 +60,7 @@ router.get('/status', requirePlatformSession, routeHandler('oss_release_status_f
     updateTarget: target,
     checkError,
     settings: updateSettings,
-    updater: getUpdaterStatus()
+    updater: getUpdaterStatus(target)
   });
 }));
 
@@ -78,7 +78,10 @@ router.post('/acknowledge', requireWritablePlatformSession, routeHandler('oss_re
 router.patch('/settings', requireWritablePlatformSession, routeHandler('oss_update_settings_save_failed', 'Could not save update settings', async (req, res) => {
   const body = req.body || {};
   const patch = {};
-  for (const key of ['uiUpdateEnabled', 'autoUpdateEnabled', 'trackMainEnabled']) {
+  if (body.fakeUpdateEnabled !== undefined) {
+    return res.status(400).json({ error: 'The test update can only be turned on or off from the checkout.' });
+  }
+  for (const key of ['autoUpdateEnabled', 'trackMainEnabled']) {
     if (body[key] === undefined) continue;
     if (typeof body[key] !== 'boolean') return res.status(400).json({ error: `${key} must be true or false` });
     patch[key] = body[key];
@@ -89,6 +92,9 @@ router.patch('/settings', requireWritablePlatformSession, routeHandler('oss_upda
     }
     patch.webhookSecret = body.webhookSecret;
   }
+  if (patch.autoUpdateEnabled && !detectInstall().supported) {
+    return res.status(409).json({ error: 'This install cannot update itself.', code: 'update_unsupported' });
+  }
   const changed = await applyOssUpdateSettings(patch);
   if (!changed.length) return res.status(400).json({ error: 'No settings to save' });
   res.json({ success: true, changed, settings: await getOssUpdateSettings() });
@@ -96,8 +102,9 @@ router.patch('/settings', requireWritablePlatformSession, routeHandler('oss_upda
 
 router.post('/trigger-update', requireWritablePlatformSession, routeHandler('oss_update_trigger_failed', 'Could not start the update', async (req, res) => {
   const settings = await getOssUpdateSettings();
-  if (!settings.uiUpdateEnabled) {
-    return res.status(403).json({ error: 'Updates from the dashboard are turned off.' });
+  if (settings.fakeUpdateEnabled) {
+    res.json({ success: true, ...(await startFakeUpdate('ui')) });
+    return;
   }
   let target;
   try {
@@ -130,6 +137,7 @@ async function handleGithubWebhook(req, res) {
     const ref = payload?.ref || '';
     if (ref !== 'refs/heads/main') return res.json({ ok: true, ignored: true, ref });
     const settings = await getOssUpdateSettings();
+    if (settings.fakeUpdateEnabled) return res.json({ ok: true, ignored: true, reason: 'fake_update' });
     if (!settings.trackMainEnabled) return res.json({ ok: true, ignored: true, reason: 'track_main_disabled' });
     if (!settings.autoUpdateEnabled) return res.json({ ok: true, ignored: true, reason: 'auto_update_disabled' });
     try {

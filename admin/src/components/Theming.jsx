@@ -3,7 +3,6 @@ import axios from '@/lib/api'
 import { Card, CardContent } from './ui/card'
 import { Button } from './ui/button'
 import { Input } from './ui/input'
-import { Switch } from './ui/switch'
 import ColorPicker from './ui/color-picker'
 import ConfirmDialog from './ConfirmDialog'
 import { Moon, Sun, Plus, Trash2, Lock } from 'lucide-react'
@@ -48,7 +47,14 @@ function ColorField({ field, value, disabled, onChange }) {
 }
 
 const SECTIONS = ['themes', 'palette']
-const EMPTY_STATE = { enabled: false, active: 'spotiqueue', customs: [] }
+const EMPTY_STATE = { active: 'spotiqueue', customs: [] }
+
+function themeState(config) {
+  const customs = parseCustomThemes(config.custom_themes)
+  const id = config.active_theme
+  const known = builtInThemeById(id) || customs.some((t) => t.id === id)
+  return { active: known ? id : 'spotiqueue', customs }
+}
 
 export default function Theming({ active = true }) {
   const [saved, setSaved] = useState(EMPTY_STATE)
@@ -67,12 +73,7 @@ export default function Theming({ active = true }) {
     axios.get('/api/config')
       .then((res) => {
         if (cancelled) return
-        const config = res.data.config || {}
-        const next = {
-          enabled: config.theme_enabled === 'true',
-          active: config.active_theme || 'spotiqueue',
-          customs: parseCustomThemes(config.custom_themes)
-        }
+        const next = themeState(res.data.config || {})
         setSaved(next)
         setDraft(next)
       })
@@ -88,7 +89,6 @@ export default function Theming({ active = true }) {
   }, [])
 
   const dirty =
-    draft.enabled !== saved.enabled ||
     draft.active !== saved.active ||
     JSON.stringify(draft.customs) !== JSON.stringify(saved.customs)
 
@@ -156,16 +156,10 @@ export default function Theming({ active = true }) {
     setMessage(null)
     try {
       const res = await axios.put('/api/config', {
-        theme_enabled: draft.enabled ? 'true' : 'false',
         active_theme: draft.active,
         custom_themes: JSON.stringify(draft.customs)
       })
-      const config = res.data.config || {}
-      const next = {
-        enabled: config.theme_enabled === 'true',
-        active: config.active_theme || 'spotiqueue',
-        customs: parseCustomThemes(config.custom_themes)
-      }
+      const next = themeState(res.data.config || {})
       setSaved(next)
       setDraft(next)
       setMessage('Theme saved')
@@ -233,7 +227,8 @@ export default function Theming({ active = true }) {
       <div className="mb-6">
         <h2 className="font-display text-2xl font-semibold tracking-tight">Theme</h2>
         <p className="text-sm text-muted-foreground">
-          Pick a built-in theme or make your own for this queue's guest pages. Themes are exclusive per queue.
+          Pick a built-in theme or make your own for this queue's guest page, songs page and bigscreen.
+          SpotiQueue is the default look. The bigscreen has its own light/dark switch in the footer.
         </p>
       </div>
 
@@ -250,30 +245,6 @@ export default function Theming({ active = true }) {
             {message}
           </p>
         )}
-
-        <Card>
-          <CardContent className="pt-6">
-            <h3 className="text-lg font-semibold">Queue theme</h3>
-            <p className="text-sm text-muted-foreground">
-              Applies the selected theme to the guest queue, songs pages, and the TV
-              display. The TV display has its own light/dark switch in the footer.
-            </p>
-            <div className="mt-4 flex items-center justify-between gap-4 rounded-lg border border-border/60 px-3 py-2.5">
-              <div>
-                <span className="block text-sm font-medium">Enable queue theme</span>
-                <span className="text-xs text-muted-foreground">
-                  Turn off to show the default look without losing your themes.
-                </span>
-              </div>
-              <Switch
-                disabled={saving}
-                checked={draft.enabled}
-                onCheckedChange={(v) => setDraft((prev) => ({ ...prev, enabled: v }))}
-                aria-label="Enable queue theme"
-              />
-            </div>
-          </CardContent>
-        </Card>
 
         <div className="grid gap-6 xl:grid-cols-[22rem_minmax(0,1fr)]">
           <Card id="theme-themes" className="scroll-mt-4">

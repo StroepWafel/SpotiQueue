@@ -132,6 +132,16 @@ export default function SongListPanel({ mode, active = true, layoutResetKey = ''
 
   useEffect(() => { loadPlaylists() }, [loadPlaylists])
 
+  // Songs can be banned from other admin pages while this list stays mounted.
+  const wasActive = useRef(active)
+  useEffect(() => {
+    if (active && !wasActive.current) {
+      loadEntries(1)
+      loadPlaylists()
+    }
+    wasActive.current = active
+  }, [active, loadEntries, loadPlaylists])
+
   const clearAddSearchResults = () => {
     setSearchResults([])
     setLastAddSearchedQuery('')

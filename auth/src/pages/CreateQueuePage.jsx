@@ -139,7 +139,7 @@ export default function CreateQueuePage() {
           autoComplete="off"
           autoCapitalize="none"
           spellCheck={false}
-          hint="3 to 32 lowercase letters, numbers, or hyphens. This cannot be changed later."
+          hint="3 to 32 lowercase letters, numbers, or hyphens. You can change it later in the queue's Configuration."
           onChange={(e) => {
             setSlugTouched(true)
             setSlug(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, ''))

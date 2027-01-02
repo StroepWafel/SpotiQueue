@@ -75,7 +75,7 @@ export default function ProductHeader({ section }) {
                 <span className="inline-flex h-2 w-2 rounded-full bg-primary" aria-label="New updates" />
               ) : null}
             </NavLink>
-            <NavLink to="/settings" className={navClass}>Settings</NavLink>
+            <NavLink to="/settings" className={navClass}>System settings</NavLink>
           </nav>
         </div>
       </div>
